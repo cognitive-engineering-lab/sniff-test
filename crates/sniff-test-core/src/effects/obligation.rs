@@ -388,6 +388,9 @@ impl<'annotations> ObligationTracker<'annotations> {
         effect: &EffectKey,
         current: Option<&ObligationState>,
     ) -> bool {
+        if current.is_some_and(|state| state.trust_path.is_callback()) {
+            return false;
+        }
         let Some(contract) = self.boundary_contract(function, effect) else {
             return false;
         };
@@ -528,8 +531,16 @@ impl<'annotations> ObligationTracker<'annotations> {
         let source_invocation = next
             .source_invocation
             .expect("an invocation transition records its source invocation");
+        if self
+            .graph
+            .invocation(invocation)
+            .invokes_callable_parameter()
+        {
+            next.trust_path.tunnel_callback();
+        }
         let mut marker_uses = Vec::new();
-        for call in relevant_calls {
+        let accepts_evidence = !next.trust_path.is_callback();
+        for call in relevant_calls.filter(|_| accepts_evidence) {
             for comment in self
                 .annotations
                 .comments_at_raw_call(invocation, call, &state.effect)

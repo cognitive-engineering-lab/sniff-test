@@ -239,7 +239,7 @@ fn effect_edge_marker_block_with(
     syntax: MarkerSyntax<'_>,
     probing: MarkerProbing,
 ) -> MarkerProbe<EffectMarkerBlock> {
-    probe_marker_candidates(
+    let result = probe_marker_candidates(
         edge.callee_span
             .into_iter()
             .chain(std::iter::once(edge.span)),
@@ -249,7 +249,26 @@ fn effect_edge_marker_block_with(
         probe_required_marker_candidate(edge_owner(graph, edge), |owner| {
             immediate_statement_marker_block(tcx, owner, edge.span, syntax, probing)
         })
-    })
+    });
+    callback_body_marker(tcx, edge_owner(graph, edge), result)
+}
+
+fn callback_body_marker(
+    tcx: TyCtxt<'_>,
+    owner: Option<LocalDefId>,
+    result: MarkerProbe<EffectMarkerBlock>,
+) -> MarkerProbe<EffectMarkerBlock> {
+    // A marker preceding an inline closure belongs to its enclosing call,
+    // not to operations in the independently executed callback body.
+    if let MarkerProbe::Present(marker) = &result
+        && let Some(owner) = owner
+        && matches!(tcx.def_kind(owner), rustc_hir::def::DefKind::Closure)
+        && let Some(body) = tcx.hir_maybe_body_owned_by(owner)
+        && !span_contains(body.value.span, marker.span)
+    {
+        return MarkerProbe::VerifiedAbsent;
+    }
+    result
 }
 
 fn edge_owner(graph: &ReachabilityGraph<'_>, edge: &ReachabilityEdge) -> Option<LocalDefId> {
@@ -270,8 +289,9 @@ fn effect_site_marker_block_with(
     syntax: MarkerSyntax<'_>,
     probing: MarkerProbing,
 ) -> MarkerProbe<EffectMarkerBlock> {
-    span_marker_block_with(tcx, span, syntax, probing)
-        .or_else(|| immediate_statement_marker_block(tcx, owner, span, syntax, probing))
+    let result = span_marker_block_with(tcx, span, syntax, probing)
+        .or_else(|| immediate_statement_marker_block(tcx, owner, span, syntax, probing));
+    callback_body_marker(tcx, Some(owner), result)
 }
 
 fn immediate_statement_marker_block(

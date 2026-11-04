@@ -67,6 +67,12 @@ impl Invocation {
     }
 
     #[must_use]
+    pub fn invokes_callable_parameter(&self) -> bool {
+        self.raw_edges
+            .iter()
+            .any(|edge| edge.invokes_callable_parameter)
+    }
+
     pub fn raw_calls(&self) -> &[CallId] {
         &self.raw_calls
     }
@@ -1100,6 +1106,7 @@ mod tests {
     fn call(id: u32, site: u32, kind: CallKindFact, target: CallTargetFact) -> CallFact {
         CallFact {
             marker_anchor_ranges: Vec::new(),
+            invokes_callable_parameter: false,
             invocation_guarantee: None,
             id: CallId::new(id),
             call_site: CallSiteId::new(site),

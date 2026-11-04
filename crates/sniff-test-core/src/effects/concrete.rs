@@ -626,8 +626,17 @@ impl ConcreteEffect<'_> {
                 // A caller's protocol applies only to its own immediate payload,
                 // never to a different future manually polled inside that payload.
                 next.invocation_guarantee = None;
-                next.invocation_justification =
-                    self.invocation_justification(invocation, state.current_function);
+                if self
+                    .graph
+                    .invocation(invocation)
+                    .invokes_callable_parameter()
+                {
+                    next.trust_path.tunnel_callback();
+                }
+                if !next.trust_path.is_callback() {
+                    next.invocation_justification =
+                        self.invocation_justification(invocation, state.current_function);
+                }
                 self.graph.invocation(invocation).caller()
             }
             PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),

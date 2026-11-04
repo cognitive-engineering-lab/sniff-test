@@ -436,6 +436,36 @@ fn body_id_for_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> Fu
     }
 }
 
+/// Inspect the uninstantiated call so same-crate monomorphizations retain
+/// the distinction between implementation-owned calls and supplied behavior.
+fn invokes_callable_parameter<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    origin: Instance<'tcx>,
+    edge: &ReachabilityEdge,
+) -> bool {
+    let Some(location) = edge.mir_location else {
+        return false;
+    };
+    let body = tcx.instance_mir(origin.def);
+    let Some(block) = body.basic_blocks.iter().nth(location.basic_block) else {
+        return false;
+    };
+    let rustc_middle::mir::TerminatorKind::Call { func, .. } = &block.terminator().kind else {
+        return false;
+    };
+    let callee = func.ty(&body.local_decls, tcx);
+    let TyKind::FnDef(def, args) = *callee.kind() else {
+        return false;
+    };
+    let trait_id = tcx.parent(def);
+    let lang = tcx.lang_items();
+    [lang.fn_trait(), lang.fn_mut_trait(), lang.fn_once_trait()].contains(&Some(trait_id))
+        && matches!(
+            args.type_at(0).peel_refs().kind(),
+            TyKind::Param(_) | TyKind::Alias(..)
+        )
+}
+
 fn body_behavioral_provenance(tcx: TyCtxt<'_>, instance: Instance<'_>) -> Vec<u64> {
     // The consumer selects the callable executed by this foreign shim. Trust
     // in the shim's defining crate must not hide consumer-selected behavior.
@@ -561,6 +591,7 @@ fn collect_edge<'tcx>(
         key.clone(),
         CallFact {
             marker_anchor_ranges: marker_anchor_ranges.clone(),
+            invokes_callable_parameter: invokes_callable_parameter(tcx, origin, edge),
             invocation_guarantee: match edge.modeled_invocation {
                 Some(reachability::ModeledInvocationKind::AsyncSpawn) => {
                     Some(crate::artifact::InvocationGuarantee::ExecutorPolling)
@@ -682,7 +713,8 @@ fn insert_or_merge_call(
         return Ok(body.calls.len() - 1);
     };
     let existing = &mut body.calls[index].call;
-    if existing.invocation_guarantee != call.invocation_guarantee
+    if existing.invokes_callable_parameter != call.invokes_callable_parameter
+        || existing.invocation_guarantee != call.invocation_guarantee
         || existing.effect_group != call.effect_group
         || existing.call_site != call.call_site
         || existing.source_range != call.source_range

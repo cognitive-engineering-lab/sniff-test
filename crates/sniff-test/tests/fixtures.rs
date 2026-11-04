@@ -519,6 +519,42 @@ fn file_effect() {
     assert!(findings.iter().all(|finding| finding["effect"] == "file"));
 }
 
+#[test]
+fn higher_order_tunneling() {
+    let messages = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "higher_order_tunneling",
+        "higher_order_tunneling",
+        &Case::new(),
+    );
+    let findings = messages[0]["findings"].as_array().unwrap();
+    let count = |root: &str| {
+        findings
+            .iter()
+            .filter(|finding| finding["root"] == format!("higher_order_tunneling::{root}"))
+            .count()
+    };
+    assert_eq!(count("entry"), 2, "{findings:#?}");
+    assert_eq!(count("justified_callback"), 0, "{findings:#?}");
+    assert_eq!(count("nested"), 1, "{findings:#?}");
+    assert_eq!(count("documented_callback"), 1, "{findings:#?}");
+    assert!(count("reused") > 0, "{findings:#?}");
+    assert_eq!(count("justified_function_item"), 0, "{findings:#?}");
+    assert_eq!(count("distinct_callbacks"), 2, "{findings:#?}");
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding["function"] == "higher_order_tunneling::boom")
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding["function"] == "higher_order_tunneling::entry::{closure#0}")
+    );
+}
+
 fn run_named_case(name: &'static str, fixture_name: &'static str, case: &Case) {
     let repo = repo_root();
     let cargo = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));

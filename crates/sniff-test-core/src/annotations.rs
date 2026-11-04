@@ -1129,6 +1129,7 @@ mod tests {
     fn call(id: u32, target: FunctionTargetFact) -> CallFact {
         CallFact {
             marker_anchor_ranges: Vec::new(),
+            invokes_callable_parameter: false,
             invocation_guarantee: None,
             id: CallId::new(id),
             call_site: CallSiteId::new(id),

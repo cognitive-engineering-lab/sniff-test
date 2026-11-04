@@ -630,6 +630,9 @@ pub struct CallFact {
     /// These preserve source-local override lookup across cached dependencies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub marker_anchor_ranges: Vec<SourceRangeFact>,
+    /// Invocation of behavior supplied through a callable type parameter.
+    #[serde(default)]
+    pub invokes_callable_parameter: bool,
     /// Protocol upheld by the modeled caller for its immediate payload only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invocation_guarantee: Option<InvocationGuarantee>,
@@ -1615,6 +1618,7 @@ mod tests {
         root_body.contract_declaration = Some(target("contract::alias"));
         root_body.calls.push(CallFact {
             marker_anchor_ranges: Vec::new(),
+            invokes_callable_parameter: false,
             invocation_guarantee: None,
             id: CallId::new(0),
             call_site: CallSiteId::new(0),
@@ -1660,6 +1664,7 @@ mod tests {
     fn direct_call(id: u32, group: u32, source_range: SourceRangeFact) -> CallFact {
         CallFact {
             marker_anchor_ranges: Vec::new(),
+            invokes_callable_parameter: false,
             invocation_guarantee: None,
             id: CallId::new(id),
             call_site: CallSiteId::new(id),
@@ -2388,6 +2393,7 @@ mod tests {
             source_range: Some(range(0, 220)),
             calls: vec![CallFact {
                 marker_anchor_ranges: Vec::new(),
+                invokes_callable_parameter: false,
                 invocation_guarantee: None,
                 id: CallId::new(4),
                 call_site: CallSiteId::new(4),

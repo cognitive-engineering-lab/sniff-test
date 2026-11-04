@@ -270,7 +270,9 @@ impl Tracer<'_, '_, '_, '_> {
             .boundary_contract(function, self.effect);
         match current.state() {
             TrackedState::Concrete(state) => {
-                if let Some(contract) = boundary {
+                if let Some(contract) = boundary
+                    && !state.trust_path().is_callback()
+                {
                     return Some((TrackedTermination::ContractBoundary, Some(contract)));
                 }
                 self.tracked
@@ -280,6 +282,7 @@ impl Tracer<'_, '_, '_, '_> {
             }
             TrackedState::Obligation(state) => {
                 if let Some(contract) = boundary
+                    && !state.trust_path().is_callback()
                     && (state.contract() != contract || state.source_invocation().is_some())
                 {
                     return Some((
