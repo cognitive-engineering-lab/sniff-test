@@ -26,5 +26,216 @@ expression: "report[\"findings\"]"
       "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push"
     ],
     "trace-id": "00000b293c"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::raw_vec::RawVec::<T, A>::grow_one",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::raw_vec::RawVecInner::<A>::grow_amortized` may produce the safety effect, but `alloc::raw_vec::RawVecInner::<A>::grow_amortized` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92",
+    "target": "alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized"
+    ],
+    "trace-id": "0000ac9079"
+  },
+  {
+    "effect": "safety",
+    "finding": "ambiguous-marker",
+    "function": "alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+    "kind": "effect",
+    "level": "deny",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "one `// SAFETY:` marker applies to 7 safety effect groups",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:525:1: 528:1",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow"
+    ],
+    "trace-id": "0000f27843"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::raw_vec::RawVecInner::<A>::finish_grow` may produce the safety effect, but `alloc::raw_vec::RawVecInner::<A>::finish_grow` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62",
+    "target": "alloc::raw_vec::RawVecInner::<A>::finish_grow",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow"
+    ],
+    "trace-id": "0000721924"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::raw_vec::RawVecInner::<A>::finish_grow",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::raw_vec::RawVecInner::<A>::current_memory` may produce the safety effect, but `alloc::raw_vec::RawVecInner::<A>::current_memory` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:550:64: 550:96",
+    "target": "alloc::raw_vec::RawVecInner::<A>::current_memory",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:550:64: 550:96: alloc::raw_vec::RawVecInner::<A>::finish_grow --direct-call-> alloc::raw_vec::RawVecInner::<A>::current_memory"
+    ],
+    "trace-id": "0000b6e7a5"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:99:9: 99:46",
+    "target": "alloc::alloc::__rust_no_alloc_shim_is_unstable_v2",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:559:13: 559:44: alloc::raw_vec::RawVecInner::<A>::finish_grow --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:99:9: 99:46: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_no_alloc_shim_is_unstable_v2"
+    ],
+    "trace-id": "0000d5e2e9"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_alloc` may produce the safety effect, but `alloc::alloc::__rust_alloc` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9: 101:56",
+    "target": "alloc::alloc::__rust_alloc",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:559:13: 559:44: alloc::raw_vec::RawVecInner::<A>::finish_grow --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9: 101:56: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_alloc"
+    ],
+    "trace-id": "0000ea3088"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:196:9: 196:46",
+    "target": "alloc::alloc::__rust_no_alloc_shim_is_unstable_v2",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:559:13: 559:44: alloc::raw_vec::RawVecInner::<A>::finish_grow --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:196:9: 196:46: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_no_alloc_shim_is_unstable_v2"
+    ],
+    "trace-id": "0000f33b26"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_alloc_zeroed` may produce the safety effect, but `alloc::alloc::__rust_alloc_zeroed` has no documented `# Safety` obligation",
+    "root": "std_trait_impl_glob::put",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:9:1: 9:44",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9: 198:63",
+    "target": "alloc::alloc::__rust_alloc_zeroed",
+    "trace": [
+      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1004:17: 1004:37: alloc::vec::Vec::<T, A>::push --direct-call-> alloc::vec::Vec::<T, A>::push_mut",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1041:13: 1041:32: alloc::vec::Vec::<T, A>::push_mut --direct-call-> alloc::raw_vec::RawVec::<T, A>::grow_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:492:36: 492:92: alloc::raw_vec::RawVec::<T, A>::grow_one --direct-call-> alloc::raw_vec::RawVecInner::<A>::grow_amortized",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:528:28: 528:62: alloc::raw_vec::RawVecInner::<A>::grow_amortized --direct-call-> alloc::raw_vec::RawVecInner::<A>::finish_grow",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:559:13: 559:44: alloc::raw_vec::RawVecInner::<A>::finish_grow --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9: 198:63: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_alloc_zeroed"
+    ],
+    "trace-id": "00007767e2"
   }
 ]

@@ -61,9 +61,9 @@ impl ReportEffect {
 }
 #[cfg(test)]
 use crate::effects::panic::Panic;
+use crate::effects::provenance::{EffectProvenance, EvidenceContext};
 #[cfg(test)]
 use crate::effects::safety::Safety;
-use crate::effects::trust::TrustPath;
 use crate::report_model::{
     DomainCompleteness, EffectCompleteness, IncompleteReason, InterpretationRoot,
     InterpretedCallee, InterpretedFinding, InterpretedFindingKind, InterpretedTrace,
@@ -269,6 +269,7 @@ pub fn trace_selected_workspace(
                     concrete.ignored_invocations(),
                 )
                 .with_ignored_functions(concrete.ignored_functions())
+                .with_trusted_bodies(concrete.trusted_bodies())
                 .with_const_boundary_policy(concrete.const_boundary_policy)
             });
             let obligations = ObligationTracker::probe_with_filter(
@@ -383,7 +384,10 @@ pub fn trace_selected_workspace(
                         metadata,
                         domain.config(),
                         &namespaces,
-                        |function, path: &TrustPath| concrete.is_opaque_on_path(function, path),
+                        |function, path: &EffectProvenance| {
+                            concrete.is_opaque_on_path(function, path)
+                        },
+                        |function| concrete.is_trusted_body(function),
                         |invocation| concrete.is_ignored_invocation(invocation),
                         &source_filter,
                         &source_context,
@@ -505,7 +509,8 @@ fn audited_path_from_root(
     graph: &InvocationGraph,
     root: FunctionId,
     target: FunctionId,
-    is_opaque: impl Fn(FunctionId, &TrustPath) -> bool,
+    is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
+    is_trusted_body: impl Fn(FunctionId) -> bool,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
 ) -> Option<InterpretedTrace> {
     path_from_root_until(
@@ -513,8 +518,9 @@ fn audited_path_from_root(
         graph,
         root,
         target,
-        TrustPath::default(),
+        EffectProvenance::new(graph, target),
         is_opaque,
+        is_trusted_body,
         is_ignored_invocation,
     )
 }
@@ -524,59 +530,62 @@ fn path_from_root_until(
     graph: &InvocationGraph,
     root: FunctionId,
     target: FunctionId,
-    mut trust_path: TrustPath,
-    is_opaque: impl Fn(FunctionId, &TrustPath) -> bool,
+    mut provenance: EffectProvenance,
+    is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
+    is_trusted_body: impl Fn(FunctionId) -> bool,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
 ) -> Option<InterpretedTrace> {
-    trust_path.enter_behavioral_provenance(graph, target);
-    if !is_opaque(target, &TrustPath::default()) {
-        trust_path.enter(graph, target);
+    use crate::trace::EdgeScope;
+    use crate::trace::routes::{RouteContext, TrustedEntry};
+    // Namespace selection uses definition ownership; body execution uses the
+    // separately supplied body-context policy.
+    let routes = RootRoutes::with_trust(graph, &[root], |function| {
+        let probe = EffectProvenance::for_definition(graph, function);
+        is_opaque(function, &probe)
+    });
+    provenance.enter(graph, target, is_trusted_body(target));
+    let mut queue = std::collections::VecDeque::new();
+    for context in routes.contexts(target, EdgeScope::Body) {
+        let mut state = provenance.clone();
+        state.route = Some(context);
+        queue.push_back((target, Vec::new(), state));
     }
-    if is_opaque(target, &trust_path) {
-        return None;
-    }
-    if root == target {
-        return Some(InterpretedTrace { steps: Vec::new() });
-    }
-    let mut queue = std::collections::VecDeque::from([(target, Vec::new(), trust_path.clone())]);
-    let mut visited = BTreeSet::from([(target, trust_path)]);
-    while let Some((function, path, trust_path)) = queue.pop_front() {
-        for invocation in graph.incoming_invocations(function) {
-            if is_ignored_invocation(*invocation) {
-                continue;
-            }
-            let parent = graph.caller(*invocation);
-            let mut next_trust = trust_path.clone();
-            next_trust.enter_behavioral_provenance(graph, parent);
-            if !is_opaque(parent, &TrustPath::default()) {
-                next_trust.enter(graph, parent);
-            }
-            if is_opaque(parent, &next_trust) || !visited.insert((parent, next_trust.clone())) {
-                continue;
-            }
-            let mut next = path.clone();
-            next.push((PropagationEdge::Invocation(*invocation), function));
-            if parent == root {
-                return Some(project_reverse_path(artifact, graph, next));
-            }
-            queue.push_back((parent, next, next_trust));
+    let mut visited = BTreeSet::new();
+    while let Some((function, path, provenance)) = queue.pop_front() {
+        if !visited.insert((function, provenance.clone())) {
+            continue;
         }
-        for transparent in graph.transparent_parents(function) {
-            let parent = graph.transparent_parent(*transparent);
-            let mut next_trust = trust_path.clone();
-            next_trust.enter_behavioral_provenance(graph, parent);
-            if !is_opaque(parent, &TrustPath::default()) {
-                next_trust.enter(graph, parent);
-            }
-            if is_opaque(parent, &next_trust) || !visited.insert((parent, next_trust.clone())) {
+        let context = provenance.route.expect("contextual diagnostic route");
+        let mut internal = provenance.clone();
+        internal.route = Some(RouteContext { root, entry: None });
+        if is_opaque(function, &internal) {
+            continue;
+        }
+        if context.entry == Some(TrustedEntry::Root(function)) && is_opaque(function, &provenance) {
+            continue;
+        }
+        if routes.is_root(function, context) {
+            return Some(project_reverse_path(artifact, graph, path));
+        }
+        for (edge, parent, parent_context) in routes.parents_in(function, EdgeScope::Body, context)
+        {
+            if context.crosses_entry(function, edge, parent_context)
+                && is_opaque(function, &provenance)
+            {
                 continue;
             }
-            let mut next = path.clone();
-            next.push((PropagationEdge::TransparentBody(*transparent), function));
-            if parent == root {
-                return Some(project_reverse_path(artifact, graph, next));
+            let mut next = provenance.clone();
+            if let PropagationEdge::Invocation(invocation) = edge {
+                if is_ignored_invocation(invocation) {
+                    continue;
+                }
+                next.cross_invocation(graph, invocation);
             }
-            queue.push_back((parent, next, next_trust));
+            next.enter(graph, parent, is_trusted_body(parent));
+            next.route = Some(parent_context);
+            let mut next_path = path.clone();
+            next_path.push((edge, function));
+            queue.push_back((parent, next_path, next));
         }
     }
     None
@@ -708,6 +717,27 @@ fn same_source_finding(left: &InterpretedFinding, right: &InterpretedFinding) ->
             })
 }
 
+/// A context-independent body belongs to its defining artifact when available.
+/// Exact consumer instances retain distinct context-qualified identities.
+fn insert_context_body(
+    functions: &mut BTreeMap<StableFunctionId, crate::artifact::FunctionFact>,
+    body: &crate::artifact::FunctionFact,
+) {
+    use crate::artifact::FunctionFactProvenance;
+    let defining = matches!(body.provenance, FunctionFactProvenance::DefiningArtifact);
+    let keep_defining = body.function.instance_hash.is_none()
+        && !defining
+        && functions.get(&body.function).is_some_and(|existing| {
+            matches!(
+                existing.provenance,
+                FunctionFactProvenance::DefiningArtifact
+            )
+        });
+    if !keep_defining {
+        functions.insert(body.function, body.clone());
+    }
+}
+
 fn compose_workspace_artifact(
     local: &ArtifactFacts,
     dependencies: &ArtifactAnalysisGraph,
@@ -722,9 +752,7 @@ fn compose_workspace_artifact(
                 .or_insert_with(|| definition.clone());
         }
         for body in &dependency.facts.functions {
-            functions
-                .entry(body.function)
-                .or_insert_with(|| body.clone());
+            insert_context_body(&mut functions, body);
         }
         for source in &dependency.facts.source_files {
             sources
@@ -736,7 +764,7 @@ fn compose_workspace_artifact(
         definitions.insert(definition.definition, definition.clone());
     }
     for body in &local.functions {
-        functions.insert(body.function, body.clone());
+        insert_context_body(&mut functions, body);
     }
     for source in &local.source_files {
         sources.insert(source.id.clone(), source.clone());
@@ -1038,7 +1066,8 @@ fn justified_undocumented_invocation_findings(
                 graph,
                 root_function,
                 owner,
-                |function, trust_path| concrete.is_opaque_on_path(function, trust_path),
+                |function, provenance| concrete.is_opaque_on_path(function, provenance),
+                |function| concrete.is_trusted_body(function),
                 |candidate| concrete.is_ignored_invocation(candidate),
             )?;
             append_call_trace(
@@ -1096,7 +1125,8 @@ fn unresolved_call_target_findings(
     metadata: &EffectMetadata,
     config: &EffectConfig,
     namespaces: &DefinitionNamespaceIndex,
-    is_opaque: impl Fn(FunctionId, &TrustPath) -> bool + Copy,
+    is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool + Copy,
+    is_trusted_body: impl Fn(FunctionId) -> bool + Copy,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool + Copy,
     source_filter: &EffectSourceFilter<'_>,
     source_context: &SourceFilterContext<'_>,
@@ -1132,6 +1162,7 @@ fn unresolved_call_target_findings(
                 root_function,
                 invocation.caller(),
                 is_opaque,
+                is_trusted_body,
                 is_ignored_invocation,
             ) else {
                 return Vec::new();
@@ -1513,9 +1544,10 @@ fn missing_body_reasons(
     requires_defining_body: bool,
     effect_config: &EffectConfig,
 ) -> Vec<IncompleteReason> {
-    let is_trusted = |function: FunctionId, path: &TrustPath| {
-        trusted_boundary(graph.stable_function(function), namespaces, effect_config)
-            && path.allows_boundary(graph, function)
+    let is_trusted = |function: FunctionId, path: &EffectProvenance| {
+        path.at_entry(function)
+            && trusted_boundary(graph.stable_function(function), namespaces, effect_config)
+            && path.allows(graph, EvidenceContext::TrustedBoundary { function })
     };
     let mut boundaries = BTreeMap::<StableFunctionId, MissingBodyBoundary>::new();
     for body in graph.included_body_facts(artifact) {
@@ -1551,13 +1583,21 @@ fn missing_body_reasons(
                 .copied()
                 .filter_map(|root| {
                     let source = graph.function(target.function)?;
+                    let mut provenance = EffectProvenance::new(graph, source);
+                    if let Some(invocation) = graph.invocation_for_raw_call(body.function, call.id)
+                    {
+                        provenance.cross_invocation(graph, invocation);
+                    }
                     path_from_root_until(
                         artifact,
                         graph,
                         root,
                         caller,
-                        TrustPath::new(graph, source),
+                        provenance,
                         is_trusted,
+                        |function| {
+                            configured_body_trust(graph, namespaces, effect_config, function)
+                        },
                         |_| false,
                     )
                 })
@@ -2017,3 +2057,28 @@ fn interpreted_callee(target: &FunctionTargetFact) -> InterpretedCallee {
 
 #[cfg(test)]
 mod tests;
+
+fn configured_body_trust(
+    graph: &InvocationGraph,
+    namespaces: &DefinitionNamespaceIndex,
+    config: &EffectConfig,
+    function: FunctionId,
+) -> bool {
+    crate::effects::provenance::body_context_is_trusted(
+        graph,
+        function,
+        |f| trusted_boundary(graph.stable_function(f), namespaces, config),
+        |context| {
+            namespaces.iter().any(|(definition, candidates)| {
+                definition.stable_crate_id() == context
+                    && candidates.iter().any(|path| {
+                        !path.contains("::")
+                            && config
+                                .trusted_boundary_namespaces()
+                                .best_match(path)
+                                .is_some()
+                    })
+            })
+        },
+    )
+}

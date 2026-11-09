@@ -2,4 +2,2412 @@
 source: crates/sniff-test/tests/fixtures.rs
 expression: "report[\"findings\"]"
 ---
-[]
+[
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "<core::hash::sip::Hasher<S> as core::hash::Hasher>::write",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::hash::sip::u8to64_le` may produce the safety effect, but `core::hash::sip::u8to64_le` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/sip.rs:265:35: 265:78",
+    "target": "core::hash::sip::u8to64_le",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> core::hash::BuildHasher::hash_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:700:9: 700:28: core::hash::BuildHasher::hash_one --direct-call-> core::hash::impls::<impl core::hash::Hash for &T>::hash",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:943:13: 943:33: core::hash::impls::<impl core::hash::Hash for &T>::hash --direct-call-> core::hash::impls::<impl core::hash::Hash for u8>::hash",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:830:5: 843:6: core::hash::impls::<impl core::hash::Hash for u8>::hash --macro-expansion-> macro core::hash::impls::impl_write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:813:21: 813:39: macro core::hash::impls::impl_write --direct-call-> core::hash::Hasher::write_u8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:363:9: 363:25: core::hash::Hasher::write_u8 --direct-call-> <std::hash::random::DefaultHasher as core::hash::Hasher>::write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/sip.rs:233:9: 233:31: <std::hash::random::DefaultHasher as core::hash::Hasher>::write --direct-call-> <core::hash::sip::Hasher<S> as core::hash::Hasher>::write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/sip.rs:265:35: 265:78: <core::hash::sip::Hasher<S> as core::hash::Hasher>::write --direct-call-> core::hash::sip::u8to64_le"
+    ],
+    "trace-id": "0000625e08"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "<core::hash::sip::Hasher<S> as core::hash::Hasher>::write",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::hash::sip::u8to64_le` may produce the safety effect, but `core::hash::sip::u8to64_le` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/sip.rs:298:30: 298:53",
+    "target": "core::hash::sip::u8to64_le",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> core::hash::BuildHasher::hash_one",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:700:9: 700:28: core::hash::BuildHasher::hash_one --direct-call-> core::hash::impls::<impl core::hash::Hash for &T>::hash",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:943:13: 943:33: core::hash::impls::<impl core::hash::Hash for &T>::hash --direct-call-> core::hash::impls::<impl core::hash::Hash for u8>::hash",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:830:5: 843:6: core::hash::impls::<impl core::hash::Hash for u8>::hash --macro-expansion-> macro core::hash::impls::impl_write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:813:21: 813:39: macro core::hash::impls::impl_write --direct-call-> core::hash::Hasher::write_u8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/mod.rs:363:9: 363:25: core::hash::Hasher::write_u8 --direct-call-> <std::hash::random::DefaultHasher as core::hash::Hasher>::write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/sip.rs:233:9: 233:31: <std::hash::random::DefaultHasher as core::hash::Hasher>::write --direct-call-> <core::hash::sip::Hasher<S> as core::hash::Hasher>::write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/hash/sip.rs:298:30: 298:53: <core::hash::sip::Hasher<S> as core::hash::Hasher>::write --direct-call-> core::hash::sip::u8to64_le"
+    ],
+    "trace-id": "00001a3ee2"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::rehash_in_place",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::ptr::swap_nonoverlapping_bytes` may produce the safety effect, but `core::ptr::swap_nonoverlapping_bytes` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1401:26: 1401:78",
+    "target": "core::ptr::swap_nonoverlapping_bytes",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1401:26: 1401:78: hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> core::ptr::swap_nonoverlapping_bytes"
+    ],
+    "trace-id": "0000efb360"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::ptr::swap_nonoverlapping_bytes",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_chunks` may produce the safety effect, but `core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_chunks` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1492:18: 1492:86",
+    "target": "core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_chunks",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1401:26: 1401:78: hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> core::ptr::swap_nonoverlapping_bytes",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1492:18: 1492:86: core::ptr::swap_nonoverlapping_bytes --direct-call-> core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_chunks"
+    ],
+    "trace-id": "0000e598df"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::ptr::swap_nonoverlapping_bytes",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_short` may produce the safety effect, but `core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_short` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1499:18: 1499:77",
+    "target": "core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_short",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1401:26: 1401:78: hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> core::ptr::swap_nonoverlapping_bytes",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:1499:18: 1499:77: core::ptr::swap_nonoverlapping_bytes --direct-call-> core::ptr::swap_nonoverlapping_bytes::swap_nonoverlapping_short"
+    ],
+    "trace-id": "0000ce73d0"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::rehash_in_place",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `hashbrown::raw::RawTableInner::prepare_rehash_in_place` may produce the safety effect, but `hashbrown::raw::RawTableInner::prepare_rehash_in_place` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place"
+    ],
+    "trace-id": "0000a48bf0"
+  },
+  {
+    "effect": "panic",
+    "finding": "concrete-invocation",
+    "function": "core::iter::adapters::step_by::StepBy::<I>::new",
+    "kind": "effect",
+    "level": "warn",
+    "operation": "configured-invocation",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// PANIC:` justification for panic invocation to `core::panicking::panic` in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/adapters/step_by.rs:35:9: 35:27",
+    "target": "core::panicking::panic",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:445:9: 445:32: hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> core::iter::adapters::step_by::StepBy::<I>::new",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/adapters/step_by.rs:35:9: 35:27: core::iter::adapters::step_by::StepBy::<I>::new --macro-expansion-> macro core::macros::builtin::assert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/adapters/step_by.rs:35:9: 35:27: macro core::macros::builtin::assert --direct-call-> core::panicking::panic"
+    ],
+    "trace-id": "00003b817c"
+  },
+  {
+    "effect": "panic",
+    "finding": "concrete-operation",
+    "function": "<core::ops::range::Range<usize> as core::iter::adapters::step_by::SpecRangeSetup<core::ops::range::Range<usize>>>::setup",
+    "kind": "effect",
+    "level": "warn",
+    "operation": "division-by-zero",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// PANIC:` justification for division by zero in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/mod.rs:1401:5: 1425:6",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:445:9: 445:32: hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> core::iter::adapters::step_by::StepBy::<I>::new",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/adapters/step_by.rs:36:20: 36:63: core::iter::adapters::step_by::StepBy::<I>::new --direct-call-> <core::ops::range::Range<usize> as core::iter::adapters::step_by::SpecRangeSetup<core::ops::range::Range<usize>>>::setup",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/mod.rs:1401:5: 1425:6: <core::ops::range::Range<usize> as core::iter::adapters::step_by::SpecRangeSetup<core::ops::range::Range<usize>>>::setup --macro-expansion-> macro core::num::uint_macros::uint_impl",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/uint_macros.rs:3818:21: 3818:31: macro core::num::uint_macros::uint_impl --effect-operation-> division by zero"
+    ],
+    "trace-id": "0000190bd1"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::copy` may produce the safety effect, but `core::intrinsics::copy` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:642:9: 642:49",
+    "target": "core::intrinsics::copy",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:642:9: 642:49: hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> core::intrinsics::copy"
+    ],
+    "trace-id": "0000ce2e2d"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "0000d1d711"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vst1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vst1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> core::core_arch::aarch64::neon::generated::vst1_u8"
+    ],
+    "trace-id": "00004ca034"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::aarch64::neon::generated::vcltz_s8` may produce the safety effect, but `core::core_arch::aarch64::neon::generated::vcltz_s8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::aarch64::neon::generated::vcltz_s8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::aarch64::neon::generated::vcltz_s8"
+    ],
+    "trace-id": "00005de4ba"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::aarch64::neon::generated::vcltz_s8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_lt` may produce the safety effect, but `core::intrinsics::simd::simd_lt` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2790:14: 2790:38",
+    "target": "core::intrinsics::simd::simd_lt",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::aarch64::neon::generated::vcltz_s8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2790:14: 2790:38: core::core_arch::aarch64::neon::generated::vcltz_s8 --direct-call-> core::intrinsics::simd::simd_lt"
+    ],
+    "trace-id": "0000b31afe"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8"
+    ],
+    "trace-id": "00001f37ac"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vorr_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vorr_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vorr_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vorr_u8"
+    ],
+    "trace-id": "0000116237"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::arm_shared::neon::generated::vorr_u8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_or` may produce the safety effect, but `core::intrinsics::simd::simd_or` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:33179:14: 33179:27",
+    "target": "core::intrinsics::simd::simd_or",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vorr_u8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:33179:14: 33179:27: core::core_arch::arm_shared::neon::generated::vorr_u8 --direct-call-> core::intrinsics::simd::simd_or"
+    ],
+    "trace-id": "0000dcb000"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vdup_n_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vdup_n_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vdup_n_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vdup_n_u8"
+    ],
+    "trace-id": "0000fa7d2b"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::arm_shared::neon::uint8x8_t::splat",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_splat` may produce the safety effect, but `core::intrinsics::simd::simd_splat` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/mod.rs:51:1: 104:2",
+    "target": "core::intrinsics::simd::simd_splat",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::prepare_rehash_in_place",
+      "hashbrown::raw::RawTableInner::prepare_rehash_in_place --direct-call-> hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted",
+      "hashbrown::control::group::neon::Group::convert_special_to_empty_and_full_to_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vdup_n_u8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:11410:5: 11410:28: core::core_arch::arm_shared::neon::generated::vdup_n_u8 --direct-call-> core::core_arch::arm_shared::neon::uint8x8_t::splat",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/mod.rs:51:1: 104:2: core::core_arch::arm_shared::neon::uint8x8_t::splat --macro-expansion-> macro core::core_arch::macros::types",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:80:11: 91:6: macro core::core_arch::macros::types --macro-expansion-> macro core::core_arch::macros::types",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:112:26: 112:69: macro core::core_arch::macros::types --direct-call-> core::intrinsics::simd::simd_splat"
+    ],
+    "trace-id": "00005f79b9"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::rehash_in_place",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `hashbrown::raw::RawTableInner::find_insert_index` may produce the safety effect, but `hashbrown::raw::RawTableInner::find_insert_index` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "hashbrown::raw::RawTableInner::find_insert_index",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index"
+    ],
+    "trace-id": "00001b2da3"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::find_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "00004f660b"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::find_insert_index_in_group",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::cttz_nonzero` may produce the safety effect, but `core::intrinsics::cttz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2",
+    "target": "core::intrinsics::cttz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_insert_index_in_group",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2: hashbrown::raw::RawTableInner::find_insert_index_in_group --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:1433:9: 1446:10: macro core::num::nonzero::nonzero_integer --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:644:21: 644:66: macro core::num::nonzero::nonzero_integer --direct-call-> core::intrinsics::cttz_nonzero"
+    ],
+    "trace-id": "0000eb3b5a"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_insert_index_in_group",
+      "hashbrown::raw::RawTableInner::find_insert_index_in_group --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "0000187f18"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::find_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `hashbrown::raw::RawTableInner::fix_insert_index` may produce the safety effect, but `hashbrown::raw::RawTableInner::fix_insert_index` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index"
+    ],
+    "trace-id": "0000ea2086"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::cttz_nonzero` may produce the safety effect, but `core::intrinsics::cttz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2",
+    "target": "core::intrinsics::cttz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2: hashbrown::raw::RawTableInner::fix_insert_index --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:1433:9: 1446:10: macro core::num::nonzero::nonzero_integer --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:644:21: 644:66: macro core::num::nonzero::nonzero_integer --direct-call-> core::intrinsics::cttz_nonzero"
+    ],
+    "trace-id": "00007306ae"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "0000d558d1"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::aarch64::neon::generated::vcltz_s8` may produce the safety effect, but `core::core_arch::aarch64::neon::generated::vcltz_s8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::aarch64::neon::generated::vcltz_s8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::aarch64::neon::generated::vcltz_s8"
+    ],
+    "trace-id": "00006743eb"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::aarch64::neon::generated::vcltz_s8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_lt` may produce the safety effect, but `core::intrinsics::simd::simd_lt` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2790:14: 2790:38",
+    "target": "core::intrinsics::simd::simd_lt",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::aarch64::neon::generated::vcltz_s8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2790:14: 2790:38: core::core_arch::aarch64::neon::generated::vcltz_s8 --direct-call-> core::intrinsics::simd::simd_lt"
+    ],
+    "trace-id": "0000d97164"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8"
+    ],
+    "trace-id": "0000b9e7a3"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vget_lane_u64` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vget_lane_u64` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64"
+    ],
+    "trace-id": "000030b70e"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "000027af3d"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::rehash_in_place",
+      "hashbrown::raw::RawTableInner::rehash_in_place --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8"
+    ],
+    "trace-id": "00009352cc"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::resize_inner",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "000086fac9"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::find_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "0000aea0be"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_insert_index_in_group",
+      "hashbrown::raw::RawTableInner::find_insert_index_in_group --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "0000991a5c"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "00007c0ba2"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::find_insert_index",
+      "hashbrown::raw::RawTableInner::find_insert_index --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "00008309d2"
+  },
+  {
+    "effect": "panic",
+    "finding": "concrete-operation",
+    "function": "hashbrown::raw::capacity_to_buckets",
+    "kind": "effect",
+    "level": "warn",
+    "operation": "overflow",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// PANIC:` justification for overflow in toolchain crate `hashbrown`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/mod.rs:1401:5: 1425:6",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::fallible_with_capacity",
+      "hashbrown::raw::RawTableInner::fallible_with_capacity --direct-call-> hashbrown::raw::capacity_to_buckets",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/mod.rs:1401:5: 1425:6: hashbrown::raw::capacity_to_buckets --macro-expansion-> macro core::num::uint_macros::uint_impl",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/uint_macros.rs:3967:13: 3967:55: macro core::num::uint_macros::uint_impl --effect-operation-> overflow"
+    ],
+    "trace-id": "0000eba627"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::capacity_to_buckets",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::ctlz_nonzero` may produce the safety effect, but `core::intrinsics::ctlz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/mod.rs:1401:5: 1425:6",
+    "target": "core::intrinsics::ctlz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::fallible_with_capacity",
+      "hashbrown::raw::RawTableInner::fallible_with_capacity --direct-call-> hashbrown::raw::capacity_to_buckets",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/mod.rs:1401:5: 1425:6: hashbrown::raw::capacity_to_buckets --macro-expansion-> macro core::num::uint_macros::uint_impl",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/uint_macros.rs:3943:30: 3943:57: macro core::num::uint_macros::uint_impl --direct-call-> core::intrinsics::ctlz_nonzero"
+    ],
+    "trace-id": "00008cee7d"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:99:9: 99:46",
+    "target": "alloc::alloc::__rust_no_alloc_shim_is_unstable_v2",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::fallible_with_capacity",
+      "hashbrown::raw::RawTableInner::fallible_with_capacity --direct-call-> hashbrown::raw::RawTableInner::new_uninitialized",
+      "hashbrown::raw::RawTableInner::new_uninitialized --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:99:9: 99:46: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_no_alloc_shim_is_unstable_v2"
+    ],
+    "trace-id": "0000d09a51"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_alloc` may produce the safety effect, but `alloc::alloc::__rust_alloc` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9: 101:56",
+    "target": "alloc::alloc::__rust_alloc",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::fallible_with_capacity",
+      "hashbrown::raw::RawTableInner::fallible_with_capacity --direct-call-> hashbrown::raw::RawTableInner::new_uninitialized",
+      "hashbrown::raw::RawTableInner::new_uninitialized --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9: 101:56: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_alloc"
+    ],
+    "trace-id": "0000050a56"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `alloc::alloc::__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:196:9: 196:46",
+    "target": "alloc::alloc::__rust_no_alloc_shim_is_unstable_v2",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::fallible_with_capacity",
+      "hashbrown::raw::RawTableInner::fallible_with_capacity --direct-call-> hashbrown::raw::RawTableInner::new_uninitialized",
+      "hashbrown::raw::RawTableInner::new_uninitialized --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:196:9: 196:46: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_no_alloc_shim_is_unstable_v2"
+    ],
+    "trace-id": "0000683267"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "alloc::alloc::Global::alloc_impl_runtime",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "call to `alloc::alloc::__rust_alloc_zeroed` may produce the safety effect, but `alloc::alloc::__rust_alloc_zeroed` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9: 198:63",
+    "target": "alloc::alloc::__rust_alloc_zeroed",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::RawTableInner::fallible_with_capacity",
+      "hashbrown::raw::RawTableInner::fallible_with_capacity --direct-call-> hashbrown::raw::RawTableInner::new_uninitialized",
+      "hashbrown::raw::RawTableInner::new_uninitialized --direct-call-> <alloc::alloc::Global as core::alloc::Allocator>::allocate",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:332:9: 336:10: <alloc::alloc::Global as core::alloc::Allocator>::allocate --direct-call-> alloc::alloc::Global::alloc_impl_runtime",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9: 198:63: alloc::alloc::Global::alloc_impl_runtime --direct-call-> alloc::alloc::__rust_alloc_zeroed"
+    ],
+    "trace-id": "000009756b"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::aarch64::neon::generated::vcgez_s8` may produce the safety effect, but `core::core_arch::aarch64::neon::generated::vcgez_s8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::aarch64::neon::generated::vcgez_s8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::aarch64::neon::generated::vcgez_s8"
+    ],
+    "trace-id": "0000bb61dd"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::aarch64::neon::generated::vcgez_s8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_ge` may produce the safety effect, but `core::intrinsics::simd::simd_ge` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2019:14: 2019:38",
+    "target": "core::intrinsics::simd::simd_ge",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::aarch64::neon::generated::vcgez_s8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2019:14: 2019:38: core::core_arch::aarch64::neon::generated::vcgez_s8 --direct-call-> core::intrinsics::simd::simd_ge"
+    ],
+    "trace-id": "0000c92191"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8"
+    ],
+    "trace-id": "00003479dc"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vget_lane_u64` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vget_lane_u64` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64"
+    ],
+    "trace-id": "0000a4b1f4"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "0000d4a0a5"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8"
+    ],
+    "trace-id": "00001bbac4"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::FullBucketsIndices::next_impl",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::cttz_nonzero` may produce the safety effect, but `core::intrinsics::cttz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2",
+    "target": "core::intrinsics::cttz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2: hashbrown::raw::FullBucketsIndices::next_impl --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:1433:9: 1446:10: macro core::num::nonzero::nonzero_integer --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:644:21: 644:66: macro core::num::nonzero::nonzero_integer --direct-call-> core::intrinsics::cttz_nonzero"
+    ],
+    "trace-id": "00002fa454"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::FullBucketsIndices::next_impl",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "00009c24db"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::aarch64::neon::generated::vcgez_s8` may produce the safety effect, but `core::core_arch::aarch64::neon::generated::vcgez_s8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::aarch64::neon::generated::vcgez_s8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::aarch64::neon::generated::vcgez_s8"
+    ],
+    "trace-id": "0000500fd2"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::aarch64::neon::generated::vcgez_s8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_ge` may produce the safety effect, but `core::intrinsics::simd::simd_ge` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2019:14: 2019:38",
+    "target": "core::intrinsics::simd::simd_ge",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::aarch64::neon::generated::vcgez_s8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2019:14: 2019:38: core::core_arch::aarch64::neon::generated::vcgez_s8 --direct-call-> core::intrinsics::simd::simd_ge"
+    ],
+    "trace-id": "0000674081"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8"
+    ],
+    "trace-id": "0000646072"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vget_lane_u64` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vget_lane_u64` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64"
+    ],
+    "trace-id": "0000d0b1b0"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "0000e15920"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_full",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve",
+      "hashbrown::raw::RawTable::<T, A>::reserve --direct-call-> hashbrown::raw::RawTable::<T, A>::reserve_rehash",
+      "hashbrown::raw::RawTable::<T, A>::reserve_rehash --direct-call-> hashbrown::raw::RawTableInner::reserve_rehash_inner",
+      "hashbrown::raw::RawTableInner::reserve_rehash_inner --direct-call-> hashbrown::raw::RawTableInner::resize_inner",
+      "hashbrown::raw::RawTableInner::resize_inner --direct-call-> hashbrown::raw::FullBucketsIndices::next_impl",
+      "hashbrown::raw::FullBucketsIndices::next_impl --direct-call-> hashbrown::control::group::neon::Group::match_full",
+      "hashbrown::control::group::neon::Group::match_full --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8"
+    ],
+    "trace-id": "00009b8328"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::cttz_nonzero` may produce the safety effect, but `core::intrinsics::cttz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2",
+    "target": "core::intrinsics::cttz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2: hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:1433:9: 1446:10: macro core::num::nonzero::nonzero_integer --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:644:21: 644:66: macro core::num::nonzero::nonzero_integer --direct-call-> core::intrinsics::cttz_nonzero"
+    ],
+    "trace-id": "0000157699"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "0000138601"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_tag",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vceq_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vceq_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vceq_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vceq_u8"
+    ],
+    "trace-id": "0000d8eb58"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::arm_shared::neon::generated::vceq_u8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_eq` may produce the safety effect, but `core::intrinsics::simd::simd_eq` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:5159:14: 5159:27",
+    "target": "core::intrinsics::simd::simd_eq",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vceq_u8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:5159:14: 5159:27: core::core_arch::arm_shared::neon::generated::vceq_u8 --direct-call-> core::intrinsics::simd::simd_eq"
+    ],
+    "trace-id": "0000282d32"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_tag",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vdup_n_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vdup_n_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vdup_n_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vdup_n_u8"
+    ],
+    "trace-id": "000033c26c"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::arm_shared::neon::uint8x8_t::splat",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_splat` may produce the safety effect, but `core::intrinsics::simd::simd_splat` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/mod.rs:51:1: 104:2",
+    "target": "core::intrinsics::simd::simd_splat",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vdup_n_u8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:11410:5: 11410:28: core::core_arch::arm_shared::neon::generated::vdup_n_u8 --direct-call-> core::core_arch::arm_shared::neon::uint8x8_t::splat",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/mod.rs:51:1: 104:2: core::core_arch::arm_shared::neon::uint8x8_t::splat --macro-expansion-> macro core::core_arch::macros::types",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:80:11: 91:6: macro core::core_arch::macros::types --macro-expansion-> macro core::core_arch::macros::types",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:112:26: 112:69: macro core::core_arch::macros::types --direct-call-> core::intrinsics::simd::simd_splat"
+    ],
+    "trace-id": "0000de5e30"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_tag",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vget_lane_u64` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vget_lane_u64` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64"
+    ],
+    "trace-id": "0000de4159"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "000069cd8d"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_tag",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8"
+    ],
+    "trace-id": "00001e59b9"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::control::group::neon::Group::match_tag",
+      "hashbrown::control::group::neon::Group::match_tag --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "000069cd8d"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::find_insert_index_in_group",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::cttz_nonzero` may produce the safety effect, but `core::intrinsics::cttz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2",
+    "target": "core::intrinsics::cttz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::find_insert_index_in_group",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2: hashbrown::raw::RawTableInner::find_insert_index_in_group --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:1433:9: 1446:10: macro core::num::nonzero::nonzero_integer --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:644:21: 644:66: macro core::num::nonzero::nonzero_integer --direct-call-> core::intrinsics::cttz_nonzero"
+    ],
+    "trace-id": "0000de9aa8"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::find_insert_index_in_group",
+      "hashbrown::raw::RawTableInner::find_insert_index_in_group --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "0000ba5e54"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `hashbrown::raw::RawTableInner::fix_insert_index` may produce the safety effect, but `hashbrown::raw::RawTableInner::fix_insert_index` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index"
+    ],
+    "trace-id": "0000dbabc7"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::cttz_nonzero` may produce the safety effect, but `core::intrinsics::cttz_nonzero` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2",
+    "target": "core::intrinsics::cttz_nonzero",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:2452:1: 2462:2: hashbrown::raw::RawTableInner::fix_insert_index --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:1433:9: 1446:10: macro core::num::nonzero::nonzero_integer --macro-expansion-> macro core::num::nonzero::nonzero_integer",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/num/nonzero.rs:644:21: 644:66: macro core::num::nonzero::nonzero_integer --direct-call-> core::intrinsics::cttz_nonzero"
+    ],
+    "trace-id": "00001d647b"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "hashbrown::raw::RawTableInner::fix_insert_index",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::core_arch::aarch64::neon::generated::vld1_u8` with a documented `# Safety` obligation in toolchain crate `hashbrown`: the recorded source was unavailable",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "source-unavailable",
+      "status": "unverified"
+    },
+    "target": "core::core_arch::aarch64::neon::generated::vld1_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> core::core_arch::aarch64::neon::generated::vld1_u8"
+    ],
+    "trace-id": "00009dff90"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::aarch64::neon::generated::vcltz_s8` may produce the safety effect, but `core::core_arch::aarch64::neon::generated::vcltz_s8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::aarch64::neon::generated::vcltz_s8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::aarch64::neon::generated::vcltz_s8"
+    ],
+    "trace-id": "000095bf62"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "core::core_arch::aarch64::neon::generated::vcltz_s8",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::intrinsics::simd::simd_lt` may produce the safety effect, but `core::intrinsics::simd::simd_lt` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2790:14: 2790:38",
+    "target": "core::intrinsics::simd::simd_lt",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::aarch64::neon::generated::vcltz_s8",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/aarch64/neon/generated.rs:2790:14: 2790:38: core::core_arch::aarch64::neon::generated::vcltz_s8 --direct-call-> core::intrinsics::simd::simd_lt"
+    ],
+    "trace-id": "0000dcdbad"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_s8_u8"
+    ],
+    "trace-id": "00004a02e1"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vget_lane_u64` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vget_lane_u64` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64"
+    ],
+    "trace-id": "00009038c5"
+  },
+  {
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "macro core::core_arch::macros::simd_extract",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "core",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::intrinsics::simd::simd_extract` with a documented `# Safety` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96",
+    "target": "core::intrinsics::simd::simd_extract",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vget_lane_u64",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/arm_shared/neon/generated.rs:14110:14: 14110:33: core::core_arch::arm_shared::neon::generated::vget_lane_u64 --macro-expansion-> macro core::core_arch::macros::simd_extract",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/../../stdarch/crates/core_arch/src/macros.rs:188:38: 188:96: macro core::core_arch::macros::simd_extract --direct-call-> core::intrinsics::simd::simd_extract"
+    ],
+    "trace-id": "0000f556b6"
+  },
+  {
+    "effect": "safety",
+    "finding": "undocumented-invocation",
+    "function": "hashbrown::control::group::neon::Group::match_empty_or_deleted",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "hashbrown",
+      "scope": "toolchain"
+    },
+    "reason": "call to `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` may produce the safety effect, but `core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8` has no documented `# Safety` obligation",
+    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:49:1: 49:57",
+    "target": "core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8",
+    "trace": [
+      "src/lib.rs:50:5: 50:39: path_scoped_app::implicit_std_dependencies_through_a_are_trusted --direct-call-> trusted_a::std_dependency_effect",
+      "[FIXTURE]/trusted_a/src/lib.rs:31:5: 31:27: trusted_a::std_dependency_effect --direct-call-> std::collections::hash::map::HashMap::<K, V, S, A>::insert",
+      "[SYSROOT]/lib/rustlib/src/rust/library/std/src/collections/hash/map.rs:1329:9: 1329:31: std::collections::hash::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::map::HashMap::<K, V, S, A>::insert",
+      "hashbrown::map::HashMap::<K, V, S, A>::insert --direct-call-> hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index",
+      "hashbrown::raw::RawTable::<T, A>::find_or_find_insert_index --direct-call-> hashbrown::raw::RawTableInner::find_or_find_insert_index_inner",
+      "hashbrown::raw::RawTableInner::find_or_find_insert_index_inner --direct-call-> hashbrown::raw::RawTableInner::fix_insert_index",
+      "hashbrown::raw::RawTableInner::fix_insert_index --direct-call-> hashbrown::control::group::neon::Group::match_empty_or_deleted",
+      "hashbrown::control::group::neon::Group::match_empty_or_deleted --direct-call-> core::core_arch::arm_shared::neon::generated::vreinterpret_u64_u8"
+    ],
+    "trace-id": "000075840a"
+  }
+]

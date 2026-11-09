@@ -1,109 +1,216 @@
-//! Caller edges admitted by a forward walk from the report roots.
-
-use std::collections::VecDeque;
-
-use crate::compiler::invocations::InvocationGraph;
-
+//! Caller transitions admitted by a contextual forward walk from report roots.
 use super::{FunctionId, PropagationEdge};
+use crate::compiler::invocations::InvocationGraph;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// Which caller edges an obligation at a function can travel backward along.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeScope {
-    /// Edges that execute the function's body: invocations resolving to it
-    /// as a call target, plus transparent-body parents. Concrete effects
-    /// live in bodies, so they only flow through these edges.
+    /// Calls that execute a body, including transparent-body ownership edges.
     Body,
-    /// Body edges plus invocations that only name the function as a
-    /// declaration surface, such as a trait method behind a generic or `dyn`
-    /// call. Documentation contracts attach to signatures, so they also
-    /// flow through these edges.
+    /// Body edges plus declaration surfaces that carry documented contracts.
     Signature,
 }
 
-/// The caller edges of every function reached from the report roots.
-///
-/// Only bodies are walked: declaration targets gain incoming signature edges
-/// but are not descended into. Every recorded edge therefore starts at a
-/// reached caller, so a function is reachable in a scope exactly when it is a
-/// root or has an incoming edge in that scope.
+/// An invocation occurrence and its concrete target, or a trusted report root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TrustedEntry {
+    Invocation {
+        edge: PropagationEdge,
+        target: FunctionId,
+    },
+    Root(FunctionId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RouteContext {
+    pub root: FunctionId,
+    pub entry: Option<TrustedEntry>,
+}
+
+impl RouteContext {
+    /// Trust is decided before crossing this particular entry into its caller.
+    pub fn crosses_entry(self, function: FunctionId, edge: PropagationEdge, parent: Self) -> bool {
+        self.entry
+            == Some(TrustedEntry::Invocation {
+                edge,
+                target: function,
+            })
+            && parent.entry.is_none()
+    }
+}
+
+type Parent = (PropagationEdge, FunctionId, RouteContext);
+
 pub struct RootRoutes {
-    roots: Vec<bool>,
-    body_callers: Vec<Vec<(PropagationEdge, FunctionId)>>,
-    signature_callers: Vec<Vec<(PropagationEdge, FunctionId)>>,
-    transparent_parents: Vec<Vec<(PropagationEdge, FunctionId)>>,
+    roots: Vec<FunctionId>,
+    body: BTreeMap<(FunctionId, RouteContext), Vec<Parent>>,
+    signature: BTreeMap<(FunctionId, RouteContext), Vec<Parent>>,
+    contexts: Vec<BTreeSet<RouteContext>>,
 }
 
 impl RootRoutes {
     #[must_use]
     pub fn new(graph: &InvocationGraph, roots: &[FunctionId]) -> Self {
+        Self::with_trust(graph, roots, |_| false)
+    }
+
+    pub fn with_trust(
+        graph: &InvocationGraph,
+        roots: &[FunctionId],
+        trusted: impl Fn(FunctionId) -> bool,
+    ) -> Self {
         let count = graph.function_count();
         let mut outgoing = vec![Vec::new(); count];
         for invocation in graph.invocations() {
             outgoing[invocation.caller().index()].push(invocation.id());
         }
-        let mut transparent_children = vec![Vec::new(); count];
+        let mut children = vec![Vec::new(); count];
         for index in 0..count {
             let child = FunctionId::from_index(index);
             for &edge in graph.transparent_parents(child) {
-                transparent_children[graph.transparent_parent(edge).index()].push((edge, child));
+                children[graph.transparent_parent(edge).index()].push((edge, child));
             }
         }
         let mut routes = Self {
-            roots: vec![false; count],
-            body_callers: vec![Vec::new(); count],
-            signature_callers: vec![Vec::new(); count],
-            transparent_parents: vec![Vec::new(); count],
+            roots: roots.to_vec(),
+            body: BTreeMap::new(),
+            signature: BTreeMap::new(),
+            contexts: vec![BTreeSet::new(); count],
         };
-        for root in roots {
-            routes.roots[root.index()] = true;
+        let mut queue = VecDeque::new();
+        for &root in roots {
+            let context = RouteContext {
+                root,
+                entry: trusted(root).then_some(TrustedEntry::Root(root)),
+            };
+            routes.contexts[root.index()].insert(context);
+            queue.push_back((root, context));
         }
-        let mut queue = VecDeque::from(roots.to_vec());
-        let mut visited = vec![false; count];
-        while let Some(function) = queue.pop_front() {
-            if std::mem::replace(&mut visited[function.index()], true) {
+        let mut visited = BTreeSet::new();
+        while let Some((function, context)) = queue.pop_front() {
+            if !visited.insert((function, context)) {
                 continue;
             }
-            for &invocation_id in &outgoing[function.index()] {
-                let edge = (PropagationEdge::Invocation(invocation_id), function);
-                let invocation = graph.invocation(invocation_id);
-                for target in invocation.function_targets() {
-                    routes.body_callers[target.index()].push(edge);
-                    routes.signature_callers[target.index()].push(edge);
-                    queue.push_back(target);
-                }
-                for declaration in invocation.declaration_targets() {
-                    routes.signature_callers[declaration.index()].push(edge);
+            for &id in &outgoing[function.index()] {
+                let edge = PropagationEdge::Invocation(id);
+                let invocation = graph.invocation(id);
+                for (target, body) in invocation
+                    .function_targets()
+                    .map(|f| (f, true))
+                    .chain(invocation.declaration_targets().map(|f| (f, false)))
+                {
+                    let next = routes.record(function, context, edge, target, body, &trusted);
+                    if body {
+                        queue.push_back((target, next));
+                    }
                 }
             }
-            for &(edge, child) in &transparent_children[function.index()] {
-                routes.transparent_parents[child.index()]
-                    .push((PropagationEdge::TransparentBody(edge), function));
-                queue.push_back(child);
+            for &(edge, child) in &children[function.index()] {
+                let next = routes.record(
+                    function,
+                    context,
+                    PropagationEdge::TransparentBody(edge),
+                    child,
+                    true,
+                    &trusted,
+                );
+                queue.push_back((child, next));
             }
+        }
+        for parents in routes
+            .body
+            .values_mut()
+            .chain(routes.signature.values_mut())
+        {
+            parents.sort();
+            parents.dedup();
         }
         routes
     }
 
-    /// Caller edges of `function` in `scope`, invocations before transparent
-    /// parents, each paired with the parent function it leads to.
+    fn record(
+        &mut self,
+        parent: FunctionId,
+        context: RouteContext,
+        edge: PropagationEdge,
+        target: FunctionId,
+        body: bool,
+        trusted: &impl Fn(FunctionId) -> bool,
+    ) -> RouteContext {
+        let next = RouteContext {
+            root: context.root,
+            entry: context
+                .entry
+                .or_else(|| trusted(target).then_some(TrustedEntry::Invocation { edge, target })),
+        };
+        self.contexts[target.index()].insert(next);
+        let transition = (edge, parent, context);
+        self.signature
+            .entry((target, next))
+            .or_default()
+            .push(transition);
+        if body {
+            self.body
+                .entry((target, next))
+                .or_default()
+                .push(transition);
+        }
+        next
+    }
+
+    pub fn roots(&self) -> &[FunctionId] {
+        &self.roots
+    }
+
+    pub fn contexts(
+        &self,
+        function: FunctionId,
+        scope: EdgeScope,
+    ) -> impl Iterator<Item = RouteContext> + '_ {
+        self.contexts[function.index()]
+            .iter()
+            .copied()
+            .filter(move |&context| {
+                self.is_root(function, context)
+                    || self.parents_in(function, scope, context).next().is_some()
+            })
+    }
+
+    pub fn is_root(&self, function: FunctionId, context: RouteContext) -> bool {
+        context.root == function
+            && (context.entry.is_none() || context.entry == Some(TrustedEntry::Root(function)))
+    }
+
+    pub fn parents_in(
+        &self,
+        function: FunctionId,
+        scope: EdgeScope,
+        context: RouteContext,
+    ) -> impl Iterator<Item = Parent> + '_ {
+        let table = match scope {
+            EdgeScope::Body => &self.body,
+            EdgeScope::Signature => &self.signature,
+        };
+        table
+            .get(&(function, context))
+            .into_iter()
+            .flatten()
+            .copied()
+    }
+
     pub fn parents(
         &self,
         function: FunctionId,
         scope: EdgeScope,
     ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
-        let callers = match scope {
-            EdgeScope::Body => &self.body_callers,
-            EdgeScope::Signature => &self.signature_callers,
-        };
-        callers[function.index()]
-            .iter()
-            .chain(&self.transparent_parents[function.index()])
-            .copied()
+        self.contexts(function, scope).flat_map(move |context| {
+            self.parents_in(function, scope, context)
+                .map(|(edge, parent, _)| (edge, parent))
+        })
     }
 
-    /// Whether `function` is reachable from a report root in `scope`.
     #[must_use]
     pub fn admits(&self, function: FunctionId, scope: EdgeScope) -> bool {
-        self.roots[function.index()] || self.parents(function, scope).next().is_some()
+        self.contexts(function, scope).next().is_some()
     }
 }

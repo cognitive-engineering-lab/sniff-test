@@ -25,7 +25,7 @@ pub enum TraceSite<'a, O> {
     Invocation(InvocationId),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PropagationEdge {
     Invocation(InvocationId),
     TransparentBody(TransparentBodyEdgeId),

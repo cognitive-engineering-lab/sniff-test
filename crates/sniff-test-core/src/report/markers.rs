@@ -13,7 +13,7 @@ use crate::effects::concrete::ConcreteSource;
 use crate::effects::obligation::{
     ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
 };
-use crate::effects::trust::TrustPath;
+use crate::effects::provenance::{EffectProvenance, EvidenceContext};
 use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedTrace};
 
 use super::{
@@ -298,7 +298,8 @@ fn marker_projection(
                     graph,
                     root_function,
                     endpoint,
-                    |function, path: &TrustPath| concrete.is_opaque_on_path(function, path),
+                    |function, path: &EffectProvenance| concrete.is_opaque_on_path(function, path),
+                    |function| concrete.is_trusted_body(function),
                     |invocation| concrete.is_ignored_invocation(invocation),
                 )?;
                 (graph.stable_function(endpoint), trace)
@@ -314,13 +315,14 @@ fn marker_projection(
                     *invocation,
                     *node,
                     MarkerTraversalPolicy {
-                        trust_path: match effect_trace.node(*node)?.state() {
-                            TrackedState::Concrete(state) => state.trust_path().clone(),
+                        provenance: match effect_trace.node(*node)?.state() {
+                            TrackedState::Concrete(state) => state.provenance().clone(),
                             TrackedState::Obligation(_) => return None,
                         },
-                        is_opaque: |function, path: &TrustPath| {
+                        is_opaque: |function, path: &EffectProvenance| {
                             concrete.is_opaque_on_path(function, path)
                         },
+                        is_trusted_body: |function| concrete.is_trusted_body(function),
                         is_ignored_invocation: |candidate| {
                             concrete.is_ignored_invocation(candidate)
                         },
@@ -386,7 +388,7 @@ fn obligation_marker_projection<O: Clone, S, T>(
     node: TraceNodeId,
     effect: &EffectKey,
 ) -> Option<(StableFunctionId, InterpretedTrace)> {
-    let trust_path = trace.node(node)?.state().obligation()?.trust_path().clone();
+    let provenance = trace.node(node)?.state().obligation()?.provenance().clone();
     marker_invocation_projection(
         artifact,
         graph,
@@ -395,11 +397,13 @@ fn obligation_marker_projection<O: Clone, S, T>(
         invocation,
         node,
         MarkerTraversalPolicy {
-            trust_path,
-            is_opaque: |function, path: &TrustPath| {
-                obligations.trusts_function(effect, function)
-                    && path.allows_boundary(graph, function)
+            provenance,
+            is_opaque: |function, path: &EffectProvenance| {
+                path.at_entry(function)
+                    && obligations.trusts_function(effect, function)
+                    && path.allows(graph, EvidenceContext::TrustedBoundary { function })
             },
+            is_trusted_body: |function| obligations.trusts_body(effect, function),
             is_ignored_invocation: |candidate| obligations.is_ignored_invocation(effect, candidate),
         },
     )
@@ -413,8 +417,9 @@ fn marker_invocation_projection<O: Clone, S, T>(
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
     policy: MarkerTraversalPolicy<
-        impl Fn(FunctionId, &TrustPath) -> bool,
+        impl Fn(FunctionId, &EffectProvenance) -> bool,
         impl Fn(crate::trace::InvocationId) -> bool,
+        impl Fn(FunctionId) -> bool,
     >,
 ) -> Option<(StableFunctionId, InterpretedTrace)> {
     let function = graph.invocation(invocation).caller();
@@ -423,8 +428,9 @@ fn marker_invocation_projection<O: Clone, S, T>(
         graph,
         root_function,
         function,
-        policy.trust_path,
+        policy.provenance,
         policy.is_opaque,
+        policy.is_trusted_body,
         policy.is_ignored_invocation,
     )?;
     let target = effect_trace.node(node)?.function();
@@ -440,8 +446,9 @@ fn marker_invocation_projection<O: Clone, S, T>(
     Some((graph.stable_function(function), trace))
 }
 
-struct MarkerTraversalPolicy<Opaque, Ignored> {
-    trust_path: TrustPath,
+struct MarkerTraversalPolicy<Opaque, Ignored, Trusted> {
+    is_trusted_body: Trusted,
+    provenance: EffectProvenance,
     is_opaque: Opaque,
     is_ignored_invocation: Ignored,
 }

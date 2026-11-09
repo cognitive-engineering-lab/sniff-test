@@ -4,6 +4,35 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "effect": "panic",
+    "finding": "documented-obligation",
+    "function": "<alloc::string::String as core::fmt::Write>::write_str",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// PANIC:` justification for call to `alloc::string::String::push_str` with a documented `# Panics` obligation in toolchain crate `alloc`: no usable span was available for marker association",
+    "root": "safety_macro_ignores::format_and_dereference",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:3:1: 3:42",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/string.rs:3345:9: 3345:25",
+    "target": "alloc::string::String::push_str",
+    "trace": [
+      "src/lib.rs:5:13: 5:43: safety_macro_ignores::format_and_dereference --macro-expansion-> macro core::macros::write",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/macros/mod.rs:604:9: 604:55: macro core::macros::write --direct-call-> core::fmt::Write::write_fmt",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/fmt/mod.rs:241:9: 241:34: core::fmt::Write::write_fmt --direct-call-> <core::&mut W as core::fmt::Write::write_fmt::SpecWriteFmt>::spec_write_fmt",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/fmt/mod.rs:234:21: 234:38: <core::&mut W as core::fmt::Write::write_fmt::SpecWriteFmt>::spec_write_fmt --direct-call-> <alloc::string::String as core::fmt::Write>::write_str",
+      "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/string.rs:3345:9: 3345:25: <alloc::string::String as core::fmt::Write>::write_str --direct-call-> alloc::string::String::push_str"
+    ],
+    "trace-id": "000003fcfe"
+  },
+  {
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "safety_macro_ignores::format_and_dereference",

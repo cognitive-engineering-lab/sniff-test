@@ -1,0 +1,9 @@
+[analysis]
+show-full-stack-trace = true
+report-roots = "public"
+[panic]
+trusted-boundary-namespaces = ["core", "alloc", "std", "shim_use_vendor"]
+[panic.coverage]
+unresolved-call-target = "warn"
+[safety]
+trusted-boundary-namespaces = ["core", "alloc", "std", "shim_use_vendor"]

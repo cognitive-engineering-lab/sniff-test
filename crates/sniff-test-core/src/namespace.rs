@@ -94,8 +94,8 @@ impl fmt::Display for StableDefPathHash {
 ///
 /// Unlike [`StableDefPathHash`], this distinguishes generic substitutions and
 /// compiler-generated instance kinds such as shims. It deliberately uses
-/// rustc's stable `MonoItem::Fn` key so cache identity matches rustc's own
-/// monomorphization identity.
+/// rustc's stable `MonoItem::Fn` key together with the extracting crate.
+/// Consumer instances must retain their context when artifacts are composed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct StableInstanceHash(StableHash);
@@ -106,7 +106,10 @@ impl StableInstanceHash {
         let fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
             MonoItem::Fn(instance).to_stable_hash_key(&mut hcx)
         });
-        let (first, second) = fingerprint.split();
+        let context = tcx
+            .def_path_hash(rustc_hir::def_id::CRATE_DEF_ID.to_def_id())
+            .0;
+        let (first, second) = fingerprint.combine(context).split();
         Self::from_parts(first.as_u64(), second.as_u64())
     }
 

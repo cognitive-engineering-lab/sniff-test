@@ -13,7 +13,7 @@ use crate::artifact::{
 use crate::compiler::invocations::InvocationGraph;
 use crate::path_patterns::PathPatterns;
 
-use super::trust::TrustPath;
+use super::provenance::{EffectProvenance, EvidenceContext};
 use super::{Effect, InvocationSourceBranch, ProbeError};
 use crate::config::EffectConfig;
 
@@ -315,11 +315,39 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
             }
         }
     }
-    Ok(seeds.finish(
+    let mut concrete = seeds.finish(
         annotations,
         domain.key().clone(),
         domain.metadata().const_boundary_policy,
-    ))
+    );
+    let trusted_contexts = namespaces
+        .iter()
+        .filter_map(|(definition, candidates)| {
+            candidates
+                .iter()
+                .filter(|path| !path.contains("::"))
+                .any(|path| {
+                    domain
+                        .config()
+                        .trusted_boundary_namespaces()
+                        .best_match(path)
+                        .is_some()
+                })
+                .then_some(definition.stable_crate_id())
+        })
+        .collect::<BTreeSet<_>>();
+    concrete.trusted_bodies = (0..graph.function_count())
+        .map(FunctionId::from_index)
+        .filter(|&function| {
+            super::provenance::body_context_is_trusted(
+                graph,
+                function,
+                |f| concrete.is_trusted_function(f),
+                |context| trusted_contexts.contains(&context),
+            )
+        })
+        .collect();
+    Ok(concrete)
 }
 
 #[cfg(test)]
@@ -411,7 +439,7 @@ pub struct ConcreteEffectState {
     invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
     current_function: FunctionId,
     invocation_justification: Option<AnnotationId>,
-    trust_path: TrustPath,
+    provenance: EffectProvenance,
 }
 
 impl ConcreteEffectState {
@@ -422,17 +450,17 @@ impl ConcreteEffectState {
             invocation_guarantee: None,
             current_function: owner,
             invocation_justification: None,
-            trust_path: TrustPath::new(graph, owner),
+            provenance: EffectProvenance::new(graph, owner),
         }
     }
 
     #[must_use]
-    pub fn trust_path(&self) -> &TrustPath {
-        &self.trust_path
+    pub fn provenance(&self) -> &EffectProvenance {
+        &self.provenance
     }
 
-    pub fn trust_from_boundary(&mut self) {
-        self.trust_path = TrustPath::default();
+    pub(crate) fn provenance_mut(&mut self) -> &mut EffectProvenance {
+        &mut self.provenance
     }
 }
 
@@ -454,6 +482,7 @@ pub struct ConcreteEffect<'annotations> {
     effect: EffectKey,
     seeds: Vec<EffectSeed<ConcreteSource, ConcreteEffectState>>,
     trusted_functions: BTreeSet<FunctionId>,
+    trusted_bodies: BTreeSet<FunctionId>,
     ignored_functions: BTreeSet<FunctionId>,
     macro_ignored_sources: BTreeSet<ConcreteSource>,
     ignored_invocations: BTreeSet<InvocationId>,
@@ -480,9 +509,6 @@ impl<'annotations> ConcreteEffect<'annotations> {
             .map(|seed| {
                 let mut state = ConcreteEffectState::new(seed.owner, graph);
                 state.invocation_guarantee = seed.invocation_guarantee;
-                if trusted_functions.contains(&seed.owner) {
-                    state.trust_from_boundary();
-                }
                 EffectSeed::new(seed.source, seed.owner, state)
             })
             .collect();
@@ -492,6 +518,14 @@ impl<'annotations> ConcreteEffect<'annotations> {
             graph,
             effect,
             seeds,
+            trusted_bodies: trusted_functions
+                .iter()
+                .copied()
+                .filter(|&f| {
+                    graph.body_context(f)
+                        == graph.stable_function(f).def_path_hash.stable_crate_id()
+                })
+                .collect(),
             trusted_functions,
             ignored_functions,
             macro_ignored_sources,
@@ -507,14 +541,24 @@ impl<'annotations> ConcreteEffect<'annotations> {
     }
 
     #[must_use]
-    pub fn is_opaque_on_path(&self, function: FunctionId, path: &TrustPath) -> bool {
+    pub fn is_opaque_on_path(&self, function: FunctionId, path: &EffectProvenance) -> bool {
         self.ignored_functions.contains(&function)
-            || (self.is_trusted_function(function) && path.allows_boundary(self.graph, function))
+            || (path.at_entry(function)
+                && self.is_trusted_function(function)
+                && path.allows(self.graph, EvidenceContext::TrustedBoundary { function }))
     }
 
     #[must_use]
     pub fn is_trusted_function(&self, function: FunctionId) -> bool {
         self.trusted_functions.contains(&function)
+    }
+
+    pub fn is_trusted_body(&self, function: FunctionId) -> bool {
+        self.trusted_bodies.contains(&function)
+    }
+
+    pub fn trusted_bodies(&self) -> impl Iterator<Item = FunctionId> + '_ {
+        self.trusted_bodies.iter().copied()
     }
 
     pub fn trusted_functions(&self) -> impl Iterator<Item = FunctionId> + '_ {
@@ -626,14 +670,11 @@ impl ConcreteEffect<'_> {
                 // A caller's protocol applies only to its own immediate payload,
                 // never to a different future manually polled inside that payload.
                 next.invocation_guarantee = None;
-                if self
-                    .graph
-                    .invocation(invocation)
-                    .invokes_callable_parameter()
+                next.provenance.cross_invocation(self.graph, invocation);
+                if next
+                    .provenance
+                    .allows(self.graph, EvidenceContext::InvocationComment)
                 {
-                    next.trust_path.tunnel_callback();
-                }
-                if !next.trust_path.is_callback() {
                     next.invocation_justification =
                         self.invocation_justification(invocation, state.current_function);
                 }
@@ -642,11 +683,11 @@ impl ConcreteEffect<'_> {
             PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),
             PropagationEdge::Handoff => unreachable!("handoff edges are not propagated"),
         };
-        next.trust_path
-            .enter_behavioral_provenance(self.graph, next.current_function);
-        if !self.is_trusted_function(next.current_function) {
-            next.trust_path.enter(self.graph, next.current_function);
-        }
+        next.provenance.enter(
+            self.graph,
+            next.current_function,
+            self.is_trusted_body(next.current_function),
+        );
         Propagation::Follow(next)
     }
 
@@ -660,7 +701,11 @@ impl ConcreteEffect<'_> {
                 if self.macro_ignored_sources.contains(origin) {
                     Some(ConcreteTermination::IgnoredBoundary)
                 } else {
-                    self.source_justification(*origin)
+                    state
+                        .provenance
+                        .allows(self.graph, EvidenceContext::SourceComment)
+                        .then(|| self.source_justification(*origin))
+                        .flatten()
                         .map(ConcreteTermination::Justification)
                 }
             }
@@ -668,11 +713,10 @@ impl ConcreteEffect<'_> {
                 if self.ignored_functions.contains(&function) {
                     Some(ConcreteTermination::IgnoredBoundary)
                 } else {
-                    (self.trusted_functions.contains(&function)
-                        && state.trust_path.allows_boundary(self.graph, function))
-                    .then_some(ConcreteTermination::TrustedBoundary)
+                    None
                 }
             }
+
             TraceSite::Invocation(invocation) => {
                 if self.ignored_invocations.contains(&invocation) {
                     Some(ConcreteTermination::IgnoredBoundary)

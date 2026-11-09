@@ -215,10 +215,10 @@ fixture_cases! {
         dependency_transitive_safety => Case::new().in_app();
     }
     "std_trait_impl_glob" => {
-        std_trait_impl_glob => Case::new();
+        std_trait_impl_glob => Case::new().denied();
     }
     "std_collection_init" => {
-        std_collection_init => Case::new();
+        std_collection_init => Case::new().denied();
     }
     "unsafe_ops" => {
         unsafe_ops => Case::new();
@@ -1326,4 +1326,29 @@ fn dyn_dispatch_consumer_resolves_library_calls_and_preserves_coverage() {
         "{warned:#?}"
     );
     run("unresolved-deny.toml", false);
+}
+
+#[test]
+fn consumer_instantiated_body_uses_its_owning_context() {
+    let messages = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "shim_use_provenance",
+        "shim_use_provenance",
+        &Case::new().in_app(),
+    );
+    let findings = messages[0]["findings"].as_array().unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding["root"] == "shim_use_app::application_use"),
+        "{findings:#?}"
+    );
+    assert!(
+        !findings
+            .iter()
+            .any(|finding| finding["root"] == "shim_use_app::vendor_use"),
+        "{findings:#?}"
+    );
 }

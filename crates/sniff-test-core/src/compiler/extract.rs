@@ -129,7 +129,6 @@ pub fn extract_artifact_facts<'tcx>(
             function,
             owner.to_def_id(),
             FunctionFactProvenance::DefiningArtifact,
-            Vec::new(),
             &effects,
         )?;
     }
@@ -367,7 +366,6 @@ fn collect_reachability_mode<'tcx>(
             function,
             def_id,
             body_provenance(tcx, def_id),
-            body_behavioral_provenance(tcx, instance),
             effects,
         )?;
     }
@@ -412,8 +410,11 @@ fn collect_reachability_mode<'tcx>(
 
 fn body_id_for_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> FunctionId {
     let def_id = instance.def_id();
-    if def_id.is_local()
-        && matches!(instance.def, InstanceKind::Item(_))
+    // An unsubstituted foreign body is the defining implementation, not a
+    // consumer-specific use. Linking prefers its defining artifact, retaining
+    // that artifact's instantiation contexts. Keep the local copy as fallback
+    // for dependencies (such as sysroot crates) without available facts.
+    if matches!(instance.def, InstanceKind::Item(_))
         && match tcx.def_kind(def_id) {
             DefKind::Fn | DefKind::AssocFn => {
                 instance.args == GenericArgs::identity_for_item(tcx, def_id)
@@ -466,16 +467,6 @@ fn invokes_callable_parameter<'tcx>(
         )
 }
 
-fn body_behavioral_provenance(tcx: TyCtxt<'_>, instance: Instance<'_>) -> Vec<u64> {
-    // The consumer selects the callable executed by this foreign shim. Trust
-    // in the shim's defining crate must not hide consumer-selected behavior.
-    if !instance.def_id().is_local() && matches!(instance.def, InstanceKind::FnPtrShim(..)) {
-        vec![tcx.stable_crate_id(LOCAL_CRATE).as_u64()]
-    } else {
-        Vec::new()
-    }
-}
-
 fn body_provenance(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionFactProvenance {
     if def_id.is_local() {
         FunctionFactProvenance::DefiningArtifact
@@ -522,7 +513,6 @@ fn collect_edge<'tcx>(
         body_id,
         origin_def_id,
         body_provenance(tcx, origin_def_id),
-        body_behavioral_provenance(tcx, origin),
         effects,
     )?;
 
@@ -1099,10 +1089,7 @@ fn function_target_for_instance<'tcx>(
 ) -> Result<FunctionTargetFact, ExtractError> {
     let def_id = instance.def_id();
     Ok(FunctionTargetFact {
-        function: FunctionId::exact(
-            StableDefPathHash::from_def_id(tcx, def_id),
-            StableInstanceHash::from_instance(tcx, instance),
-        ),
+        function: body_id_for_instance(tcx, instance),
         display_path: canonical_namespace(tcx, def_id),
         attributes: function_attributes(tcx, def_id),
         contracts: function_contracts(tcx, def_id, sources, effects)?,
@@ -1258,7 +1245,7 @@ fn contract_requirements(
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "body identity, ownership, behavioral provenance, and effects are independent inputs"
+    reason = "body identity, ownership, and effects are independent inputs"
 )]
 fn ensure_body(
     tcx: TyCtxt<'_>,
@@ -1267,13 +1254,10 @@ fn ensure_body(
     function: FunctionId,
     def_id: DefId,
     provenance: FunctionFactProvenance,
-    behavioral_provenance_crates: Vec<u64>,
     effects: &[EffectMetadata],
 ) -> Result<(), ExtractError> {
     if let Some(body) = bodies.get(&function) {
-        return if body.provenance == provenance
-            && body.behavioral_provenance_crates == behavioral_provenance_crates
-        {
+        return if body.provenance == provenance {
             Ok(())
         } else {
             Err(ExtractError::new(format!(
@@ -1293,7 +1277,6 @@ fn ensure_body(
     let mut body = PendingBody {
         function,
         provenance,
-        behavioral_provenance_crates,
         display_path: canonical_namespace(tcx, def_id),
         attributes,
         contract_declaration,
@@ -1729,7 +1712,6 @@ fn attach_source_operations(
                 function,
                 local.to_def_id(),
                 FunctionFactProvenance::DefiningArtifact,
-                Vec::new(),
                 effects,
             )?;
             body_ids.push(function);
@@ -1957,7 +1939,6 @@ fn push_unique<T: PartialEq>(values: &mut Vec<T>, value: T) {
 struct PendingBody {
     function: FunctionId,
     provenance: FunctionFactProvenance,
-    behavioral_provenance_crates: Vec<u64>,
     display_path: String,
     attributes: FunctionAttributesFact,
     contract_declaration: Option<FunctionTargetFact>,
@@ -2052,7 +2033,6 @@ impl PendingBody {
         Ok(FunctionFact {
             function: self.function,
             provenance: self.provenance,
-            behavioral_provenance_crates: self.behavioral_provenance_crates,
             display_path: self.display_path,
             attributes: self.attributes,
             contract_declaration: self.contract_declaration,

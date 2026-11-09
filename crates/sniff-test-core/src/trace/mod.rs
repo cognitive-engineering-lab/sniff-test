@@ -8,7 +8,7 @@
 mod effect;
 mod graph;
 mod model;
-mod routes;
+pub(crate) mod routes;
 mod worklist;
 
 pub use effect::{EffectSeed, Propagation, PropagationEdge, TraceSite};

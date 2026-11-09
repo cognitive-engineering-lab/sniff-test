@@ -15,9 +15,9 @@ use serde::{Deserialize, Deserializer as _, Serialize};
 
 use crate::artifact::{ArtifactFacts, FunctionFactProvenance};
 
-pub const CACHE_FORMAT_VERSION: u32 = 40;
+pub const CACHE_FORMAT_VERSION: u32 = 41;
 pub const CACHE_DIR_NAME: &str = "sniff-test-cache";
-pub const CACHE_VERSION_DIR: &str = "v40";
+pub const CACHE_VERSION_DIR: &str = "v41";
 
 /// Cached policy-neutral analysis for one exact rustc output artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,16 +198,6 @@ impl ArtifactAnalysisCache {
         }
         for (index, body) in self.facts.functions.iter().enumerate() {
             let definition_stable_crate_id = body.function.def_path_hash.stable_crate_id();
-            if body
-                .behavioral_provenance_crates
-                .iter()
-                .any(|crate_id| *crate_id != self.artifact.id.stable_crate_id)
-            {
-                return Err(CacheValidationError::new(format!(
-                    "function {index} has behavioral provenance outside artifact stable crate id {:016x}",
-                    self.artifact.id.stable_crate_id
-                )));
-            }
             match body.provenance {
                 FunctionFactProvenance::DefiningArtifact
                     if definition_stable_crate_id != self.artifact.id.stable_crate_id =>
@@ -528,7 +518,6 @@ mod tests {
             vec![FunctionFact {
                 function: FunctionId::generic(definition),
                 provenance: FunctionFactProvenance::DefiningArtifact,
-                behavioral_provenance_crates: Vec::new(),
                 display_path: String::from("sample::root"),
                 attributes: FunctionAttributesFact {
                     is_unsafe: false,
@@ -616,8 +605,8 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&source).expect("valid JSON");
         let object = json.as_object().expect("cache object");
 
-        assert_eq!(CACHE_FORMAT_VERSION, 40);
-        assert_eq!(json["format-version"], 40);
+        assert_eq!(CACHE_FORMAT_VERSION, 41);
+        assert_eq!(json["format-version"], 41);
         let mut fields = object.keys().map(String::as_str).collect::<Vec<_>>();
         fields.sort_unstable();
         assert_eq!(
@@ -661,23 +650,6 @@ mod tests {
             decoded.dependencies,
             [rustc_id(2, "22222222222222222222222222222222")]
         );
-    }
-
-    #[test]
-    fn behavioral_provenance_round_trips_and_rejects_other_artifacts() {
-        let directory = tempdir().expect("cache root");
-        let mut expected = analysis();
-        expected.facts.functions[0].behavioral_provenance_crates = vec![LOCAL_STABLE_CRATE_ID];
-        expected
-            .write(directory.path())
-            .expect("write provenance cache");
-        let path = artifact_cache_path(directory.path(), &expected.artifact.id);
-        assert_eq!(
-            ArtifactAnalysisCache::read(&path, &expectations()).expect("read cache"),
-            expected
-        );
-        expected.facts.functions[0].behavioral_provenance_crates = vec![LOCAL_STABLE_CRATE_ID + 1];
-        assert!(expected.validate().is_err());
     }
 
     #[test]
@@ -860,11 +832,11 @@ mod tests {
 
         assert_eq!(
             root.to_string_lossy(),
-            "/target/plugin-nightly/sniff-test-cache/v39"
+            "/target/plugin-nightly/sniff-test-cache/v41"
         );
         assert_eq!(
             artifact_cache_path(&root, &identity).to_string_lossy(),
-            "/target/plugin-nightly/sniff-test-cache/v39/artifacts/0000000000000001-0123456789abcdef0123456789abcdef.json"
+            "/target/plugin-nightly/sniff-test-cache/v41/artifacts/0000000000000001-0123456789abcdef0123456789abcdef.json"
         );
     }
 }

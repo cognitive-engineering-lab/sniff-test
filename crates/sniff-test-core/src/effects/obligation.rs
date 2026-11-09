@@ -13,8 +13,8 @@ use crate::compiler::invocations::InvocationGraph;
 use crate::config::EffectDocMatching;
 use crate::contracts::normalize_requirement_name;
 
+use super::provenance::{EffectProvenance, EvidenceContext};
 use super::source_filter::{EffectSourceFilter, SourceFilterContext};
-use super::trust::TrustPath;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ContractId(AnnotationId);
@@ -43,7 +43,7 @@ pub struct ObligationState {
     source_calls: BTreeSet<CallId>,
     remaining: BTreeSet<ObligationId>,
     termination: Option<ObligationTermination>,
-    trust_path: TrustPath,
+    provenance: EffectProvenance,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -55,8 +55,12 @@ pub enum ObligationTermination {
 
 impl ObligationState {
     #[must_use]
-    pub fn trust_path(&self) -> &TrustPath {
-        &self.trust_path
+    pub fn provenance(&self) -> &EffectProvenance {
+        &self.provenance
+    }
+
+    pub(crate) fn provenance_mut(&mut self) -> &mut EffectProvenance {
+        &mut self.provenance
     }
 
     #[must_use]
@@ -176,6 +180,7 @@ pub struct ObligationEffectPolicy {
     effect: EffectKey,
     trusted_functions: BTreeSet<FunctionId>,
     ignored_functions: BTreeSet<FunctionId>,
+    trusted_bodies: Option<BTreeSet<FunctionId>>,
     ignored_invocations: BTreeSet<InvocationId>,
 }
 
@@ -190,6 +195,11 @@ impl ObligationEffectPolicy {
     }
 
     #[must_use]
+    pub fn with_trusted_bodies(mut self, bodies: impl IntoIterator<Item = FunctionId>) -> Self {
+        self.trusted_bodies = Some(bodies.into_iter().collect());
+        self
+    }
+
     pub fn with_const_boundary_policy(mut self, policy: super::ConstBoundaryPolicy) -> Self {
         self.const_boundary_policy = policy;
         self
@@ -205,6 +215,7 @@ impl ObligationEffectPolicy {
             effect,
             trusted_functions: trusted_functions.into_iter().collect(),
             ignored_functions: BTreeSet::new(),
+            trusted_bodies: None,
             ignored_invocations: ignored_invocations.into_iter().collect(),
         }
     }
@@ -388,7 +399,11 @@ impl<'annotations> ObligationTracker<'annotations> {
         effect: &EffectKey,
         current: Option<&ObligationState>,
     ) -> bool {
-        if current.is_some_and(|state| state.trust_path.is_callback()) {
+        if current.is_some_and(|state| {
+            !state
+                .provenance
+                .allows(self.graph, EvidenceContext::ContractBoundary)
+        }) {
             return false;
         }
         let Some(contract) = self.boundary_contract(function, effect) else {
@@ -418,7 +433,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         &self,
         contract_id: ContractId,
         function: FunctionId,
-        trust_path: Option<TrustPath>,
+        provenance: Option<EffectProvenance>,
     ) -> Option<EffectSeed<ContractId, ObligationState>> {
         let contract = self.contract(contract_id)?;
         if !contract.applies_to(function) {
@@ -435,13 +450,8 @@ impl<'annotations> ObligationTracker<'annotations> {
                 source_calls: BTreeSet::new(),
                 remaining: contract.obligations.clone(),
                 termination: None,
-                trust_path: trust_path.unwrap_or_else(|| {
-                    if self.trusts_function(&contract.effect, function) {
-                        TrustPath::default()
-                    } else {
-                        TrustPath::new(self.graph, function)
-                    }
-                }),
+                provenance: provenance
+                    .unwrap_or_else(|| EffectProvenance::new(self.graph, function)),
             },
         ))
     }
@@ -503,6 +513,23 @@ impl<'annotations> ObligationTracker<'annotations> {
             .is_some_and(|policy| policy.trusted_functions.contains(&function))
     }
 
+    pub fn trusts_body(&self, effect: &EffectKey, function: FunctionId) -> bool {
+        self.policies
+            .get(effect)
+            .is_some_and(|policy| match &policy.trusted_bodies {
+                Some(bodies) => bodies.contains(&function),
+                None => {
+                    policy.trusted_functions.contains(&function)
+                        && self.graph.body_context(function)
+                            == self
+                                .graph
+                                .stable_function(function)
+                                .def_path_hash
+                                .stable_crate_id()
+                }
+            })
+    }
+
     #[must_use]
     pub fn is_ignored_invocation(&self, effect: &EffectKey, invocation: InvocationId) -> bool {
         self.policies
@@ -531,15 +558,11 @@ impl<'annotations> ObligationTracker<'annotations> {
         let source_invocation = next
             .source_invocation
             .expect("an invocation transition records its source invocation");
-        if self
-            .graph
-            .invocation(invocation)
-            .invokes_callable_parameter()
-        {
-            next.trust_path.tunnel_callback();
-        }
+        next.provenance.cross_invocation(self.graph, invocation);
         let mut marker_uses = Vec::new();
-        let accepts_evidence = !next.trust_path.is_callback();
+        let accepts_evidence = next
+            .provenance
+            .allows(self.graph, EvidenceContext::InvocationComment);
         for call in relevant_calls.filter(|_| accepts_evidence) {
             for comment in self
                 .annotations
@@ -687,16 +710,8 @@ impl ObligationTracker<'_> {
             return Propagation::Ignore;
         }
         next.current_function = parent;
-        next.trust_path
-            .enter_behavioral_provenance(self.graph, parent);
-        if !self.trusts_function(&state.effect, parent) {
-            next.trust_path.enter(self.graph, parent);
-        }
-        if self.trusts_function(&state.effect, parent)
-            && next.trust_path.allows_boundary(self.graph, parent)
-        {
-            next.termination = Some(ObligationTermination::TrustedBoundary);
-        }
+        next.provenance
+            .enter(self.graph, parent, self.trusts_body(&state.effect, parent));
         Propagation::Follow(next)
     }
 
@@ -717,11 +732,6 @@ impl ObligationTracker<'_> {
                     state.termination,
                     Some(ObligationTermination::Satisfaction(_))
                 ) =>
-            {
-                state.termination
-            }
-            TraceSite::Function(_)
-                if state.termination == Some(ObligationTermination::TrustedBoundary) =>
             {
                 state.termination
             }

@@ -213,14 +213,14 @@ pub struct InvocationGraph {
     transparent_source: Vec<CallFact>,
     raw_call_invocations: BTreeMap<(StableFunctionId, CallId), InvocationId>,
     dependency_crates: BTreeMap<u64, BTreeSet<u64>>,
-    behavioral_provenance_crates: Vec<Vec<u64>>,
+    body_contexts: Vec<u64>,
 }
 
 impl InvocationGraph {
-    /// Crates whose concrete callable selection controls this generated body.
+    /// The context that owns execution of this body, independent of its DefId.
     #[must_use]
-    pub fn behavioral_provenance_crates(&self, function: FunctionId) -> &[u64] {
-        &self.behavioral_provenance_crates[function.index()]
+    pub fn body_context(&self, function: FunctionId) -> u64 {
+        self.body_contexts[function.index()]
     }
 
     /// Index only bodies transitively invoked by the selected report roots.
@@ -256,7 +256,11 @@ impl InvocationGraph {
             transparent_source: Vec::new(),
             raw_call_invocations: BTreeMap::new(),
             dependency_crates: BTreeMap::new(),
-            behavioral_provenance_crates: vec![Vec::new(); function_count],
+            body_contexts: function_lookup
+                .stable_functions
+                .iter()
+                .map(|function| function.def_path_hash.stable_crate_id())
+                .collect(),
         };
 
         let included = graph.reachable_bodies(artifact, roots);
@@ -269,8 +273,14 @@ impl InvocationGraph {
         for &position in &included_positions {
             let body = &artifact.functions[position];
             if let Some(function) = graph.function_lookup.exact_function(body.function) {
-                graph.behavioral_provenance_crates[function.index()]
-                    .clone_from(&body.behavioral_provenance_crates);
+                graph.body_contexts[function.index()] = match body.provenance {
+                    crate::artifact::FunctionFactProvenance::DefiningArtifact => {
+                        body.function.def_path_hash.stable_crate_id()
+                    }
+                    crate::artifact::FunctionFactProvenance::ConsumerInstantiation {
+                        consumer_stable_crate_id,
+                    } => consumer_stable_crate_id,
+                };
             }
             if let Some(declaration) = &body.contract_declaration {
                 graph
@@ -1128,7 +1138,6 @@ mod tests {
         FunctionFact {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
-            behavioral_provenance_crates: Vec::new(),
             display_path: format!("function-{}", function.def_path_hash),
             attributes: attributes(),
             contract_declaration: None,

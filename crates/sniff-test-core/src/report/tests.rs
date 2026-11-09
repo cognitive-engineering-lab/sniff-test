@@ -791,7 +791,7 @@ fn contract_handoffs_merge_equal_trust_and_keep_distinct_trust() {
             let super::TrackedState::Obligation(second) = second.state() else {
                 panic!("documentation state");
             };
-            assert_ne!(first.trust_path(), second.trust_path());
+            assert_ne!(first.provenance(), second.provenance());
         }
     }
 }
@@ -1539,7 +1539,6 @@ fn body(
     FunctionFact {
         function,
         provenance: FunctionFactProvenance::DefiningArtifact,
-        behavioral_provenance_crates: Vec::new(),
         display_path: path.to_owned(),
         attributes: attributes(path),
         contract_declaration: None,
@@ -4415,8 +4414,9 @@ fn unrestricted_paths_preserve_policy_search_ties_across_crates_and_cycles() {
                 &graph,
                 root,
                 target,
-                crate::effects::trust::TrustPath::default(),
+                crate::effects::provenance::EffectProvenance::new(&graph, target),
                 |_, _| false,
+                |_| false,
                 |_| false,
             );
             assert_eq!(
@@ -4443,157 +4443,6 @@ fn unrestricted_paths_preserve_policy_search_ties_across_crates_and_cycles() {
             (functions[3], CallId::new(1))
         ]
     );
-}
-
-#[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "compare callable provenance across the same trusted boundaries"
-)]
-fn callable_shim_consumer_provenance_crosses_trusted_boundaries() {
-    for effect in [ReportEffect::Panic, ReportEffect::Safety] {
-        for documented in [false, true] {
-            for consumer_selected in [false, true] {
-                let root = stable_function(10_100);
-                let wrapper = stable_function(10_101);
-                let shim = stable_function(10_102);
-                let leaf = stable_function(10_103);
-                let mut shim_body = body(
-                    shim,
-                    "trusted::shim",
-                    vec![call(
-                        0,
-                        target(
-                            leaf,
-                            if documented {
-                                "trusted::leaf"
-                            } else {
-                                "dependency::leaf"
-                            },
-                        ),
-                    )],
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                );
-                if consumer_selected {
-                    shim_body.behavioral_provenance_crates =
-                        vec![root.def_path_hash.stable_crate_id()];
-                }
-                let mut leaf_body = body(
-                    leaf,
-                    "trusted::leaf",
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                );
-                if documented {
-                    leaf_body.markers.push(marker(
-                        0,
-                        AnnotationFactKind::new(effect.key(), AnnotationRole::Contract),
-                        AnnotationTargetFact::Function(leaf),
-                    ));
-                } else {
-                    leaf_body.effects.push(EffectFact {
-                        marker_anchor_ranges: Vec::new(),
-                        id: EffectId::new(0),
-                        effect: effect.key(),
-                        effect_group: Some(EffectGroupId::new(0)),
-                        source_range: None,
-                        expanded_range: None,
-                        macro_expansions: Vec::new(),
-                        kind: EffectKind::new(if effect == ReportEffect::Panic {
-                            "bounds-check"
-                        } else {
-                            "raw-pointer-dereference"
-                        }),
-                    });
-                    // Leave the concrete source untrusted; the shim and wrapper
-                    // can normally cover it through their dependency tree.
-                    leaf_body.display_path = "dependency::leaf".into();
-                    leaf_body.attributes = attributes("dependency::leaf");
-                }
-                let artifact = ArtifactFacts::new(
-                    vec![
-                        body(
-                            root,
-                            "app::root",
-                            vec![call(0, target(wrapper, "trusted::wrapper"))],
-                            Vec::new(),
-                            Vec::new(),
-                            Vec::new(),
-                        ),
-                        body(
-                            wrapper,
-                            "trusted::wrapper",
-                            vec![call(0, target(shim, "trusted::shim"))],
-                            Vec::new(),
-                            Vec::new(),
-                            Vec::new(),
-                        ),
-                        shim_body,
-                        leaf_body,
-                    ],
-                    Vec::new(),
-                )
-                .expect("shim artifact");
-                let mut graph = graph_for_all_bodies(&artifact).expect("shim graph");
-                graph.set_dependencies(&std::collections::BTreeMap::from([
-                    (
-                        wrapper.def_path_hash.stable_crate_id(),
-                        std::collections::BTreeSet::from([shim.def_path_hash.stable_crate_id()]),
-                    ),
-                    (
-                        shim.def_path_hash.stable_crate_id(),
-                        std::collections::BTreeSet::from([leaf.def_path_hash.stable_crate_id()]),
-                    ),
-                ]));
-                let annotations =
-                    AnnotationIndex::from_artifact(&artifact, &graph).expect("shim annotations");
-                let namespaces = artifact.definition_namespace_index();
-                let config = trusted_declaration_config();
-                let domain = match effect {
-                    ReportEffect::Panic => crate::effects::effect::<Panic>(config.effect("panic")),
-                    ReportEffect::Safety => {
-                        crate::effects::effect::<Safety>(config.effect("safety"))
-                    }
-                };
-                let concrete = probe_concrete_effect(
-                    &artifact,
-                    &graph,
-                    &annotations,
-                    &namespaces,
-                    domain.as_ref(),
-                )
-                .expect("concrete shim effect");
-                let obligations = super::ObligationTracker::probe(
-                    &graph,
-                    &annotations,
-                    config.analysis.effect_doc_matching,
-                    [super::ObligationEffectPolicy::new(
-                        effect.key(),
-                        concrete.trusted_functions(),
-                        concrete.ignored_invocations(),
-                    )],
-                );
-                let tracked = super::TrackedEffect::new(&concrete, &obligations, effect.key());
-                let root_id = graph.function(root).expect("root");
-                let trace = crate::trace::trace_effect(
-                    &graph,
-                    &tracked,
-                    &effect.key(),
-                    crate::trace::TraceOptions::default(),
-                    &crate::trace::RootRoutes::new(&graph, &[root_id]),
-                );
-                assert_eq!(
-                    trace.nodes().any(|node| node.function() == root_id),
-                    consumer_selected,
-                    "effect={effect:?}, documented={documented}, consumer_selected={consumer_selected}"
-                );
-            }
-        }
-    }
 }
 
 #[test]
@@ -4860,5 +4709,540 @@ fn marker_ambiguity_compares_header_count_with_distinct_groups() {
                 "groups={group_count}, headers={justification_count}"
             );
         }
+    }
+}
+
+#[test]
+fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
+    use crate::effects::obligation::{TrackedEffect, TrackedState};
+    use crate::trace::{RootRoutes, TraceOptions};
+
+    for documented in [false, true] {
+        let root = stable_function(31_001);
+        let boundary = stable_function(31_002);
+        let intermediate = stable_function(31_003);
+        let origin = stable_function(31_004);
+        let mut wrapper = body(
+            intermediate,
+            "consumer::wrapper",
+            vec![call(0, target(origin, "dependency::origin"))],
+            vec![],
+            vec![],
+            vec![],
+        );
+        if documented {
+            wrapper.markers.push(marker(
+                0,
+                annotation_kind::<Panic>(AnnotationRole::Contract),
+                AnnotationTargetFact::Function(intermediate),
+            ));
+        }
+        let artifact = ArtifactFacts::new(
+            vec![
+                body(
+                    root,
+                    "app::root",
+                    vec![call(0, target(boundary, "trusted::boundary"))],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+                body(
+                    boundary,
+                    "trusted::boundary",
+                    vec![call(0, target(intermediate, "consumer::wrapper"))],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+                wrapper,
+                body(
+                    origin,
+                    "dependency::origin",
+                    vec![],
+                    vec![EffectFact {
+                        marker_anchor_ranges: Vec::new(),
+                        id: EffectId::new(0),
+                        effect: EffectKey::new("panic"),
+                        effect_group: None,
+                        source_range: None,
+                        expanded_range: None,
+                        macro_expansions: vec![],
+                        kind: EffectKind::new("bounds-check"),
+                    }],
+                    vec![],
+                    vec![],
+                ),
+            ],
+            vec![],
+        )
+        .unwrap();
+        let mut graph = graph_for_all_bodies(&artifact).unwrap();
+        graph.set_dependencies(&std::collections::BTreeMap::from([(
+            boundary.def_path_hash.stable_crate_id(),
+            std::collections::BTreeSet::from([origin.def_path_hash.stable_crate_id()]),
+        )]));
+        let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+        let namespaces = artifact.definition_namespace_index();
+        let config = trusted_declaration_config();
+        let domain = effect::<Panic>(config.effect("panic"));
+        let concrete = probe_concrete_effect(
+            &artifact,
+            &graph,
+            &annotations,
+            &namespaces,
+            domain.as_ref(),
+        )
+        .unwrap();
+        let obligations = super::ObligationTracker::probe(
+            &graph,
+            &annotations,
+            config.analysis.effect_doc_matching,
+            [super::ObligationEffectPolicy::new(
+                EffectKey::new("panic"),
+                concrete.trusted_functions(),
+                concrete.ignored_invocations(),
+            )],
+        );
+        let tracked = TrackedEffect::new(&concrete, &obligations, EffectKey::new("panic"));
+        let root_id = graph.function(root).unwrap();
+        let origin_id = graph.function(origin).unwrap();
+        let trace = crate::trace::trace_effect(
+            &graph,
+            &tracked,
+            &EffectKey::new("panic"),
+            TraceOptions::default(),
+            &RootRoutes::new(&graph, &[root_id]),
+        );
+        let provenance =
+            |state: &TrackedState<crate::effects::concrete::ConcreteEffectState>| match state {
+                TrackedState::Concrete(state) => state.provenance().origin,
+                TrackedState::Obligation(state) => state.provenance().origin,
+            };
+        assert!(
+            trace
+                .nodes()
+                .any(|node| node.function() == root_id && provenance(node.state()) == origin_id),
+            "untrusted implementation provenance must escape the trusted entry"
+        );
+        assert!(
+            trace
+                .nodes()
+                .any(|node| node.function() == graph.function(boundary).unwrap()
+                    && provenance(node.state()) == origin_id)
+        );
+        if documented {
+            assert!(
+                trace
+                    .nodes()
+                    .any(|node| matches!(node.state(), TrackedState::Obligation(_))
+                        && provenance(node.state()) == origin_id),
+                "handoff preserves the concrete origin"
+            );
+        }
+        let path = super::path_from_root_until(
+            &artifact,
+            &graph,
+            root_id,
+            origin_id,
+            crate::effects::provenance::EffectProvenance::new(&graph, origin_id),
+            |function, provenance| concrete.is_opaque_on_path(function, provenance),
+            |function| concrete.is_trusted_body(function),
+            |_| false,
+        );
+        assert!(
+            path.is_some(),
+            "diagnostic traversal must honor the same boundary"
+        );
+    }
+}
+
+#[test]
+fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
+    use crate::effects::obligation::{TrackedEffect, TrackedState};
+    use crate::effects::provenance::{EffectProvenance, EvidenceContext};
+    use crate::trace::{RootRoutes, TraceOptions, UnknownBoundaryKind};
+
+    for crate_wide in [false, true] {
+        for consumer in [101, 102] {
+            for documented in [false, true] {
+                for effect_name in ["panic", "safety"] {
+                    let root = function_in_crate(101, 1);
+                    let entry = function_in_crate(102, 2);
+                    let nested = function_in_crate(102, 3);
+                    let instantiated = FunctionId::exact(
+                        function_in_crate(103, 4).def_path_hash,
+                        serde_json::from_str("\"00000000000000010000000000000002\"").unwrap(),
+                    );
+                    let source = function_in_crate(103, 5);
+                    let mut invocation = call(0, target(instantiated, "dependency::forward"));
+                    invocation.invokes_callable_parameter = true;
+                    let mut forwarded = body(
+                        instantiated,
+                        "dependency::forward",
+                        vec![call(0, target(source, "dependency::source"))],
+                        vec![],
+                        vec![],
+                        vec![],
+                    );
+                    forwarded.provenance = FunctionFactProvenance::ConsumerInstantiation {
+                        consumer_stable_crate_id: consumer,
+                    };
+                    let mut source_body =
+                        body(source, "dependency::source", vec![], vec![], vec![], vec![]);
+                    if documented {
+                        source_body.markers.push(marker(
+                            0,
+                            AnnotationFactKind::new(
+                                EffectKey::new(effect_name),
+                                AnnotationRole::Contract,
+                            ),
+                            AnnotationTargetFact::Function(source),
+                        ));
+                    } else {
+                        source_body.effects.push(EffectFact {
+                            marker_anchor_ranges: Vec::new(),
+                            id: EffectId::new(0),
+                            effect: EffectKey::new(effect_name),
+                            effect_group: None,
+                            source_range: None,
+                            expanded_range: None,
+                            macro_expansions: vec![],
+                            kind: EffectKind::new("test-source"),
+                        });
+                    }
+                    let mut direct = call(1, target(source, "dependency::source"));
+                    direct.call_site = CallSiteId::new(1);
+                    let mut artifact = ArtifactFacts::new(
+                        vec![
+                            body(
+                                root,
+                                "app::root",
+                                vec![call(0, target(entry, "trusted::entry")), direct],
+                                vec![],
+                                vec![],
+                                vec![],
+                            ),
+                            body(
+                                entry,
+                                "trusted::entry",
+                                vec![call(0, target(nested, "trusted::nested"))],
+                                vec![],
+                                vec![],
+                                vec![],
+                            ),
+                            body(
+                                nested,
+                                "trusted::nested",
+                                vec![invocation],
+                                vec![],
+                                vec![],
+                                vec![],
+                            ),
+                            forwarded,
+                            source_body,
+                        ],
+                        vec![],
+                    )
+                    .unwrap();
+                    for function in &mut artifact.functions {
+                        if function.function.def_path_hash.stable_crate_id() == 102 {
+                            function
+                                .attributes
+                                .namespace_candidates
+                                .push("trusted".into());
+                        }
+                    }
+                    artifact.canonicalize();
+                    let mut graph = graph_for_all_bodies(&artifact).unwrap();
+                    graph.set_dependencies(&std::collections::BTreeMap::from([(
+                        102,
+                        std::collections::BTreeSet::from([103]),
+                    )]));
+                    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+                    let config = if crate_wide {
+                        trusted_declaration_config()
+                    } else {
+                        crate::config::test_from_manifest_str(
+                            r#"
+                        [panic]
+                        trusted-boundary-namespaces = ["trusted::entry", "trusted::nested"]
+                        [safety]
+                        trusted-boundary-namespaces = ["trusted::entry", "trusted::nested"]
+                    "#,
+                        )
+                        .unwrap()
+                    };
+                    // Use the same framework path for both concrete effect domains.
+                    let domain: Box<dyn crate::effects::Effect> = match effect_name {
+                        "panic" => effect::<Panic>(config.effect(effect_name)),
+                        _ => effect::<Safety>(config.effect(effect_name)),
+                    };
+                    let concrete = probe_concrete_effect(
+                        &artifact,
+                        &graph,
+                        &annotations,
+                        &artifact.definition_namespace_index(),
+                        domain.as_ref(),
+                    )
+                    .unwrap();
+                    assert_eq!(
+                        concrete.is_trusted_body(graph.function(instantiated).unwrap()),
+                        crate_wide && consumer == 102,
+                        "function-scoped trust must not trust a foreign consumer context"
+                    );
+                    let obligations = super::ObligationTracker::probe(
+                        &graph,
+                        &annotations,
+                        config.analysis.effect_doc_matching,
+                        [super::ObligationEffectPolicy::new(
+                            EffectKey::new(effect_name),
+                            concrete.trusted_functions(),
+                            concrete.ignored_invocations(),
+                        )
+                        .with_trusted_bodies(concrete.trusted_bodies())],
+                    );
+                    let tracked =
+                        TrackedEffect::new(&concrete, &obligations, EffectKey::new(effect_name));
+                    let root_id = graph.function(root).unwrap();
+                    let source_id = graph.function(source).unwrap();
+                    let ingress = graph.invocation_for_raw_call(root, CallId::new(0)).unwrap();
+                    let routes = RootRoutes::new(&graph, &[root_id]);
+                    let trace = crate::trace::trace_effect(
+                        &graph,
+                        &tracked,
+                        &EffectKey::new(effect_name),
+                        TraceOptions::default(),
+                        &routes,
+                    );
+                    let escaped_entry = trace.nodes().any(|node| {
+                        node.function() == root_id
+                            && node
+                                .predecessor()
+                                .and_then(|id| trace.edge(id))
+                                .is_some_and(|edge| {
+                                    edge.propagation()
+                                        == crate::trace::PropagationEdge::Invocation(ingress)
+                                })
+                    });
+                    assert_eq!(
+                        escaped_entry,
+                        consumer == 101,
+                        "consumer={consumer}, documented={documented}, effect={effect_name}"
+                    );
+                    // The nested trusted function must not stop the implementation audit.
+                    assert!(
+                        trace
+                            .nodes()
+                            .any(|node| node.function() == graph.function(entry).unwrap())
+                    );
+                    let path = super::path_from_root_until(
+                        &artifact,
+                        &graph,
+                        root_id,
+                        graph.function(instantiated).unwrap(),
+                        EffectProvenance::new(&graph, source_id),
+                        |f, p| concrete.is_opaque_on_path(f, p),
+                        |f| concrete.is_trusted_body(f),
+                        |_| false,
+                    );
+                    assert_eq!(path.is_some(), consumer == 101);
+                    let bounded = crate::trace::trace_effect(
+                        &graph,
+                        &tracked,
+                        &EffectKey::new(effect_name),
+                        TraceOptions {
+                            state_budget: 1,
+                            ..TraceOptions::default()
+                        },
+                        &routes,
+                    );
+                    assert!(bounded.unknown().any(|unknown| unknown.boundary().kind()
+                        == UnknownBoundaryKind::TraceStateBudget));
+                    let mut provenance = EffectProvenance::new(&graph, source_id);
+                    provenance.enter(
+                        &graph,
+                        graph.function(instantiated).unwrap(),
+                        concrete.is_trusted_body(graph.function(instantiated).unwrap()),
+                    );
+                    let effective = provenance.effective_crate();
+                    provenance.enter(&graph, graph.function(nested).unwrap(), true);
+                    assert_eq!(
+                        provenance.effective_crate(),
+                        effective,
+                        "trusted bodies preserve previously acquired provenance"
+                    );
+                    assert_eq!(provenance.origin, source_id);
+                    assert!(provenance.allows(&graph, EvidenceContext::SourceComment));
+                    for node in trace.nodes() {
+                        let origin = match node.state() {
+                            TrackedState::Concrete(s) => s.provenance().origin,
+                            TrackedState::Obligation(s) => s.provenance().origin,
+                        };
+                        assert_eq!(origin, source_id);
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn first_trusted_entries_keep_occurrences_roots_and_recursive_routes_distinct() {
+    use crate::trace::routes::TrustedEntry;
+    use crate::trace::{EdgeScope, PropagationEdge, RootRoutes};
+    let roots = [function_in_crate(401, 1), function_in_crate(401, 2)];
+    let entry = function_in_crate(402, 3);
+    let nested = function_in_crate(402, 4);
+    let shared = function_in_crate(403, 5);
+    let mut second_call = call(1, target(entry, "vendor::entry"));
+    second_call.call_site = CallSiteId::new(1);
+    let artifact = ArtifactFacts::new(
+        vec![
+            body(
+                roots[0],
+                "app::a",
+                vec![call(0, target(entry, "vendor::entry")), second_call],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                roots[1],
+                "app::b",
+                vec![call(0, target(shared, "dependency::shared"))],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                entry,
+                "vendor::entry",
+                vec![call(0, target(nested, "vendor::nested"))],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                nested,
+                "vendor::nested",
+                vec![call(0, target(shared, "dependency::shared"))],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                shared,
+                "dependency::shared",
+                vec![call(0, target(nested, "vendor::nested"))],
+                vec![],
+                vec![],
+                vec![],
+            ),
+        ],
+        vec![],
+    )
+    .unwrap();
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let entry = graph.function(entry).unwrap();
+    let nested = graph.function(nested).unwrap();
+    let shared = graph.function(shared).unwrap();
+    let roots = roots.map(|root| graph.function(root).unwrap());
+    let routes = RootRoutes::with_trust(&graph, &roots, |f| f == entry || f == nested);
+    let contexts = routes.contexts(shared, EdgeScope::Body).collect::<Vec<_>>();
+    assert_eq!(
+        contexts.len(),
+        4,
+        "two entry occurrences, a direct route, and a recursive trusted entry"
+    );
+    assert_eq!(contexts.iter().filter(|c| c.root == roots[0]).count(), 2);
+    for context in contexts {
+        for (_, parent, parent_context) in routes.parents_in(shared, EdgeScope::Body, context) {
+            assert_eq!(
+                context, parent_context,
+                "descendants retain their selected entry"
+            );
+            assert!(parent == nested || (context.entry.is_none() && parent == roots[1]));
+        }
+        if context.root == roots[0] {
+            let Some(TrustedEntry::Invocation { edge, target }) = context.entry else {
+                panic!("expected entry occurrence")
+            };
+            assert_eq!(target, entry);
+            assert!(matches!(edge, PropagationEdge::Invocation(_)));
+            assert!(routes.parents_in(entry, EdgeScope::Body, context).any(
+                |(ingress, parent, outer)| ingress == edge
+                    && parent == roots[0]
+                    && outer.entry.is_none()
+            ));
+        }
+    }
+    let virtual_routes = RootRoutes::with_trust(&graph, &[entry], |f| f == entry || f == nested);
+    assert!(
+        virtual_routes
+            .contexts(shared, EdgeScope::Body)
+            .all(|context| context.entry == Some(TrustedEntry::Root(entry)))
+    );
+}
+
+#[test]
+fn trusted_report_roots_discharge_implementation_and_export_their_own_contracts() {
+    use crate::effects::obligation::TrackedEffect;
+    use crate::trace::{RootRoutes, TraceOptions};
+    for documented in [false, true] {
+        let root = function_in_crate(501, 1);
+        let mut function = body(root, "trusted::root", vec![], vec![], vec![], vec![]);
+        function.effects.push(EffectFact {
+            marker_anchor_ranges: Vec::new(),
+            id: EffectId::new(0),
+            effect: EffectKey::new("panic"),
+            effect_group: None,
+            source_range: None,
+            expanded_range: None,
+            macro_expansions: vec![],
+            kind: EffectKind::new("bounds-check"),
+        });
+        if documented {
+            function.markers.push(marker(
+                0,
+                annotation_kind::<Panic>(AnnotationRole::Contract),
+                AnnotationTargetFact::Function(root),
+            ));
+        }
+        let artifact = ArtifactFacts::new(vec![function], vec![]).unwrap();
+        let graph = graph_for_all_bodies(&artifact).unwrap();
+        let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+        let config = trusted_declaration_config();
+        let domain = effect::<Panic>(config.effect("panic"));
+        let concrete = probe_concrete_effect(
+            &artifact,
+            &graph,
+            &annotations,
+            &artifact.definition_namespace_index(),
+            domain.as_ref(),
+        )
+        .unwrap();
+        let obligations = super::ObligationTracker::probe(
+            &graph,
+            &annotations,
+            config.analysis.effect_doc_matching,
+            [super::ObligationEffectPolicy::new(
+                EffectKey::new("panic"),
+                concrete.trusted_functions(),
+                concrete.ignored_invocations(),
+            )
+            .with_trusted_bodies(concrete.trusted_bodies())],
+        );
+        let tracked = TrackedEffect::new(&concrete, &obligations, EffectKey::new("panic"));
+        let root = graph.function(root).unwrap();
+        let trace = crate::trace::trace_effect(
+            &graph,
+            &tracked,
+            &EffectKey::new("panic"),
+            TraceOptions::default(),
+            &RootRoutes::new(&graph, &[root]),
+        );
+        assert_eq!(trace.escaped().count(), usize::from(documented));
+        assert!(trace.unknown().next().is_none());
+        assert!(trace.handled().next().is_some());
     }
 }
