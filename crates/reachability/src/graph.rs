@@ -791,6 +791,8 @@ pub enum ReachabilityEdgeKind {
     DirectCall,
     /// MIR tail-call terminator to a resolved callee.
     TailCall,
+    /// MIR drop terminator to drop glue or an unresolved destructor target.
+    Drop,
     /// Function item coerced/reified to a function pointer.
     ///
     /// This is not a runtime call. It records that the function value escaped as
@@ -826,6 +828,7 @@ impl fmt::Display for ReachabilityEdgeKind {
             Self::DirectCall => "direct-call",
             Self::ModeledCall => "modeled-call",
             Self::TailCall => "tail-call",
+            Self::Drop => "drop",
             Self::FnPointerReify => "fn-pointer-reify",
             Self::ClosureFnPointerReify => "closure-fn-pointer-reify",
             Self::FnPointerCallTarget => "fn-pointer-call-target",

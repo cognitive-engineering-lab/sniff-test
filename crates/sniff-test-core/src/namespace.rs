@@ -16,8 +16,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::hash::Hasher;
 
-use rustc_data_structures::stable_hasher::ToStableHashKey;
+use rustc_data_structures::fingerprint::Fingerprint;
+use rustc_data_structures::stable_hasher::{StableHasher, ToStableHashKey};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mono::MonoItem;
@@ -65,6 +67,14 @@ impl StableDefPathHash {
     pub fn from_def_id(tcx: TyCtxt<'_>, def_id: DefId) -> Self {
         let hash = tcx.def_path_hash(def_id);
         Self::from_parts(hash.stable_crate_id().as_u64(), hash.local_hash().as_u64())
+    }
+
+    pub(crate) fn for_drop_glue(self) -> Self {
+        let mut hasher = StableHasher::new();
+        hasher.write(b"sniff-test:drop-glue");
+        hasher.write_u64(self.local_hash());
+        let (hash, _) = hasher.finish::<Fingerprint>().split();
+        Self::from_parts(self.stable_crate_id(), hash.as_u64())
     }
 
     #[must_use]

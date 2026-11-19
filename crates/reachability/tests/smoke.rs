@@ -19,6 +19,7 @@ use reachability::{
 use rustc_driver::{Callbacks, Compilation};
 use rustc_hir::def_id::LocalDefId;
 use rustc_interface::interface;
+use rustc_middle::mir::{BasicBlock, TerminatorKind};
 use rustc_middle::ty::{GenericArgs, Instance, InstanceKind, TyCtxt};
 
 const DEMO_SOURCE: &str = r"
@@ -345,6 +346,146 @@ pub fn entry(values: &[u8], index: usize) -> (u8, u8) {
     duplicate!(select(values)[index])
 }
 ";
+
+const DROP_SOURCE: &str = r"
+pub struct Logged;
+
+impl Drop for Logged {
+    fn drop(&mut self) {
+        marker();
+    }
+}
+
+#[inline(never)]
+fn marker() {
+    std::hint::black_box(());
+}
+
+pub struct Wrapper<T>(T);
+
+#[inline(never)]
+fn discard<T>(_value: T) {}
+
+#[inline(never)]
+fn may_unwind(flag: bool) {
+    assert!(flag);
+}
+
+pub fn drop_entry(flag: bool) {
+    let _cleanup = Logged;
+    may_unwind(flag);
+    discard(Wrapper(Logged));
+    discard(42u8);
+}
+
+pub trait Erased {}
+
+pub unsafe fn erased_drop(ptr: *mut dyn Erased) {
+    unsafe { core::ptr::drop_in_place(ptr) }
+}
+";
+
+#[test]
+fn drop_edges_follow_concrete_glue_and_preserve_opaque_boundaries() {
+    run_test_compiler(&TempProject::new(DROP_SOURCE), &mut DropCallbacks);
+}
+
+struct DropCallbacks;
+
+impl Callbacks for DropCallbacks {
+    fn after_analysis(&mut self, _compiler: &interface::Compiler, tcx: TyCtxt<'_>) -> Compilation {
+        let mut index = ReachabilityIndex::new(tcx);
+        let options = ReachabilityOptions {
+            artifact_scope: ArtifactScope::RootArtifact,
+            ..ReachabilityOptions::default()
+        };
+        let entry = find_local_body(tcx, "drop_entry");
+        let discard = find_local_body(tcx, "discard");
+        let snapshot = index.query(
+            ReachabilityRoot::from(entry),
+            &NoopReachabilityHooks,
+            options,
+        );
+        let view = index.graph().view(&snapshot);
+        let mut cleanup_drop = false;
+        let mut normal_drop = false;
+        let mut wrapper_glue = None;
+        for edge in view
+            .edges()
+            .filter(|edge| edge.kind() == ReachabilityEdgeKind::Drop)
+        {
+            let origin = edge.origin().instance().expect("drop origin");
+            let location = edge.edge().mir_location.expect("drop MIR location");
+            let body = tcx.instance_mir(origin.def);
+            let block = &body.basic_blocks[BasicBlock::from_usize(location.basic_block)];
+            assert_eq!(location.statement_index, block.statements.len());
+            assert!(matches!(
+                block.terminator().kind,
+                TerminatorKind::Drop { .. }
+            ));
+            assert_eq!(edge.span(), block.terminator().source_info.span);
+            assert_eq!(edge.callee_span(), None);
+            if origin.def_id() == entry.to_def_id() {
+                cleanup_drop |= block.is_cleanup;
+                normal_drop |= !block.is_cleanup;
+            }
+            if origin.def_id() == discard.to_def_id() {
+                assert_ne!(origin.args.type_at(0), tcx.types.u8);
+                let glue = edge
+                    .target()
+                    .instance()
+                    .expect("concrete wrapper drop glue");
+                assert!(matches!(glue.def, InstanceKind::DropGlue(_, Some(_))));
+                wrapper_glue = Some(glue);
+            }
+        }
+        assert!(cleanup_drop && normal_drop);
+        assert!(view.nodes().any(|node| {
+            node.instance().is_some_and(|instance| {
+                instance.def_id() == discard.to_def_id() && instance.args.type_at(0) == tcx.types.u8
+            })
+        }));
+        let wrapper_glue = wrapper_glue.expect("wrapper drop edge");
+        let field_glue = view
+            .edges()
+            .find(|edge| {
+                edge.origin().instance() == Some(wrapper_glue)
+                    && edge.kind() == ReachabilityEdgeKind::Drop
+            })
+            .and_then(|edge| edge.target().instance())
+            .expect("wrapper field drop glue");
+        let destructor = find_local_body(tcx, "::drop");
+        assert!(view.edges().any(|edge| {
+            edge.origin().instance() == Some(field_glue)
+                && edge
+                    .target()
+                    .instance()
+                    .is_some_and(|target| target.def_id() == destructor.to_def_id())
+        }));
+        assert!(
+            view.nodes()
+                .any(|node| node.instance().is_some_and(|instance| {
+                    tcx.def_path_str(instance.def_id()).ends_with("marker")
+                }))
+        );
+
+        for root in [discard, find_local_body(tcx, "erased_drop")] {
+            let snapshot = index.query(
+                ReachabilityRoot::from(root),
+                &NoopReachabilityHooks,
+                options,
+            );
+            assert!(index.graph().view(&snapshot).edges().any(|edge| {
+                edge.kind() == ReachabilityEdgeKind::Drop
+                    && matches!(
+                        edge.target().kind(),
+                        ReachabilityNodeKind::IndirectCall { .. }
+                    )
+            }));
+        }
+        Compilation::Stop
+    }
+}
 
 #[test]
 fn smoke_test_renders_reachability_graph_for_temp_crate() {

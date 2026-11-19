@@ -67,7 +67,8 @@ impl<'tcx> IntoInstance<'tcx> for Instance<'tcx> {
 /// Artifact boundary used while expanding reached function instances.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactScope {
-    /// Expand only instances defined by a crate containing a query root.
+    /// Expand instances defined by a crate containing a query root and
+    /// compiler-generated drop glue.
     ///
     /// Calls into another crate remain recorded and are classified as
     /// [`ReachabilityNodeExpansion::DifferentArtifact`].
@@ -304,6 +305,7 @@ impl<'tcx> ReachabilityIndex<'tcx> {
     ) -> Option<ReachabilityNodeExpansion> {
         if artifact_scope == ArtifactScope::RootArtifact
             && !root_artifacts.contains(&instance.def_id().krate)
+            && !matches!(instance.def, InstanceKind::DropGlue(..))
         {
             return Some(ReachabilityNodeExpansion::DifferentArtifact);
         }
@@ -773,6 +775,7 @@ where
             ),
             crate::graph::ReachabilityEdgeKind::DirectCall
             | crate::graph::ReachabilityEdgeKind::TailCall
+            | crate::graph::ReachabilityEdgeKind::Drop
             | crate::graph::ReachabilityEdgeKind::DynObjectCast
             | crate::graph::ReachabilityEdgeKind::ConstBody
             | crate::graph::ReachabilityEdgeKind::MacroExpansion

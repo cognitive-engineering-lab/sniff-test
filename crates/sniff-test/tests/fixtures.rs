@@ -555,6 +555,61 @@ fn higher_order_tunneling() {
     );
 }
 
+#[test]
+fn destructor_effects_propagate_through_drop_edges() {
+    let reports = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "destructor_effects_propagate_through_drop_edges",
+        "drop_edges",
+        &Case::new(),
+    );
+    let [report] = reports.as_slice() else {
+        panic!("expected one workspace report");
+    };
+    let findings = report["findings"].as_array().expect("findings");
+    assert!(
+        findings.iter().any(|finding| {
+            finding["root"] == "drop_edges::implicit_drop"
+                && finding["effect"] == "panic"
+                && finding["finding"] == "concrete-invocation"
+                && finding["trace"]
+                    .as_array()
+                    .expect("trace")
+                    .iter()
+                    .any(|step| {
+                        step.as_str().is_some_and(|step| {
+                            step.contains("implicit_drop --drop->")
+                                && step.starts_with("src/lib.rs:")
+                        })
+                    })
+        }),
+        "{findings:#?}"
+    );
+    assert!(
+        !findings.iter().any(|finding| {
+            (finding["root"] == "drop_edges::implicit_drop" && finding["effect"] == "safety")
+                || finding["root"] == "drop_edges::justified_drop"
+        }),
+        "{findings:#?}"
+    );
+    let explicit_safety = findings
+        .iter()
+        .filter(|finding| {
+            finding["root"] == "drop_edges::explicit_drop" && finding["effect"] == "safety"
+        })
+        .collect::<Vec<_>>();
+    let [obligation] = explicit_safety.as_slice() else {
+        panic!("expected one explicit safety obligation, got {findings:#?}");
+    };
+    assert_eq!(
+        obligation["finding"], "documented-obligation",
+        "{findings:#?}"
+    );
+    assert_eq!(obligation["target"], "core::ptr::drop_in_place");
+}
+
 fn run_named_case(name: &'static str, fixture_name: &'static str, case: &Case) {
     let repo = repo_root();
     let cargo = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));

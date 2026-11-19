@@ -718,6 +718,9 @@ pub enum CallKindFact {
     ModeledCall,
     DirectCall,
     TailCall,
+    Drop,
+    /// Explicit call to `drop_in_place`, with a site-specific API contract.
+    DropInPlace,
     MacroExpansion,
     ConstBody,
     Assert,
@@ -2544,8 +2547,11 @@ mod tests {
     #[test]
     fn every_persisted_edge_kind_round_trips() {
         let kinds = [
+            CallKindFact::ModeledCall,
             CallKindFact::DirectCall,
             CallKindFact::TailCall,
+            CallKindFact::Drop,
+            CallKindFact::DropInPlace,
             CallKindFact::MacroExpansion,
             CallKindFact::ConstBody,
             CallKindFact::Assert,

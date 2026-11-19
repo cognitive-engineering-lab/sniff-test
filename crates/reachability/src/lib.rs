@@ -1,7 +1,7 @@
 //! Reachability analysis over Rust function instances.
 //!
 //! This crate builds shared graph facts for functions and compiler artifacts
-//! that are reachable in MIR/HIR. It records normal calls, tail calls,
+//! that are reachable in MIR/HIR. It records normal calls, tail calls, drops,
 //! function-pointer reification, dynamic object unsizing, vtable entries, const
 //! bodies, compiler assertions, and indirect calls.
 //!
@@ -26,7 +26,8 @@
 //! prevent descending into selected callees.
 //! [`ReachabilityOptions::artifact_scope`] can limit body expansion to crates
 //! containing query roots while retaining cross-artifact calls as explicit
-//! frontier nodes.
+//! frontier nodes. Compiler-generated drop glue is also expanded in this mode
+//! so the query can reach destructors that belong to a root artifact.
 //!
 //! # Provenance
 //!
@@ -46,8 +47,8 @@ extern crate rustc_span;
 
 mod analysis;
 mod body;
-mod graph;
 mod dyn_dispatch;
+mod graph;
 mod hooks;
 
 pub use analysis::{

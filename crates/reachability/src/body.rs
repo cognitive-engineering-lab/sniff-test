@@ -11,7 +11,8 @@ use rustc_hir::intravisit;
 use rustc_middle::hir::nested_filter;
 use rustc_middle::mir::AssertMessage;
 use rustc_middle::mir::{
-    Body, CastKind, LocalKind, Operand, Rvalue, StatementKind, TerminatorKind, VarDebugInfoContents,
+    Body, CastKind, LocalKind, Operand, Place, Rvalue, StatementKind, TerminatorKind,
+    VarDebugInfoContents,
 };
 use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::vtable::VtblEntry;
@@ -180,6 +181,42 @@ impl<'tcx> BodyEdgeCollector<'tcx> {
                 span,
                 callable,
             );
+        }
+    }
+
+    fn emit_drop(&mut self, place: &Place<'tcx>, span: Span) {
+        let dropped_ty = self.monomorphize(place.ty(self.body, self.tcx).ty);
+        // A trait object's drop glue calls through its vtable. Generic types
+        // likewise have no selected drop implementation until instantiated.
+        let glue = if dropped_ty.is_trait()
+            || dropped_ty.has_non_region_param()
+            || dropped_ty.has_infer()
+            || dropped_ty.has_escaping_bound_vars()
+            || dropped_ty.references_error()
+        {
+            None
+        } else {
+            self.tcx.lang_items().drop_in_place_fn().and_then(|def_id| {
+                Instance::try_resolve(
+                    self.tcx,
+                    ty::TypingEnv::fully_monomorphized(),
+                    def_id,
+                    self.tcx.mk_args(&[dropped_ty.into()]),
+                )
+                .ok()
+                .flatten()
+            })
+        };
+
+        match glue {
+            Some(Instance {
+                def: ty::InstanceKind::DropGlue(_, None),
+                ..
+            }) => {}
+            Some(glue) => self.emit_instance(glue, ReachabilityEdgeKind::Drop, span),
+            None => {
+                self.emit_indirect_with_callable(dropped_ty, ReachabilityEdgeKind::Drop, span, None)
+            }
         }
     }
 
@@ -546,6 +583,9 @@ impl<'tcx> rustc_middle::mir::visit::Visitor<'tcx> for BodyEdgeCollector<'tcx> {
                     terminator.source_info.span,
                 );
                 self.callee_span = None;
+            }
+            TerminatorKind::Drop { place, .. } => {
+                self.emit_drop(place, terminator.source_info.span);
             }
             TerminatorKind::Assert { msg, .. } => {
                 self.emit_assert(msg.clone(), location.into(), terminator.source_info.span);

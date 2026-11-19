@@ -288,6 +288,7 @@ const fn reachability_edge_description(kind: ReachabilityEdgeKind) -> &'static s
         ReachabilityEdgeKind::ModeledCall => "modeled invocation",
         ReachabilityEdgeKind::DirectCall => "direct call",
         ReachabilityEdgeKind::TailCall => "tail call",
+        ReachabilityEdgeKind::Drop => "drop",
         ReachabilityEdgeKind::FnPointerReify => "function-to-pointer conversion",
         ReachabilityEdgeKind::ClosureFnPointerReify => "closure-to-pointer conversion",
         ReachabilityEdgeKind::FnPointerCallTarget => "function-pointer call target",
@@ -357,17 +358,7 @@ fn collect_reachability_mode<'tcx>(
         if node.expansion() != Some(ReachabilityNodeExpansion::Expanded) && !modeled {
             continue;
         }
-        let function = body_id_for_instance(tcx, instance);
-        let def_id = instance.def_id();
-        ensure_body(
-            tcx,
-            sources,
-            bodies,
-            function,
-            def_id,
-            body_provenance(tcx, def_id),
-            effects,
-        )?;
+        ensure_instance_body(tcx, sources, bodies, instance, effects)?;
     }
 
     let resolved_dyn_calls = view
@@ -430,10 +421,7 @@ fn body_id_for_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> Fu
     {
         FunctionId::generic(StableDefPathHash::from_def_id(tcx, def_id))
     } else {
-        FunctionId::exact(
-            StableDefPathHash::from_def_id(tcx, def_id),
-            StableInstanceHash::from_instance(tcx, instance),
-        )
+        exact_instance_id(tcx, instance)
     }
 }
 
@@ -465,6 +453,32 @@ fn invokes_callable_parameter<'tcx>(
             args.type_at(0).peel_refs().kind(),
             TyKind::Param(_) | TyKind::Alias(..)
         )
+}
+
+fn exact_instance_id<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> FunctionId {
+    let definition = if let Some(owner) = drop_glue_owner(instance) {
+        StableDefPathHash::from_def_id(tcx, owner).for_drop_glue()
+    } else {
+        StableDefPathHash::from_def_id(tcx, instance.def_id())
+    };
+    FunctionId::exact(definition, StableInstanceHash::from_instance(tcx, instance))
+}
+
+fn drop_glue_owner(instance: Instance<'_>) -> Option<DefId> {
+    let InstanceKind::DropGlue(def_id, ty) = instance.def else {
+        return None;
+    };
+    // Attribute named glue to the dropped type. Effects from any consumer
+    // destructors still carry the provenance of the implementations reached.
+    Some(match ty.map(|ty| ty.kind()) {
+        Some(TyKind::Adt(def, _)) => def.did(),
+        Some(
+            TyKind::Closure(owner, _)
+            | TyKind::Coroutine(owner, _)
+            | TyKind::CoroutineClosure(owner, _),
+        ) => *owner,
+        _ => def_id,
+    })
 }
 
 fn body_provenance(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionFactProvenance {
@@ -506,15 +520,7 @@ fn collect_edge<'tcx>(
     };
     let origin_def_id = origin.def_id();
     let body_id = body_id_for_instance(tcx, origin);
-    ensure_body(
-        tcx,
-        sources,
-        bodies,
-        body_id,
-        origin_def_id,
-        body_provenance(tcx, origin_def_id),
-        effects,
-    )?;
+    ensure_instance_body(tcx, sources, bodies, origin, effects)?;
 
     let expanded_range = sources.range(tcx, edge.span)?;
     let macro_expansions = edge_macro_expansions(tcx, reached, sources)?;
@@ -562,8 +568,15 @@ fn collect_edge<'tcx>(
         effect_groups.group_for_structural_edge(origin.def_id(), edge.span)
     }
     .map_err(|error| edge_grouping_error(tcx, origin.def_id(), edge, &error))?;
-    let declaration_target =
-        declaration_call_target(tcx, groups.declaration_callee, sources, effects)?;
+    let declaration_callee = if call_kind == CallKindFact::DropInPlace {
+        reached
+            .target()
+            .instance()
+            .map(|instance| instance.def_id())
+    } else {
+        groups.declaration_callee
+    };
+    let declaration_target = declaration_call_target(tcx, declaration_callee, sources, effects)?;
     let key = edge_key(
         tcx,
         graph,
@@ -965,6 +978,16 @@ fn call_edge_kind(reached: ReachedEdge<'_, '_>) -> Option<CallKindFact> {
         return Some(CallKindFact::ModeledCall);
     }
     if matches!(
+        reached.kind(),
+        ReachabilityEdgeKind::DirectCall | ReachabilityEdgeKind::TailCall
+    ) && reached
+        .target()
+        .instance()
+        .is_some_and(|instance| matches!(instance.def, InstanceKind::DropGlue(..)))
+    {
+        return Some(CallKindFact::DropInPlace);
+    }
+    if matches!(
         reached.target().kind(),
         ReachabilityNodeKind::Instance(Instance {
             def: InstanceKind::Virtual(..),
@@ -977,6 +1000,7 @@ fn call_edge_kind(reached: ReachedEdge<'_, '_>) -> Option<CallKindFact> {
         ReachabilityEdgeKind::ModeledCall => Some(CallKindFact::ModeledCall),
         ReachabilityEdgeKind::DirectCall => Some(CallKindFact::DirectCall),
         ReachabilityEdgeKind::TailCall => Some(CallKindFact::TailCall),
+        ReachabilityEdgeKind::Drop => Some(CallKindFact::Drop),
         ReachabilityEdgeKind::ConstBody => Some(CallKindFact::ConstBody),
         ReachabilityEdgeKind::Assert => Some(CallKindFact::Assert),
         ReachabilityEdgeKind::IndirectCall | ReachabilityEdgeKind::DynDispatchVTableEntry => {
@@ -1031,6 +1055,14 @@ fn call_target<'tcx>(
                 tcx, *def_id, sources, effects,
             )?)),
         }),
+        ReachabilityNodeKind::IndirectCall { callee_ty }
+            if edge.kind == ReachabilityEdgeKind::Drop =>
+        {
+            Ok(CallTargetFact::OpaqueBoundary {
+                description: format!("unresolved drop of {callee_ty:?}"),
+                target: None,
+            })
+        }
         ReachabilityNodeKind::IndirectCall { callee_ty } => {
             let target = indirect_target_def_id(tcx, *callee_ty).map(|(def_id, is_trait)| {
                 function_target_for_def(tcx, def_id, sources, effects).map(|target| {
@@ -1088,8 +1120,17 @@ fn function_target_for_instance<'tcx>(
     effects: &[EffectMetadata],
 ) -> Result<FunctionTargetFact, ExtractError> {
     let def_id = instance.def_id();
+    let function = body_id_for_instance(tcx, instance);
+    if let Some(owner) = drop_glue_owner(instance) {
+        return Ok(FunctionTargetFact {
+            function,
+            display_path: canonical_namespace(tcx, def_id),
+            attributes: drop_glue_attributes(tcx, owner),
+            contracts: FunctionContractsFact::default(),
+        });
+    }
     Ok(FunctionTargetFact {
-        function: body_id_for_instance(tcx, instance),
+        function,
         display_path: canonical_namespace(tcx, def_id),
         attributes: function_attributes(tcx, def_id),
         contracts: function_contracts(tcx, def_id, sources, effects)?,
@@ -1118,8 +1159,25 @@ fn contract_declaration_for_def(
 ) -> Result<Option<FunctionTargetFact>, ExtractError> {
     tcx.trait_item_of(def_id)
         .filter(|declaration| *declaration != def_id)
+        // Drop::drop documents what happens if the implementation panics.
+        // The compiler's destructor invocation has no inherited precondition.
+        .filter(|declaration| {
+            !tcx.lang_items()
+                .drop_trait()
+                .is_some_and(|drop_trait| tcx.trait_of_assoc(*declaration) == Some(drop_trait))
+        })
         .map(|declaration| function_target_for_def(tcx, declaration, sources, effects))
         .transpose()
+}
+
+fn drop_glue_attributes(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionAttributesFact {
+    FunctionAttributesFact {
+        is_unsafe: false,
+        is_exported: false,
+        has_rust_body: true,
+        is_foreign: false,
+        namespace_candidates: vec![tcx.crate_name(def_id.krate).to_string()],
+    }
 }
 
 fn function_attributes(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionAttributesFact {
@@ -1241,6 +1299,40 @@ fn contract_requirements(
             })
         })
         .collect()
+}
+
+fn ensure_instance_body<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    sources: &mut SourceTable,
+    bodies: &mut BTreeMap<FunctionId, PendingBody>,
+    instance: Instance<'tcx>,
+    effects: &[EffectMetadata],
+) -> Result<(), ExtractError> {
+    let def_id = instance.def_id();
+    let function = body_id_for_instance(tcx, instance);
+    // The documented drop_in_place API and the compiler's generated body
+    // share a DefId. The API contract belongs on explicit call targets.
+    let drop_owner = drop_glue_owner(instance);
+    let body_effects = if drop_owner.is_some() { &[] } else { effects };
+    let new_drop_attributes = drop_owner
+        .filter(|_| !bodies.contains_key(&function))
+        .map(|owner| drop_glue_attributes(tcx, owner));
+    ensure_body(
+        tcx,
+        sources,
+        bodies,
+        function,
+        def_id,
+        body_provenance(tcx, drop_owner.unwrap_or(def_id)),
+        body_effects,
+    )?;
+    if let Some(attributes) = new_drop_attributes {
+        bodies
+            .get_mut(&function)
+            .expect("drop glue body")
+            .attributes = attributes;
+    }
+    Ok(())
 }
 
 #[allow(

@@ -1459,7 +1459,9 @@ fn invocation_source_has_contract(
     effect: &EffectKey,
 ) -> bool {
     let edge = source.edge();
-    if let CallTargetFact::Function(target) = &edge.target {
+    if let CallTargetFact::Function(target) = &edge.target
+        && edge.kind != crate::artifact::CallKindFact::DropInPlace
+    {
         return graph.function(target.function).is_some_and(|function| {
             annotations
                 .effective_contract(graph, function, effect)
@@ -1677,6 +1679,8 @@ const fn call_reaches_function_body(kind: crate::artifact::CallKindFact) -> bool
         crate::artifact::CallKindFact::ModeledCall
             | crate::artifact::CallKindFact::DirectCall
             | crate::artifact::CallKindFact::TailCall
+            | crate::artifact::CallKindFact::Drop
+            | crate::artifact::CallKindFact::DropInPlace
             | crate::artifact::CallKindFact::IndirectCall
             | crate::artifact::CallKindFact::ConstBody
     )

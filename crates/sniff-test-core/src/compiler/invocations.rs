@@ -581,12 +581,22 @@ impl InvocationGraph {
     #[must_use]
     pub fn source_edge(&self, invocation: InvocationId, target: FunctionId) -> Option<&CallFact> {
         let invocation = self.invocation(invocation);
+        let target = self.stable_function(target);
         invocation
             .raw_edges
             .iter()
             .find(|edge| {
+                if edge.kind == CallKindFact::DropInPlace
+                    && declaration_target(edge) == Some(target)
+                {
+                    return true;
+                }
                 graph_target(edge).is_some_and(|stable| {
-                    self.stable_function(target).def_path_hash == stable.def_path_hash
+                    if matches!(edge.kind, CallKindFact::Drop | CallKindFact::DropInPlace) {
+                        stable == target
+                    } else {
+                        stable.def_path_hash == target.def_path_hash
+                    }
                 })
             })
             .or_else(|| invocation.raw_edges.first())
@@ -725,7 +735,16 @@ impl InvocationGraph {
                     .as_ref()
                     .map(|target| target.function)
                 {
-                    self.set_declaration_fallback(target, declaration)?;
+                    if call.kind == CallKindFact::DropInPlace {
+                        let api = self.function(declaration).ok_or_else(|| {
+                            InvocationGraphError::new(format!(
+                                "missing invocation declaration function {declaration:?}"
+                            ))
+                        })?;
+                        invocation.declarations.insert(api);
+                    } else {
+                        self.set_declaration_fallback(target, declaration)?;
+                    }
                 }
             }
             (CallTargetFact::OpaqueBoundary { .. }, _, Some(target)) => {
@@ -911,6 +930,9 @@ fn collect_functions(artifact: &ArtifactFacts) -> Vec<StableFunctionId> {
         if let Some(target) = graph_target(call) {
             functions.push(target);
         }
+        if call.kind == CallKindFact::DropInPlace {
+            functions.extend(declaration_target(call));
+        }
     }
     functions.sort_unstable();
     functions.dedup();
@@ -1007,6 +1029,8 @@ const fn is_invocation(kind: CallKindFact) -> bool {
         CallKindFact::ModeledCall
             | CallKindFact::DirectCall
             | CallKindFact::TailCall
+            | CallKindFact::Drop
+            | CallKindFact::DropInPlace
             | CallKindFact::IndirectCall
     )
 }
