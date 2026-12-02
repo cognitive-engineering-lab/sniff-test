@@ -1,6 +1,6 @@
 use crate::compiler::invocations::InvocationGraph;
 use crate::trace::routes::RouteContext;
-use crate::trace::{FunctionId, InvocationId};
+use crate::trace::{FunctionId, InvocationId, PropagationEdge};
 
 /// The diagnostic source stays fixed while untrusted bodies replace its owner.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -45,19 +45,17 @@ impl EffectProvenance {
     pub fn new(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             origin,
-            effective_crate: graph.body_context(origin),
+            effective_crate: defining_crate(graph, origin),
             through_callback: false,
             route: None,
         }
     }
 
-    pub(crate) fn for_definition(graph: &InvocationGraph, function: FunctionId) -> Self {
-        let mut probe = Self::new(graph, function);
-        probe.effective_crate = graph
-            .stable_function(function)
-            .def_path_hash
-            .stable_crate_id();
-        probe
+    pub(crate) fn for_coverage(graph: &InvocationGraph, origin: FunctionId) -> Self {
+        Self {
+            effective_crate: graph.body_context(origin),
+            ..Self::new(graph, origin)
+        }
     }
 
     pub(crate) fn at_entry(&self, function: FunctionId) -> bool {
@@ -83,6 +81,30 @@ impl EffectProvenance {
 
     pub fn enter(&mut self, graph: &InvocationGraph, function: FunctionId, trusted: bool) {
         if !trusted {
+            self.effective_crate = defining_crate(graph, function);
+        }
+    }
+
+    pub(crate) fn enter_caller(
+        &mut self,
+        graph: &InvocationGraph,
+        function: FunctionId,
+        edge: PropagationEdge,
+        trusted: bool,
+    ) {
+        // Invoking a callable parameter does not take ownership of its behavior.
+        let invokes_callback = matches!(edge, PropagationEdge::Invocation(invocation)
+            if graph.invocation(invocation).invokes_callable_parameter());
+        self.enter(graph, function, trusted || invokes_callback);
+    }
+
+    pub(crate) fn enter_coverage(
+        &mut self,
+        graph: &InvocationGraph,
+        function: FunctionId,
+        trusted: bool,
+    ) {
+        if !trusted {
             self.effective_crate = graph.body_context(function);
         }
     }
@@ -95,12 +117,16 @@ impl EffectProvenance {
                 !self.through_callback
             }
             EvidenceContext::TrustedBoundary { function } => {
-                let owner = graph
-                    .stable_function(function)
-                    .def_path_hash
-                    .stable_crate_id();
+                let owner = defining_crate(graph, function);
                 self.effective_crate == owner || graph.is_dependency(owner, self.effective_crate)
             }
         }
     }
+}
+
+fn defining_crate(graph: &InvocationGraph, function: FunctionId) -> u64 {
+    graph
+        .stable_function(function)
+        .def_path_hash
+        .stable_crate_id()
 }

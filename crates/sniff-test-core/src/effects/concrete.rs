@@ -336,7 +336,7 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
                 .then_some(definition.stable_crate_id())
         })
         .collect::<BTreeSet<_>>();
-    concrete.trusted_bodies = (0..graph.function_count())
+    concrete.trusted_coverage_bodies = (0..graph.function_count())
         .map(FunctionId::from_index)
         .filter(|&function| {
             super::provenance::body_context_is_trusted(
@@ -482,7 +482,7 @@ pub struct ConcreteEffect<'annotations> {
     effect: EffectKey,
     seeds: Vec<EffectSeed<ConcreteSource, ConcreteEffectState>>,
     trusted_functions: BTreeSet<FunctionId>,
-    trusted_bodies: BTreeSet<FunctionId>,
+    trusted_coverage_bodies: BTreeSet<FunctionId>,
     ignored_functions: BTreeSet<FunctionId>,
     macro_ignored_sources: BTreeSet<ConcreteSource>,
     ignored_invocations: BTreeSet<InvocationId>,
@@ -518,7 +518,7 @@ impl<'annotations> ConcreteEffect<'annotations> {
             graph,
             effect,
             seeds,
-            trusted_bodies: trusted_functions
+            trusted_coverage_bodies: trusted_functions
                 .iter()
                 .copied()
                 .filter(|&f| {
@@ -553,12 +553,8 @@ impl<'annotations> ConcreteEffect<'annotations> {
         self.trusted_functions.contains(&function)
     }
 
-    pub fn is_trusted_body(&self, function: FunctionId) -> bool {
-        self.trusted_bodies.contains(&function)
-    }
-
-    pub fn trusted_bodies(&self) -> impl Iterator<Item = FunctionId> + '_ {
-        self.trusted_bodies.iter().copied()
+    pub fn is_trusted_coverage_body(&self, function: FunctionId) -> bool {
+        self.trusted_coverage_bodies.contains(&function)
     }
 
     pub fn trusted_functions(&self) -> impl Iterator<Item = FunctionId> + '_ {
@@ -683,10 +679,11 @@ impl ConcreteEffect<'_> {
             PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),
             PropagationEdge::Handoff => unreachable!("handoff edges are not propagated"),
         };
-        next.provenance.enter(
+        next.provenance.enter_caller(
             self.graph,
             next.current_function,
-            self.is_trusted_body(next.current_function),
+            edge,
+            self.is_trusted_function(next.current_function),
         );
         Propagation::Follow(next)
     }

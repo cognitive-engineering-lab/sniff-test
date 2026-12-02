@@ -4416,7 +4416,7 @@ fn unrestricted_paths_preserve_policy_search_ties_across_crates_and_cycles() {
                 target,
                 crate::effects::provenance::EffectProvenance::new(&graph, target),
                 |_, _| false,
-                |_| false,
+                super::RouteAttribution::Definition(|_| false),
                 |_| false,
             );
             assert_eq!(
@@ -4847,7 +4847,7 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             origin_id,
             crate::effects::provenance::EffectProvenance::new(&graph, origin_id),
             |function, provenance| concrete.is_opaque_on_path(function, provenance),
-            |function| concrete.is_trusted_body(function),
+            super::RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
             |_| false,
         );
         assert!(
@@ -4858,7 +4858,7 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
 }
 
 #[test]
-fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
+fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
     use crate::effects::obligation::{TrackedEffect, TrackedState};
     use crate::effects::provenance::{EffectProvenance, EvidenceContext};
     use crate::trace::{RootRoutes, TraceOptions, UnknownBoundaryKind};
@@ -4869,17 +4869,17 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                 for effect_name in ["panic", "safety"] {
                     let root = function_in_crate(101, 1);
                     let entry = function_in_crate(102, 2);
-                    let nested = function_in_crate(102, 3);
+                    let invoker = function_in_crate(104, 3);
                     let instantiated = FunctionId::exact(
-                        function_in_crate(103, 4).def_path_hash,
+                        function_in_crate(102, 4).def_path_hash,
                         serde_json::from_str("\"00000000000000010000000000000002\"").unwrap(),
                     );
                     let source = function_in_crate(103, 5);
-                    let mut invocation = call(0, target(instantiated, "dependency::forward"));
+                    let mut invocation = call(0, target(instantiated, "trusted::forward"));
                     invocation.invokes_callable_parameter = true;
                     let mut forwarded = body(
                         instantiated,
-                        "dependency::forward",
+                        "trusted::forward",
                         vec![call(0, target(source, "dependency::source"))],
                         vec![],
                         vec![],
@@ -4926,14 +4926,14 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                             body(
                                 entry,
                                 "trusted::entry",
-                                vec![call(0, target(nested, "trusted::nested"))],
+                                vec![call(0, target(invoker, "dependency::invoke"))],
                                 vec![],
                                 vec![],
                                 vec![],
                             ),
                             body(
-                                nested,
-                                "trusted::nested",
+                                invoker,
+                                "dependency::invoke",
                                 vec![invocation],
                                 vec![],
                                 vec![],
@@ -4957,7 +4957,7 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                     let mut graph = graph_for_all_bodies(&artifact).unwrap();
                     graph.set_dependencies(&std::collections::BTreeMap::from([(
                         102,
-                        std::collections::BTreeSet::from([103]),
+                        std::collections::BTreeSet::from([104]),
                     )]));
                     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
                     let config = if crate_wide {
@@ -4966,9 +4966,9 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                         crate::config::test_from_manifest_str(
                             r#"
                         [panic]
-                        trusted-boundary-namespaces = ["trusted::entry", "trusted::nested"]
+                        trusted-boundary-namespaces = ["trusted::entry", "trusted::forward"]
                         [safety]
-                        trusted-boundary-namespaces = ["trusted::entry", "trusted::nested"]
+                        trusted-boundary-namespaces = ["trusted::entry", "trusted::forward"]
                     "#,
                         )
                         .unwrap()
@@ -4986,10 +4986,11 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                         domain.as_ref(),
                     )
                     .unwrap();
+                    let instantiated = graph.function(instantiated).unwrap();
+                    assert!(concrete.is_trusted_function(instantiated));
                     assert_eq!(
-                        concrete.is_trusted_body(graph.function(instantiated).unwrap()),
-                        crate_wide && consumer == 102,
-                        "function-scoped trust must not trust a foreign consumer context"
+                        EffectProvenance::new(&graph, instantiated).effective_crate(),
+                        102
                     );
                     let obligations = super::ObligationTracker::probe(
                         &graph,
@@ -4999,8 +5000,7 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                             EffectKey::new(effect_name),
                             concrete.trusted_functions(),
                             concrete.ignored_invocations(),
-                        )
-                        .with_trusted_bodies(concrete.trusted_bodies())],
+                        )],
                     );
                     let tracked =
                         TrackedEffect::new(&concrete, &obligations, EffectKey::new(effect_name));
@@ -5025,9 +5025,8 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                                         == crate::trace::PropagationEdge::Invocation(ingress)
                                 })
                     });
-                    assert_eq!(
+                    assert!(
                         escaped_entry,
-                        consumer == 101,
                         "consumer={consumer}, documented={documented}, effect={effect_name}"
                     );
                     // The nested trusted function must not stop the implementation audit.
@@ -5040,13 +5039,13 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                         &artifact,
                         &graph,
                         root_id,
-                        graph.function(instantiated).unwrap(),
+                        instantiated,
                         EffectProvenance::new(&graph, source_id),
                         |f, p| concrete.is_opaque_on_path(f, p),
-                        |f| concrete.is_trusted_body(f),
+                        super::RouteAttribution::Definition(|f| concrete.is_trusted_function(f)),
                         |_| false,
                     );
-                    assert_eq!(path.is_some(), consumer == 101);
+                    assert!(path.is_some());
                     let bounded = crate::trace::trace_effect(
                         &graph,
                         &tracked,
@@ -5062,11 +5061,12 @@ fn trusted_entries_audit_nested_bodies_in_each_consumer_context() {
                     let mut provenance = EffectProvenance::new(&graph, source_id);
                     provenance.enter(
                         &graph,
-                        graph.function(instantiated).unwrap(),
-                        concrete.is_trusted_body(graph.function(instantiated).unwrap()),
+                        instantiated,
+                        concrete.is_trusted_function(instantiated),
                     );
                     let effective = provenance.effective_crate();
-                    provenance.enter(&graph, graph.function(nested).unwrap(), true);
+                    assert_eq!(effective, 103);
+                    provenance.enter(&graph, graph.function(entry).unwrap(), true);
                     assert_eq!(
                         provenance.effective_crate(),
                         effective,
@@ -5229,8 +5229,7 @@ fn trusted_report_roots_discharge_implementation_and_export_their_own_contracts(
                 EffectKey::new("panic"),
                 concrete.trusted_functions(),
                 concrete.ignored_invocations(),
-            )
-            .with_trusted_bodies(concrete.trusted_bodies())],
+            )],
         );
         let tracked = TrackedEffect::new(&concrete, &obligations, EffectKey::new("panic"));
         let root = graph.function(root).unwrap();

@@ -180,7 +180,6 @@ pub struct ObligationEffectPolicy {
     effect: EffectKey,
     trusted_functions: BTreeSet<FunctionId>,
     ignored_functions: BTreeSet<FunctionId>,
-    trusted_bodies: Option<BTreeSet<FunctionId>>,
     ignored_invocations: BTreeSet<InvocationId>,
 }
 
@@ -191,12 +190,6 @@ impl ObligationEffectPolicy {
         functions: impl IntoIterator<Item = FunctionId>,
     ) -> Self {
         self.ignored_functions = functions.into_iter().collect();
-        self
-    }
-
-    #[must_use]
-    pub fn with_trusted_bodies(mut self, bodies: impl IntoIterator<Item = FunctionId>) -> Self {
-        self.trusted_bodies = Some(bodies.into_iter().collect());
         self
     }
 
@@ -215,7 +208,6 @@ impl ObligationEffectPolicy {
             effect,
             trusted_functions: trusted_functions.into_iter().collect(),
             ignored_functions: BTreeSet::new(),
-            trusted_bodies: None,
             ignored_invocations: ignored_invocations.into_iter().collect(),
         }
     }
@@ -513,23 +505,6 @@ impl<'annotations> ObligationTracker<'annotations> {
             .is_some_and(|policy| policy.trusted_functions.contains(&function))
     }
 
-    pub fn trusts_body(&self, effect: &EffectKey, function: FunctionId) -> bool {
-        self.policies
-            .get(effect)
-            .is_some_and(|policy| match &policy.trusted_bodies {
-                Some(bodies) => bodies.contains(&function),
-                None => {
-                    policy.trusted_functions.contains(&function)
-                        && self.graph.body_context(function)
-                            == self
-                                .graph
-                                .stable_function(function)
-                                .def_path_hash
-                                .stable_crate_id()
-                }
-            })
-    }
-
     #[must_use]
     pub fn is_ignored_invocation(&self, effect: &EffectKey, invocation: InvocationId) -> bool {
         self.policies
@@ -710,8 +685,12 @@ impl ObligationTracker<'_> {
             return Propagation::Ignore;
         }
         next.current_function = parent;
-        next.provenance
-            .enter(self.graph, parent, self.trusts_body(&state.effect, parent));
+        next.provenance.enter_caller(
+            self.graph,
+            parent,
+            edge,
+            self.trusts_function(&state.effect, parent),
+        );
         Propagation::Follow(next)
     }
 

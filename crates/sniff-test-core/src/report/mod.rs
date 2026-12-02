@@ -269,7 +269,6 @@ pub fn trace_selected_workspace(
                     concrete.ignored_invocations(),
                 )
                 .with_ignored_functions(concrete.ignored_functions())
-                .with_trusted_bodies(concrete.trusted_bodies())
                 .with_const_boundary_policy(concrete.const_boundary_policy)
             });
             let obligations = ObligationTracker::probe_with_filter(
@@ -387,7 +386,7 @@ pub fn trace_selected_workspace(
                         |function, path: &EffectProvenance| {
                             concrete.is_opaque_on_path(function, path)
                         },
-                        |function| concrete.is_trusted_body(function),
+                        |function| concrete.is_trusted_coverage_body(function),
                         |invocation| concrete.is_ignored_invocation(invocation),
                         &source_filter,
                         &source_context,
@@ -504,13 +503,44 @@ fn path_from_root(
     None
 }
 
+enum RouteAttribution<Trust> {
+    Definition(Trust),
+    Coverage(Trust),
+}
+
+impl<Trust: Fn(FunctionId) -> bool> RouteAttribution<Trust> {
+    fn seed(&self, graph: &InvocationGraph, origin: FunctionId) -> EffectProvenance {
+        match self {
+            Self::Definition(_) => EffectProvenance::new(graph, origin),
+            Self::Coverage(_) => EffectProvenance::for_coverage(graph, origin),
+        }
+    }
+
+    fn enter_caller(
+        &self,
+        provenance: &mut EffectProvenance,
+        graph: &InvocationGraph,
+        function: FunctionId,
+        edge: PropagationEdge,
+    ) {
+        match self {
+            Self::Definition(trusted) => {
+                provenance.enter_caller(graph, function, edge, trusted(function))
+            }
+            Self::Coverage(trusted) => {
+                provenance.enter_coverage(graph, function, trusted(function))
+            }
+        }
+    }
+}
+
 fn audited_path_from_root(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     root: FunctionId,
     target: FunctionId,
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
-    is_trusted_body: impl Fn(FunctionId) -> bool,
+    attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
 ) -> Option<InterpretedTrace> {
     path_from_root_until(
@@ -518,9 +548,9 @@ fn audited_path_from_root(
         graph,
         root,
         target,
-        EffectProvenance::new(graph, target),
+        attribution.seed(graph, target),
         is_opaque,
-        is_trusted_body,
+        attribution,
         is_ignored_invocation,
     )
 }
@@ -530,20 +560,18 @@ fn path_from_root_until(
     graph: &InvocationGraph,
     root: FunctionId,
     target: FunctionId,
-    mut provenance: EffectProvenance,
+    provenance: EffectProvenance,
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
-    is_trusted_body: impl Fn(FunctionId) -> bool,
+    attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
 ) -> Option<InterpretedTrace> {
     use crate::trace::EdgeScope;
     use crate::trace::routes::{RouteContext, TrustedEntry};
-    // Namespace selection uses definition ownership; body execution uses the
-    // separately supplied body-context policy.
+    // The trusted entry is always selected by its definition.
     let routes = RootRoutes::with_trust(graph, &[root], |function| {
-        let probe = EffectProvenance::for_definition(graph, function);
+        let probe = EffectProvenance::new(graph, function);
         is_opaque(function, &probe)
     });
-    provenance.enter(graph, target, is_trusted_body(target));
     let mut queue = std::collections::VecDeque::new();
     for context in routes.contexts(target, EdgeScope::Body) {
         let mut state = provenance.clone();
@@ -581,7 +609,7 @@ fn path_from_root_until(
                 }
                 next.cross_invocation(graph, invocation);
             }
-            next.enter(graph, parent, is_trusted_body(parent));
+            attribution.enter_caller(&mut next, graph, parent, edge);
             next.route = Some(parent_context);
             let mut next_path = path.clone();
             next_path.push((edge, function));
@@ -1067,7 +1095,7 @@ fn justified_undocumented_invocation_findings(
                 root_function,
                 owner,
                 |function, provenance| concrete.is_opaque_on_path(function, provenance),
-                |function| concrete.is_trusted_body(function),
+                RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
                 |candidate| concrete.is_ignored_invocation(candidate),
             )?;
             append_call_trace(
@@ -1126,7 +1154,7 @@ fn unresolved_call_target_findings(
     config: &EffectConfig,
     namespaces: &DefinitionNamespaceIndex,
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool + Copy,
-    is_trusted_body: impl Fn(FunctionId) -> bool + Copy,
+    is_trusted_coverage_body: impl Fn(FunctionId) -> bool + Copy,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool + Copy,
     source_filter: &EffectSourceFilter<'_>,
     source_context: &SourceFilterContext<'_>,
@@ -1162,7 +1190,7 @@ fn unresolved_call_target_findings(
                 root_function,
                 invocation.caller(),
                 is_opaque,
-                is_trusted_body,
+                RouteAttribution::Coverage(is_trusted_coverage_body),
                 is_ignored_invocation,
             ) else {
                 return Vec::new();
@@ -1585,11 +1613,15 @@ fn missing_body_reasons(
                 .copied()
                 .filter_map(|root| {
                     let source = graph.function(target.function)?;
-                    let mut provenance = EffectProvenance::new(graph, source);
+                    let mut provenance = EffectProvenance::for_coverage(graph, source);
                     if let Some(invocation) = graph.invocation_for_raw_call(body.function, call.id)
                     {
                         provenance.cross_invocation(graph, invocation);
                     }
+                    let is_trusted_body = |function| {
+                        configured_body_trust(graph, namespaces, effect_config, function)
+                    };
+                    provenance.enter_coverage(graph, caller, is_trusted_body(caller));
                     path_from_root_until(
                         artifact,
                         graph,
@@ -1597,9 +1629,7 @@ fn missing_body_reasons(
                         caller,
                         provenance,
                         is_trusted,
-                        |function| {
-                            configured_body_trust(graph, namespaces, effect_config, function)
-                        },
+                        RouteAttribution::Coverage(is_trusted_body),
                         |_| false,
                     )
                 })
