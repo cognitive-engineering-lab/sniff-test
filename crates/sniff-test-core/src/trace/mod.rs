@@ -2,8 +2,8 @@
 //!
 //! A forward walk from the report roots ([`RootRoutes`]) bounds the search.
 //! Tracing then runs a concrete pass and a documentation pass over those
-//! routes. Handoffs retain depth, effect provenance, and the originating
-//! seed's state budget. Independently documented contracts start new budgets.
+//! routes. Concrete handoffs start with the contract's provenance and limits.
+//! Handoffs within the documentation pass retain depth, provenance, and budget.
 
 mod effect;
 mod graph;

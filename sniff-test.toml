@@ -38,8 +38,9 @@ effect-doc-matching = "any-justification"
 # Ambiguous requirement names and shared proof markers default to failing closed.
 #
 # Maximum propagation depth from one effect source, plus a separate state budget
-# for each concrete source or independently documented contract. A contract
-# handoff keeps its originating source's budget. Dependency facts are
+# for each concrete source or documented contract. A concrete-to-contract
+# handoff starts at depth zero with a contract budget. A handoff between
+# documented obligations retains its depth and budget. Dependency facts are
 # extracted independently of these limits. Traversals that halt are reported
 # through the corresponding analysis-incomplete lint instead of passing.
 max-trace-depth = 256

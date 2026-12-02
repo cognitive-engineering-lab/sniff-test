@@ -125,9 +125,10 @@ Each source path follows at most
 `[analysis] max-trace-depth`
 propagation edges from one source (default 256). A separate
 `trace-state-budget` bounds accepted trace states per concrete effect seed or
-independently documented contract (default 10,000). A concrete seed retains
-its budget through contract handoffs; one function can consume more than one
-state when, for example, different comment obligations remain. Dependency extraction is
+documented contract (default 10,000). A concrete-to-contract handoff starts
+at depth zero with a fresh contract budget. Handoffs between documented
+obligations retain their depth and budget. One function can consume more than
+one state when different comment obligations remain. Dependency extraction is
 root-independent and has neither workspace-policy limit. Reaching either
 limit emits the corresponding
 `panic-analysis-incomplete` or `safety-analysis-incomplete` finding, denied by

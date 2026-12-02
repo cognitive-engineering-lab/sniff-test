@@ -121,6 +121,7 @@ fn contract_boundary_trace(
     let source_in_callee = matches!(
         scenario,
         ContractBoundaryScenario::NestedOperation
+            | ContractBoundaryScenario::BudgetAcrossHandoff
             | ContractBoundaryScenario::EqualTrust
             | ContractBoundaryScenario::DistinctTrust
     );
@@ -297,7 +298,17 @@ fn contract_boundary_trace(
     let graph = graph_for_all_bodies(&artifact).expect("invocation graph");
     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).expect("annotations");
     let namespaces = artifact.definition_namespace_index();
-    let config = crate::config::test_config();
+    let config = if matches!(scenario, ContractBoundaryScenario::DistinctTrust) {
+        crate::config::test_from_manifest_str(
+            r#"
+            [safety]
+            trusted-boundary-namespaces = ["sample::documented"]
+            "#,
+        )
+        .unwrap()
+    } else {
+        crate::config::test_config()
+    };
     let safety = effect::<Safety>(config.effect("safety"));
     let concrete = probe_concrete_effect(
         &artifact,
@@ -327,11 +338,12 @@ fn contract_boundary_trace(
                 max_depth,
                 state_budget: if matches!(
                     scenario,
-                    ContractBoundaryScenario::BudgetAcrossHandoff
-                        | ContractBoundaryScenario::BudgetDistinctOperations
+                    ContractBoundaryScenario::BudgetDistinctOperations
                         | ContractBoundaryScenario::DistinctContractBudgets
                 ) {
                     1
+                } else if matches!(scenario, ContractBoundaryScenario::BudgetAcrossHandoff) {
+                    2
                 } else {
                     100
                 },
@@ -591,30 +603,25 @@ fn handoff_starts_with_fresh_depth_when_operation_is_nested() {
 #[test]
 fn handoff_starts_with_fresh_budget_and_suppresses_independent_seed() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::BudgetAcrossHandoff);
-    assert_eq!(
-        trace
-            .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Concrete(_)))
-            .count(),
-        1
-    );
-    assert_eq!(
-        trace
-            .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
-            .count(),
-        1
-    );
-    assert!(
-        trace.unknown().any(|unknown| unknown.boundary().kind()
-            == crate::trace::UnknownBoundaryKind::TraceStateBudget)
-    );
+    let concrete_nodes = trace
+        .nodes()
+        .filter(|node| matches!(node.origin(), super::TrackedOrigin::Concrete(_)))
+        .count();
     let documentation = trace
         .nodes()
-        .find(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
-        .expect("accepted documentation handoff");
-    assert_eq!(documentation.depth(), 0);
-    assert!(documentation.predecessor().is_some());
+        .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        concrete_nodes, 2,
+        "the concrete source used both of its states"
+    );
+    assert_eq!(documentation.len(), 2);
+    assert_eq!(documentation[0].depth(), 0);
+    let edge = trace.edge(documentation[0].predecessor().unwrap()).unwrap();
+    assert_eq!(edge.propagation(), crate::trace::PropagationEdge::Handoff);
+    assert_eq!(trace.node(edge.from()).unwrap().depth(), 1);
+    assert_eq!(trace.escaped().count(), 1);
+    assert_eq!(trace.unknown().count(), 0);
 }
 
 #[test]
@@ -746,53 +753,64 @@ fn many_operations_share_one_documentation_traversal() {
 }
 
 #[test]
-fn contract_handoffs_merge_equal_trust_and_keep_distinct_trust() {
-    for (scenario, expected_starts) in [
-        (ContractBoundaryScenario::EqualTrust, 1),
-        (ContractBoundaryScenario::DistinctTrust, 2),
+fn concrete_handoffs_share_the_contract_owners_state() {
+    use std::collections::BTreeSet;
+
+    for (scenario, effective_crates) in [
+        (
+            ContractBoundaryScenario::EqualTrust,
+            BTreeSet::from([9_970]),
+        ),
+        (
+            ContractBoundaryScenario::DistinctTrust,
+            BTreeSet::from([123, 9_970]),
+        ),
     ] {
         let (trace, _) = contract_boundary_trace(scenario);
-        let starts = trace
-            .nodes()
-            .filter(|node| {
-                matches!(node.origin(), super::TrackedOrigin::Contract(_)) && node.depth() == 0
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(starts.len(), expected_starts);
-        if matches!(scenario, ContractBoundaryScenario::EqualTrust) {
-            let mut incoming_depths = trace
-                .handled()
-                .filter(|handled| {
-                    matches!(
-                        handled.termination(),
-                        super::TrackedTermination::ContractBoundary
-                    )
-                })
-                .map(|handled| trace.node(handled.node().unwrap()).unwrap().depth())
-                .collect::<Vec<_>>();
-            incoming_depths.sort_unstable();
-            assert_eq!(incoming_depths, [1, 2]);
-        }
-        assert_eq!(
-            trace
-                .handled()
-                .filter(|handled| matches!(
+        let handoffs = trace
+            .handled()
+            .filter(|handled| {
+                matches!(
                     handled.termination(),
                     super::TrackedTermination::ContractBoundary
-                ))
-                .count(),
-            2
+                )
+            })
+            .map(|handled| handled.node().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(handoffs.len(), 2);
+        let incoming = handoffs
+            .iter()
+            .map(|&node| {
+                let super::TrackedState::Concrete(state) = trace.node(node).unwrap().state() else {
+                    panic!("expected concrete state");
+                };
+                state.provenance()
+            })
+            .collect::<Vec<_>>();
+        assert_ne!(incoming[0].origin, incoming[1].origin);
+        assert_eq!(
+            incoming
+                .iter()
+                .map(|state| state.effective_crate())
+                .collect::<BTreeSet<_>>(),
+            effective_crates,
         );
-        if let [first, second] = starts.as_slice() {
-            assert_eq!(first.origin(), second.origin());
-            let super::TrackedState::Obligation(first) = first.state() else {
-                panic!("documentation state");
-            };
-            let super::TrackedState::Obligation(second) = second.state() else {
-                panic!("documentation state");
-            };
-            assert_ne!(first.provenance(), second.provenance());
-        }
+
+        let starts = trace
+            .nodes()
+            .filter(|node| node.depth() == 0 && node.state().obligation().is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(starts.len(), 1);
+        let start = starts[0];
+        let provenance = start.state().obligation().unwrap().provenance();
+        assert_eq!(provenance.effective_crate(), 9_970);
+        assert_eq!(provenance.origin, start.function());
+        let predecessor = trace.edge(start.predecessor().unwrap()).unwrap();
+        assert_eq!(
+            predecessor.propagation(),
+            crate::trace::PropagationEdge::Handoff
+        );
+        assert_eq!(predecessor.from(), handoffs[0]);
     }
 }
 
@@ -818,7 +836,7 @@ fn distinct_contracts_keep_their_identity_and_own_budget() {
 }
 
 #[test]
-fn contract_handoffs_reuse_completed_obligations_in_a_contract_cycle() {
+fn contract_cycle_keeps_stage_two_handoff_lineage() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::ContractCycle);
     assert!(trace.handled().any(|handled| matches!(
         handled.termination(),
@@ -835,10 +853,28 @@ fn contract_handoffs_reuse_completed_obligations_in_a_contract_cycle() {
                     && node.depth() == 0
             )
             .count(),
-        // The fixture's functions belong to distinct crates. Returning to the
-        // first contract once expands its trust context, then reuses it.
-        3
+        1,
     );
+    let mut inherited_handoffs = 0;
+    for node in trace
+        .nodes()
+        .filter(|node| node.state().obligation().is_some())
+    {
+        let Some(edge) = node.predecessor().and_then(|id| trace.edge(id)) else {
+            continue;
+        };
+        if edge.propagation() != crate::trace::PropagationEdge::Handoff {
+            continue;
+        }
+        let parent = trace.node(edge.from()).unwrap();
+        if let Some(prior) = parent.state().obligation() {
+            let obligation = node.state().obligation().unwrap();
+            assert_eq!(obligation.provenance(), prior.provenance());
+            assert_eq!(node.depth(), parent.depth());
+            inherited_handoffs += 1;
+        }
+    }
+    assert_eq!(inherited_handoffs, 1);
     assert_eq!(trace.unknown().count(), 0);
 }
 
@@ -3174,6 +3210,27 @@ fn report_root_does_not_owe_or_duplicate_effective_trait_contracts() {
             .owner(),
         declaration,
     );
+    let key = ReportEffect::Panic.key();
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        crate::config::test_config().analysis.effect_doc_matching,
+        [super::ObligationEffectPolicy::new(key.clone(), [], [])],
+    );
+    let contract = obligations
+        .boundary_contract(implementation_graph, &key)
+        .unwrap();
+    let seed = obligations
+        .seed_at(contract, implementation_graph, None)
+        .unwrap();
+    assert_eq!(
+        seed.state.provenance().effective_crate(),
+        declaration.def_path_hash.stable_crate_id(),
+    );
+    assert_ne!(
+        seed.state.provenance().effective_crate(),
+        implementation.def_path_hash.stable_crate_id(),
+    );
     let mut config = crate::config::test_config();
     config.analysis.marker_probing = MarkerProbing::SourceCallsite;
 
@@ -4815,31 +4872,31 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             TraceOptions::default(),
             &RootRoutes::new(&graph, &[root_id]),
         );
-        let provenance =
-            |state: &TrackedState<crate::effects::concrete::ConcreteEffectState>| match state {
-                TrackedState::Concrete(state) => state.provenance().origin,
-                TrackedState::Obligation(state) => state.provenance().origin,
-            };
-        assert!(
-            trace
-                .nodes()
-                .any(|node| node.function() == root_id && provenance(node.state()) == origin_id),
-            "untrusted implementation provenance must escape the trusted entry"
-        );
-        assert!(
-            trace
-                .nodes()
-                .any(|node| node.function() == graph.function(boundary).unwrap()
-                    && provenance(node.state()) == origin_id)
-        );
+        let expected_origin = if documented {
+            graph.function(intermediate).unwrap()
+        } else {
+            origin_id
+        };
+        for function in [root_id, graph.function(boundary).unwrap()] {
+            assert!(trace.nodes().any(|node| {
+                let provenance = match node.state() {
+                    TrackedState::Concrete(state) => state.provenance(),
+                    TrackedState::Obligation(state) => state.provenance(),
+                };
+                node.function() == function && provenance.origin == expected_origin
+            }));
+        }
         if documented {
-            assert!(
-                trace
-                    .nodes()
-                    .any(|node| matches!(node.state(), TrackedState::Obligation(_))
-                        && provenance(node.state()) == origin_id),
-                "handoff preserves the concrete origin"
-            );
+            let handoff = trace
+                .nodes()
+                .find(|node| node.depth() == 0 && node.state().obligation().is_some())
+                .unwrap();
+            let predecessor = trace.edge(handoff.predecessor().unwrap()).unwrap();
+            let TrackedState::Concrete(source) = trace.node(predecessor.from()).unwrap().state()
+            else {
+                panic!("expected concrete handoff witness");
+            };
+            assert_eq!(source.provenance().origin, origin_id);
         }
         let path = super::path_from_root_until(
             &artifact,

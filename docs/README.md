@@ -77,7 +77,7 @@ report-roots = "public"     # public | all | ["crate::path"]
 marker-probing = "macro-definition-first" # macro-definition-first | source-callsite
 effect-doc-matching = "any-justification" # any-justification | exact
 max-trace-depth = 256
-trace-state-budget = 10000 # states per concrete source or independent contract
+trace-state-budget = 10000 # states per concrete source or contract seed
 
 [contracts]
 override-files = [] # TOML files relative to sniff-test.toml

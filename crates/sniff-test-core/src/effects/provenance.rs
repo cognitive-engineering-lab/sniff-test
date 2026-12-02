@@ -50,6 +50,14 @@ impl EffectProvenance {
         }
     }
 
+    pub(crate) fn for_contract(function: FunctionId, owner_crate: u64) -> Self {
+        Self {
+            origin: function,
+            effective_crate: owner_crate,
+            through_callback: false,
+        }
+    }
+
     pub(crate) fn for_coverage(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             origin,

@@ -86,8 +86,8 @@ pub fn trace_effect(
 struct DocumentationSeed {
     contract: ContractId,
     function: FunctionId,
-    /// The node whose path reached `function`'s contract. Its provenance, depth, and budget
-    /// carry over; the predecessor is retained as a diagnostic witness.
+    /// Diagnostic witness for the handoff. Obligation witnesses also carry
+    /// their provenance, depth, and budget into the next contract.
     handoff_from: Option<TraceNodeId>,
 }
 
@@ -210,21 +210,33 @@ impl Tracer<'_, '_, '_, '_> {
         {
             return;
         }
-        let (provenance, depth, predecessor) = match handoff_from {
-            Some(parent) => {
-                let node = &self.trace.nodes[parent.index()];
-                let provenance = match node.state() {
-                    TrackedState::Concrete(state) => state.provenance().clone(),
-                    TrackedState::Obligation(state) => state.provenance().clone(),
-                };
-                (
-                    Some(provenance),
-                    node.depth(),
-                    Some((parent, PropagationEdge::Handoff)),
-                )
+        let inherited = handoff_from.and_then(|parent| {
+            let node = &self.trace.nodes[parent.index()];
+            node.state()
+                .obligation()
+                .map(|state| (state.provenance().clone(), node.depth()))
+        });
+        let starts_contract = inherited.is_none();
+        let routes = self.routes;
+        let inherited_root = handoff_from.map(|node| self.node_lineage[node.index()].root);
+        let mut roots = routes
+            .roots_for(function, EdgeScope::Signature)
+            .filter(|root| inherited_root.is_none_or(|inherited| inherited == *root))
+            .peekable();
+        if starts_contract {
+            while roots
+                .peek()
+                .is_some_and(|root| self.reached.contains(&(contract, function, *root)))
+            {
+                roots.next();
             }
-            None => (None, 0, None),
-        };
+        }
+        if roots.peek().is_none() {
+            return;
+        }
+        let (provenance, depth) =
+            inherited.map_or((None, 0), |(state, depth)| (Some(state), depth));
+        let predecessor = handoff_from.map(|parent| (parent, PropagationEdge::Handoff));
         let Some(seed) = self
             .tracked
             .obligations()
@@ -232,14 +244,9 @@ impl Tracer<'_, '_, '_, '_> {
         else {
             return;
         };
-        let routes = self.routes;
-        let inherited_root = handoff_from.map(|node| self.node_lineage[node.index()].root);
-        let roots = routes
-            .roots_for(function, EdgeScope::Signature)
-            .filter(|root| inherited_root.is_none_or(|inherited| inherited == *root));
-        let budget = predecessor.is_none().then(|| self.new_budget());
+        let budget = starts_contract.then(|| self.new_budget());
         for root in roots {
-            if predecessor.is_none() && self.reached.contains(&(contract, function, root)) {
+            if starts_contract && self.reached.contains(&(contract, function, root)) {
                 continue;
             }
             let key = (contract, function, root, seed.state.clone());

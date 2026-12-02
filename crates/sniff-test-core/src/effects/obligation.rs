@@ -427,6 +427,19 @@ impl<'annotations> ObligationTracker<'annotations> {
         if !contract.applies_to(function) {
             return None;
         }
+        let provenance = match provenance {
+            Some(inherited) => inherited,
+            None => {
+                let annotation = self
+                    .annotations
+                    .effective_contract(self.graph, function, &contract.effect)
+                    .filter(|annotation| annotation.id() == contract_id.annotation())?;
+                EffectProvenance::for_contract(
+                    function,
+                    annotation.owner().def_path_hash.stable_crate_id(),
+                )
+            }
+        };
         Some(EffectSeed::new(
             contract_id,
             function,
@@ -438,8 +451,7 @@ impl<'annotations> ObligationTracker<'annotations> {
                 source_calls: BTreeSet::new(),
                 remaining: contract.obligations.clone(),
                 termination: None,
-                provenance: provenance
-                    .unwrap_or_else(|| EffectProvenance::new(self.graph, function)),
+                provenance,
             },
         ))
     }
