@@ -1,0 +1,10 @@
+[analysis]
+report-roots = "public"
+
+[panic]
+trusted-boundary-namespaces = [
+    "core", "alloc", "std", "shim_attribution_runner", "shim_attribution_callback",
+]
+
+[panic.lints]
+invocation = "warn"

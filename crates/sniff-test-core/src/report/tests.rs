@@ -1539,6 +1539,7 @@ fn body(
     FunctionFact {
         function,
         provenance: FunctionFactProvenance::DefiningArtifact,
+        is_fn_ptr_shim: false,
         display_path: path.to_owned(),
         attributes: attributes(path),
         contract_declaration: None,
@@ -4855,6 +4856,47 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             "diagnostic traversal must honor the same boundary"
         );
     }
+}
+
+#[test]
+fn callable_shim_replaces_provenance_even_when_trusted() {
+    use crate::effects::provenance::EffectProvenance;
+
+    let source = function_in_crate(101, 1);
+    let shim = exact_function(function_in_crate(102, 2), 3);
+    let mut shim_body = body(
+        shim,
+        "core::ops::function::Fn::call",
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    );
+    shim_body.is_fn_ptr_shim = true;
+    shim_body.provenance = FunctionFactProvenance::ConsumerInstantiation {
+        consumer_stable_crate_id: 103,
+    };
+    let artifact = ArtifactFacts::new(
+        vec![
+            body(source, "callback::work", vec![], vec![], vec![], vec![]),
+            shim_body,
+        ],
+        vec![],
+    )
+    .unwrap();
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let source = graph.function(source).unwrap();
+    let shim = graph.function(shim).unwrap();
+    assert_eq!(EffectProvenance::new(&graph, shim).effective_crate(), 103);
+    assert_eq!(
+        EffectProvenance::for_definition(&graph, shim).effective_crate(),
+        102
+    );
+
+    let mut provenance = EffectProvenance::new(&graph, source);
+    provenance.enter(&graph, shim, true);
+    assert_eq!(provenance.effective_crate(), 103);
+    assert_eq!(provenance.origin, source);
 }
 
 #[test]

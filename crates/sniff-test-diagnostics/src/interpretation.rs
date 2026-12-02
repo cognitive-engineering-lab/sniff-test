@@ -2408,6 +2408,7 @@ mod tests {
         FunctionFact {
             function,
             provenance,
+            is_fn_ptr_shim: false,
 
             display_path: String::from("sample::callable"),
             attributes: FunctionAttributesFact {

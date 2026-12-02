@@ -1151,6 +1151,7 @@ mod tests {
         FunctionFact {
             function: owner,
             provenance: FunctionFactProvenance::DefiningArtifact,
+            is_fn_ptr_shim: false,
             display_path: format!("sample::{owner:?}"),
             attributes: target(owner, "unused").attributes,
             contract_declaration: None,
@@ -1286,6 +1287,7 @@ mod tests {
             functions: vec![FunctionFact {
                 function: owner,
                 provenance: FunctionFactProvenance::DefiningArtifact,
+                is_fn_ptr_shim: false,
                 display_path: String::from("sample::owner"),
                 attributes: target(owner, "unused").attributes,
                 contract_declaration: None,

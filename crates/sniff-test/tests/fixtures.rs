@@ -1407,3 +1407,30 @@ fn consumer_instantiated_body_uses_its_owning_context() {
         "{findings:#?}"
     );
 }
+
+#[test]
+fn callable_shim_attributes_contract_to_the_instantiating_crate() {
+    let messages = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "callable_shim_consumer_attribution",
+        "callable_shim_consumer_attribution",
+        &Case::new().in_app().args(&["-e", "panic"]),
+    );
+    let findings = messages[0]["findings"].as_array().unwrap();
+    assert!(
+        findings.iter().any(|finding| {
+            finding["root"] == "shim_attribution_app::application_supplies_callback"
+                && finding["finding"] == "documented-obligation"
+                && finding["target"] == "shim_attribution_callback::work"
+        }),
+        "{findings:#?}"
+    );
+    assert!(
+        findings
+            .iter()
+            .all(|finding| finding["root"] != "shim_attribution_app::runner_supplies_callback"),
+        "{findings:#?}"
+    );
+}

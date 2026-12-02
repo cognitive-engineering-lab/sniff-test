@@ -311,6 +311,7 @@ mod tests {
         FunctionFact {
             function: FunctionId::generic(hash),
             provenance: FunctionFactProvenance::DefiningArtifact,
+            is_fn_ptr_shim: false,
             display_path: format!("sample_{crate_id}::function"),
             attributes: FunctionAttributesFact {
                 is_unsafe: false,

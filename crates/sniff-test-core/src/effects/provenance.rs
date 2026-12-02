@@ -43,6 +43,14 @@ pub fn body_context_is_trusted(
 impl EffectProvenance {
     #[must_use]
     pub fn new(graph: &InvocationGraph, origin: FunctionId) -> Self {
+        let mut provenance = Self::for_definition(graph, origin);
+        if let Some(consumer) = graph.shim_consumer(origin) {
+            provenance.effective_crate = consumer;
+        }
+        provenance
+    }
+
+    pub(crate) fn for_definition(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             origin,
             effective_crate: defining_crate(graph, origin),
@@ -54,7 +62,7 @@ impl EffectProvenance {
     pub(crate) fn for_coverage(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             effective_crate: graph.body_context(origin),
-            ..Self::new(graph, origin)
+            ..Self::for_definition(graph, origin)
         }
     }
 
@@ -80,7 +88,10 @@ impl EffectProvenance {
     }
 
     pub fn enter(&mut self, graph: &InvocationGraph, function: FunctionId, trusted: bool) {
-        if !trusted {
+        // The instantiating crate supplies the callable adapted by this shim.
+        if let Some(consumer) = graph.shim_consumer(function) {
+            self.effective_crate = consumer;
+        } else if !trusted {
             self.effective_crate = defining_crate(graph, function);
         }
     }

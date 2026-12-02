@@ -424,6 +424,9 @@ pub struct FunctionFact {
     pub function: FunctionId,
     /// Why this artifact owns the serialized body facts.
     pub provenance: FunctionFactProvenance,
+    /// A callable adapter whose effect attribution follows its instantiation context.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_fn_ptr_shim: bool,
     pub display_path: String,
     pub attributes: FunctionAttributesFact,
     /// Trait/interface declaration whose contract is the fallback for this
@@ -1507,6 +1510,7 @@ mod tests {
         FunctionFact {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
+            is_fn_ptr_shim: false,
             display_path: display_path.to_owned(),
             attributes: attributes(),
             contract_declaration: None,
@@ -2353,6 +2357,7 @@ mod tests {
         let body = FunctionFact {
             function: root,
             provenance: FunctionFactProvenance::DefiningArtifact,
+            is_fn_ptr_shim: false,
             display_path: String::from("sample::root"),
             attributes: attributes(),
             contract_declaration: Some(declaration_target.clone()),

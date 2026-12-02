@@ -569,7 +569,7 @@ fn path_from_root_until(
     use crate::trace::routes::{RouteContext, TrustedEntry};
     // The trusted entry is always selected by its definition.
     let routes = RootRoutes::with_trust(graph, &[root], |function| {
-        let probe = EffectProvenance::new(graph, function);
+        let probe = EffectProvenance::for_definition(graph, function);
         is_opaque(function, &probe)
     });
     let mut queue = std::collections::VecDeque::new();

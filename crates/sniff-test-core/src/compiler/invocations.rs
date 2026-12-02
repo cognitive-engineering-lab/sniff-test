@@ -214,6 +214,7 @@ pub struct InvocationGraph {
     raw_call_invocations: BTreeMap<(StableFunctionId, CallId), InvocationId>,
     dependency_crates: BTreeMap<u64, BTreeSet<u64>>,
     body_contexts: Vec<u64>,
+    fn_ptr_shims: Vec<bool>,
 }
 
 impl InvocationGraph {
@@ -221,6 +222,11 @@ impl InvocationGraph {
     #[must_use]
     pub fn body_context(&self, function: FunctionId) -> u64 {
         self.body_contexts[function.index()]
+    }
+
+    #[must_use]
+    pub(crate) fn shim_consumer(&self, function: FunctionId) -> Option<u64> {
+        self.fn_ptr_shims[function.index()].then(|| self.body_context(function))
     }
 
     /// Index only bodies transitively invoked by the selected report roots.
@@ -256,6 +262,7 @@ impl InvocationGraph {
             transparent_source: Vec::new(),
             raw_call_invocations: BTreeMap::new(),
             dependency_crates: BTreeMap::new(),
+            fn_ptr_shims: vec![false; function_count],
             body_contexts: function_lookup
                 .stable_functions
                 .iter()
@@ -273,6 +280,7 @@ impl InvocationGraph {
         for &position in &included_positions {
             let body = &artifact.functions[position];
             if let Some(function) = graph.function_lookup.exact_function(body.function) {
+                graph.fn_ptr_shims[function.index()] = body.is_fn_ptr_shim;
                 graph.body_contexts[function.index()] = match body.provenance {
                     crate::artifact::FunctionFactProvenance::DefiningArtifact => {
                         body.function.def_path_hash.stable_crate_id()
@@ -1162,6 +1170,7 @@ mod tests {
         FunctionFact {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
+            is_fn_ptr_shim: false,
             display_path: format!("function-{}", function.def_path_hash),
             attributes: attributes(),
             contract_declaration: None,

@@ -129,6 +129,7 @@ pub fn extract_artifact_facts<'tcx>(
             function,
             owner.to_def_id(),
             FunctionFactProvenance::DefiningArtifact,
+            false,
             &effects,
         )?;
     }
@@ -1324,6 +1325,7 @@ fn ensure_instance_body<'tcx>(
         function,
         def_id,
         body_provenance(tcx, drop_owner.unwrap_or(def_id)),
+        matches!(instance.def, InstanceKind::FnPtrShim(..)),
         body_effects,
     )?;
     if let Some(attributes) = new_drop_attributes {
@@ -1346,10 +1348,11 @@ fn ensure_body(
     function: FunctionId,
     def_id: DefId,
     provenance: FunctionFactProvenance,
+    is_fn_ptr_shim: bool,
     effects: &[EffectMetadata],
 ) -> Result<(), ExtractError> {
     if let Some(body) = bodies.get(&function) {
-        return if body.provenance == provenance {
+        return if body.provenance == provenance && body.is_fn_ptr_shim == is_fn_ptr_shim {
             Ok(())
         } else {
             Err(ExtractError::new(format!(
@@ -1369,6 +1372,7 @@ fn ensure_body(
     let mut body = PendingBody {
         function,
         provenance,
+        is_fn_ptr_shim,
         display_path: canonical_namespace(tcx, def_id),
         attributes,
         contract_declaration,
@@ -1804,6 +1808,7 @@ fn attach_source_operations(
                 function,
                 local.to_def_id(),
                 FunctionFactProvenance::DefiningArtifact,
+                false,
                 effects,
             )?;
             body_ids.push(function);
@@ -2031,6 +2036,7 @@ fn push_unique<T: PartialEq>(values: &mut Vec<T>, value: T) {
 struct PendingBody {
     function: FunctionId,
     provenance: FunctionFactProvenance,
+    is_fn_ptr_shim: bool,
     display_path: String,
     attributes: FunctionAttributesFact,
     contract_declaration: Option<FunctionTargetFact>,
@@ -2125,6 +2131,7 @@ impl PendingBody {
         Ok(FunctionFact {
             function: self.function,
             provenance: self.provenance,
+            is_fn_ptr_shim: self.is_fn_ptr_shim,
             display_path: self.display_path,
             attributes: self.attributes,
             contract_declaration: self.contract_declaration,

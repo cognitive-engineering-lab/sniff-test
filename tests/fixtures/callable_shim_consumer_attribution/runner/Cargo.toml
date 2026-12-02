@@ -1,0 +1,7 @@
+[package]
+name = "shim-attribution-runner"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+shim-attribution-callback = { path = "../callback" }

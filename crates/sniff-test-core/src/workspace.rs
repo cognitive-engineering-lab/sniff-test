@@ -836,6 +836,7 @@ mod tests {
         FunctionFact {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
+            is_fn_ptr_shim: false,
             display_path: display_path.clone(),
             attributes: FunctionAttributesFact {
                 is_unsafe: false,
