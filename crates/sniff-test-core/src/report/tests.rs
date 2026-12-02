@@ -108,6 +108,7 @@ enum ContractBoundaryScenario {
     DistinctContractBudgets,
     BudgetDistinctOperations,
     ContractCycle,
+    RecursiveCallers,
     BudgetAcrossHandoff,
 }
 
@@ -139,6 +140,8 @@ fn contract_boundary_trace(
     );
     let max_depth = if matches!(scenario, ContractBoundaryScenario::NestedOperation) {
         1
+    } else if matches!(scenario, ContractBoundaryScenario::RecursiveCallers) {
+        8
     } else {
         3
     };
@@ -292,6 +295,36 @@ fn contract_boundary_trace(
             vec![operation],
             Vec::new(),
             Vec::new(),
+        ));
+    }
+    if matches!(scenario, ContractBoundaryScenario::RecursiveCallers) {
+        let wrapper = stable_function(9_973);
+        let peer = stable_function(9_974);
+        functions[0].calls[0].target = target(wrapper, "sample::wrapper");
+        let mut recursive = call(1, target(wrapper, "sample::wrapper"));
+        recursive.call_site = CallSiteId::new(1);
+        recursive.callback_boundary = Some(crate::artifact::CallbackBoundary::Unknown);
+        let mut to_peer = call(2, target(peer, "sample::peer"));
+        to_peer.call_site = CallSiteId::new(2);
+        functions.push(body(
+            wrapper,
+            "sample::wrapper",
+            vec![
+                call(0, target(documented, "sample::documented")),
+                recursive,
+                to_peer,
+            ],
+            vec![],
+            vec![],
+            vec![],
+        ));
+        functions.push(body(
+            peer,
+            "sample::peer",
+            vec![call(0, target(wrapper, "sample::wrapper"))],
+            vec![],
+            vec![],
+            vec![],
         ));
     }
     let artifact = ArtifactFacts::new(functions, Vec::new()).expect("valid contract artifact");
@@ -833,6 +866,41 @@ fn distinct_contracts_keep_their_identity_and_own_budget() {
             .count(),
         1
     );
+}
+
+#[test]
+fn recursive_obligation_callers_only_stop_on_repeated_state() {
+    let (trace, artifact) = contract_boundary_trace(ContractBoundaryScenario::RecursiveCallers);
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let wrapper = graph.function(stable_function(9_973)).unwrap();
+    let peer = graph.function(stable_function(9_974)).unwrap();
+
+    // The first self-call changes callback provenance. Both versions of
+    // the obligation must reach the root via wrapper.
+    let escaped: Vec<_> = trace
+        .escaped()
+        .map(|(_, id)| {
+            trace
+                .node(id)
+                .unwrap()
+                .state()
+                .obligation()
+                .unwrap()
+                .provenance()
+        })
+        .collect();
+    assert_eq!(escaped.len(), 2);
+    assert_ne!(escaped[0], escaped[1]);
+
+    let mut stopped = std::collections::BTreeSet::new();
+    for unknown in trace.unknown() {
+        assert_eq!(
+            unknown.boundary().kind(),
+            crate::trace::UnknownBoundaryKind::Cycle
+        );
+        stopped.insert(unknown.function());
+    }
+    assert_eq!(stopped, [wrapper, peer].into_iter().collect());
 }
 
 #[test]

@@ -561,28 +561,35 @@ impl Tracer<'_, '_, '_, '_> {
         Some(id)
     }
 
-    fn ancestry(&self, node: TraceNodeId) -> impl Iterator<Item = &TraceNode<Origin, State>> {
-        std::iter::successors(Some(&self.trace.nodes[node.index()]), |current| {
-            current
-                .predecessor()
-                .map(|edge| &self.trace.edges[edge.index()])
-                .filter(|edge| edge.propagation != PropagationEdge::Handoff)
-                .map(|edge| &self.trace.nodes[edge.from.index()])
-        })
-    }
-
     fn same_ancestor(
         &self,
-        node: TraceNodeId,
+        mut node: TraceNodeId,
         origin: Origin,
         function: FunctionId,
         state: &State,
     ) -> bool {
-        self.ancestry(node).any(|current| {
-            *current.origin() == origin
-                && current.function() == function
-                && current.state() == state
-        })
+        // A path cannot return to a component after leaving it.
+        let component = self.routes.component(function);
+        loop {
+            let ancestor = &self.trace.nodes[node.index()];
+            if self.routes.component(ancestor.function()) != component {
+                return false;
+            }
+            if ancestor.function() == function
+                && *ancestor.origin() == origin
+                && ancestor.state() == state
+            {
+                return true;
+            }
+            let Some(edge) = ancestor.predecessor() else {
+                return false;
+            };
+            let edge = &self.trace.edges[edge.index()];
+            if edge.propagation == PropagationEdge::Handoff {
+                return false;
+            }
+            node = edge.from;
+        }
     }
 
     fn handled(

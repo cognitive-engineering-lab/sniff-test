@@ -2,6 +2,8 @@
 
 use std::collections::VecDeque;
 
+use rustc_data_structures::graph::{scc::Sccs, vec_graph::VecGraph};
+
 use crate::compiler::invocations::InvocationGraph;
 
 use super::{FunctionId, PropagationEdge};
@@ -24,21 +26,32 @@ struct Reachable {
 pub struct RootRoutes<'g> {
     graph: &'g InvocationGraph,
     reachable: Vec<Reachable>,
+    components: Vec<usize>,
 }
 
 impl<'g> RootRoutes<'g> {
     #[must_use]
     pub fn new(graph: &'g InvocationGraph, roots: &[FunctionId]) -> Self {
         let count = graph.function_count();
+        let mut edges = Vec::new();
         let mut outgoing = vec![Vec::new(); count];
         for invocation in graph.invocations() {
+            // Signature routes include execution targets and declarations.
+            for target in invocation
+                .function_targets()
+                .chain(invocation.declaration_targets())
+            {
+                edges.push((invocation.caller().index(), target.index()));
+            }
             outgoing[invocation.caller().index()].push(invocation.id());
         }
         let mut children = vec![Vec::new(); count];
         for index in 0..count {
             let child = FunctionId::from_index(index);
             for &edge in graph.transparent_parents(child) {
-                children[graph.transparent_parent(edge).index()].push(child);
+                let parent = graph.transparent_parent(edge).index();
+                edges.push((parent, index));
+                children[parent].push(child);
             }
         }
 
@@ -78,7 +91,17 @@ impl<'g> RootRoutes<'g> {
                 }
             })
             .collect();
-        Self { graph, reachable }
+        let sccs = Sccs::<usize, usize>::new(&VecGraph::<usize>::new(count, edges));
+        let components = (0..count).map(|node| sccs.scc(node)).collect();
+        Self {
+            graph,
+            reachable,
+            components,
+        }
+    }
+
+    pub(super) fn component(&self, function: FunctionId) -> usize {
+        self.components[function.index()]
     }
 
     pub(crate) fn roots_for(

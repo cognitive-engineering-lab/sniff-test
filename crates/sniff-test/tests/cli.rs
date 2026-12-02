@@ -538,6 +538,57 @@ fn trace_id_explains_only_one_warning_with_full_trace() {
 }
 
 #[test]
+fn converging_obligation_paths_have_distinct_explanations() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    let (output, root, _temp) = run_case(
+        &repo_root(),
+        &binary,
+        "converging_obligation_paths",
+        "obligation_diamond",
+        &Case::new().args(&["-e", "panic"]),
+    );
+    assert!(output.status.success(), "{}", output.stderr);
+    let ids: Vec<_> = output
+        .stderr
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("warning: [")?
+                .split_once(']')
+                .map(|(id, _)| id)
+        })
+        .collect();
+    assert_eq!(ids.len(), 2, "{}", output.stderr);
+    assert_ne!(ids[0], ids[1]);
+
+    let _guard = lock_nested_cargo();
+    let mut branches = std::collections::BTreeSet::new();
+    for id in ids {
+        let mut command = Command::new(&binary);
+        clean_cargo_package_env(&mut command);
+        let explained = CommandOutput::from_output(
+            command
+                .args(["-e", "panic", "--explain", id])
+                .current_dir(&root)
+                .output()
+                .unwrap(),
+        );
+        assert!(explained.status.success(), "{}", explained.stderr);
+        let steps: Vec<_> = explained
+            .stderr
+            .lines()
+            .filter(|line| line.starts_with("note: effect trace step"))
+            .collect();
+        assert_eq!(steps.len(), 4, "{}", explained.stderr);
+        assert!(steps[0].ends_with("root --direct-call-> join"));
+        assert!(steps[3].ends_with("shared --direct-call-> documented"));
+        let branch = steps[1].split_once("join --direct-call-> ").unwrap().1;
+        assert!(steps[2].ends_with(&format!("{branch} --direct-call-> shared")));
+        branches.insert(branch.to_owned());
+    }
+    assert_eq!(branches.into_iter().collect::<Vec<_>>(), ["left", "right"]);
+}
+
+#[test]
 fn trace_id_explanation_preserves_denied_lint_level() {
     let repo = repo_root();
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
