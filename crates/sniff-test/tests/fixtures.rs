@@ -536,23 +536,41 @@ fn higher_order_tunneling() {
             .filter(|finding| finding["root"] == format!("higher_order_tunneling::{root}"))
             .count()
     };
-    assert_eq!(count("entry"), 2, "{findings:#?}");
+    assert_eq!(count("entry"), 0, "{findings:#?}");
     assert_eq!(count("justified_callback"), 0, "{findings:#?}");
-    assert_eq!(count("nested"), 1, "{findings:#?}");
-    assert_eq!(count("documented_callback"), 1, "{findings:#?}");
-    assert!(count("reused") > 0, "{findings:#?}");
+    assert_eq!(count("nested"), 0, "{findings:#?}");
+    assert_eq!(count("documented_callback"), 0, "{findings:#?}");
+    assert_eq!(count("reused"), 0, "{findings:#?}");
     assert_eq!(count("justified_function_item"), 0, "{findings:#?}");
     assert_eq!(count("distinct_callbacks"), 2, "{findings:#?}");
+    for root in ["justified_upstream", "accepted_supplier_contract"] {
+        assert_eq!(count(root), 0, "{findings:#?}");
+    }
+    let has_finding = |root: &str, function: &str| {
+        findings.iter().any(|finding| {
+            finding["root"] == format!("higher_order_tunneling::{root}")
+                && finding["function"] == format!("higher_order_tunneling::{function}")
+        })
+    };
     assert!(
-        findings
-            .iter()
-            .any(|finding| finding["function"] == "higher_order_tunneling::boom")
+        has_finding("same_item_in_both_slots", "boom"),
+        "{findings:#?}"
     );
-    assert!(
-        findings
-            .iter()
-            .any(|finding| finding["function"] == "higher_order_tunneling::entry::{closure#0}")
-    );
+    assert!(has_finding("open_callback", "boom"), "{findings:#?}");
+    for (root, target) in [
+        ("open_supplier_contract", "documented_supplier"),
+        ("open_upstream_contract", "documented_upstream"),
+    ] {
+        assert_eq!(count(root), 1, "{findings:#?}");
+        assert!(
+            findings.iter().any(|finding| {
+                finding["root"] == format!("higher_order_tunneling::{root}")
+                    && finding["finding"] == "documented-obligation"
+                    && finding["target"] == format!("higher_order_tunneling::{target}")
+            }),
+            "{findings:#?}"
+        );
+    }
 }
 
 #[test]

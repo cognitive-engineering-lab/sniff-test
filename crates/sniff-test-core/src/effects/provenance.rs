@@ -1,3 +1,4 @@
+use crate::artifact::CallbackBoundary;
 use crate::compiler::invocations::InvocationGraph;
 use crate::trace::{FunctionId, InvocationId, PropagationEdge};
 
@@ -6,7 +7,7 @@ use crate::trace::{FunctionId, InvocationId, PropagationEdge};
 pub struct EffectProvenance {
     pub origin: FunctionId,
     effective_crate: u64,
-    through_callback: bool,
+    pending_callbacks: Vec<CallbackBoundary>,
 }
 
 #[derive(Clone, Copy)]
@@ -46,7 +47,7 @@ impl EffectProvenance {
             effective_crate: graph
                 .shim_consumer(origin)
                 .unwrap_or_else(|| defining_crate(graph, origin)),
-            through_callback: false,
+            pending_callbacks: Vec::new(),
         }
     }
 
@@ -54,7 +55,7 @@ impl EffectProvenance {
         Self {
             origin: function,
             effective_crate: owner_crate,
-            through_callback: false,
+            pending_callbacks: Vec::new(),
         }
     }
 
@@ -62,7 +63,7 @@ impl EffectProvenance {
         Self {
             origin,
             effective_crate: graph.body_context(origin),
-            through_callback: false,
+            pending_callbacks: Vec::new(),
         }
     }
 
@@ -71,8 +72,58 @@ impl EffectProvenance {
         self.effective_crate
     }
 
-    pub fn cross_invocation(&mut self, graph: &InvocationGraph, invocation: InvocationId) {
-        self.through_callback |= graph.invocation(invocation).invokes_callable_parameter();
+    pub fn cross_invocation(
+        &mut self,
+        graph: &InvocationGraph,
+        invocation: InvocationId,
+        callee: FunctionId,
+    ) {
+        let site = graph.invocation(invocation);
+        if self.pending_callbacks.is_empty() && !site.invokes_callable_parameter() {
+            return;
+        }
+        let owner = graph.stable_function(site.caller()).def_path_hash;
+        let raw_calls = graph.raw_calls_reaching(invocation, callee);
+        let routes = graph
+            .source_edges(invocation)
+            .iter()
+            .filter(|edge| raw_calls.clone().any(|id| id == edge.id));
+        if routes.clone().next().is_none() && site.invokes_callable_parameter() {
+            self.pending_callbacks = vec![CallbackBoundary::Unknown];
+            return;
+        }
+        // Follow the invoked parameter across each forwarding call. Two arguments
+        // can instantiate to the same function item while only one is forwarded.
+        let mut pending = Vec::new();
+        for boundary in self.pending_callbacks.drain(..) {
+            match boundary {
+                CallbackBoundary::ClosureOwner(def) if def == owner => {}
+                CallbackBoundary::FunctionParameter(index) => {
+                    let mut bindings = routes.clone().peekable();
+                    if bindings.peek().is_none() {
+                        pending.push(CallbackBoundary::Unknown);
+                    }
+                    for edge in bindings {
+                        match edge
+                            .callable_arguments
+                            .iter()
+                            .find(|arg| arg.callee_parameter == index)
+                        {
+                            Some(arg) => pending.extend(
+                                arg.caller_parameter
+                                    .map(CallbackBoundary::FunctionParameter),
+                            ),
+                            None => pending.push(CallbackBoundary::Unknown),
+                        }
+                    }
+                }
+                boundary => pending.push(boundary),
+            }
+        }
+        pending.extend(routes.filter_map(|edge| edge.callback_boundary));
+        pending.sort_unstable();
+        pending.dedup();
+        self.pending_callbacks = pending;
     }
 
     pub fn enter(&mut self, graph: &InvocationGraph, function: FunctionId, trusted: bool) {
@@ -91,6 +142,11 @@ impl EffectProvenance {
         edge: PropagationEdge,
         trusted: bool,
     ) {
+        if matches!(edge, PropagationEdge::TransparentBody(_)) {
+            let owner = graph.stable_function(function).def_path_hash;
+            self.pending_callbacks
+                .retain(|boundary| *boundary != CallbackBoundary::ClosureOwner(owner));
+        }
         // Invoking a callable parameter does not take ownership of its behavior.
         let invokes_callback = matches!(edge, PropagationEdge::Invocation(invocation)
             if graph.invocation(invocation).invokes_callable_parameter());
@@ -113,7 +169,7 @@ impl EffectProvenance {
         match evidence {
             EvidenceContext::SourceComment => true,
             EvidenceContext::InvocationComment | EvidenceContext::ContractBoundary => {
-                !self.through_callback
+                self.pending_callbacks.is_empty()
             }
             EvidenceContext::TrustedBoundary { function } => {
                 let owner = defining_crate(graph, function);

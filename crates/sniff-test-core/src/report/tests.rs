@@ -1401,7 +1401,8 @@ fn effect_contracts(
 fn call(id: u32, target: CallTargetFact) -> CallFact {
     CallFact {
         marker_anchor_ranges: Vec::new(),
-        invokes_callable_parameter: false,
+        callback_boundary: None,
+        callable_arguments: Vec::new(),
         invocation_guarantee: None,
         id: CallId::new(id),
         call_site: CallSiteId::new(0),
@@ -4971,7 +4972,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                     );
                     let source = function_in_crate(103, 5);
                     let mut invocation = call(0, target(instantiated, "trusted::forward"));
-                    invocation.invokes_callable_parameter = true;
+                    invocation.callback_boundary = Some(crate::artifact::CallbackBoundary::Unknown);
                     let mut forwarded = body(
                         instantiated,
                         "trusted::forward",

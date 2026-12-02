@@ -34,14 +34,16 @@ pub fn app_safety_callback_is_untrusted() {
 }
 
 pub fn documented_callback_is_discharged() {
-    // PANIC: Deliberate callback panic covered by the callee contract.
+    // PANIC: The caller accepts the API contract.
+    // PANIC: The callback deliberately panics.
     trusted_a::documented_callback(|| panic!("documented application callback"));
 }
 
 pub fn documented_safety_callback_is_discharged() {
-    // SAFETY: The callback's operations are accepted under the callee contract.
+    // SAFETY: The supplied callback only reads a live byte.
+    // SAFETY: The pointer comes from a shared reference to that byte.
     trusted_a::documented_safety_callback(|| {
-        let pointer = std::ptr::null::<u8>();
+        let pointer = &42u8 as *const u8;
         unsafe { let _value = *pointer; }
     });
 }

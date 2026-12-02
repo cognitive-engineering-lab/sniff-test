@@ -661,7 +661,8 @@ impl ConcreteEffect<'_> {
                 // A caller's protocol applies only to its own immediate payload,
                 // never to a different future manually polled inside that payload.
                 next.invocation_guarantee = None;
-                next.provenance.cross_invocation(self.graph, invocation);
+                next.provenance
+                    .cross_invocation(self.graph, invocation, state.current_function);
                 if next
                     .provenance
                     .allows(self.graph, EvidenceContext::InvocationComment)

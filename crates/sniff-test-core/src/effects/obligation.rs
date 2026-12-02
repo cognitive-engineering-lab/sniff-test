@@ -541,7 +541,8 @@ impl<'annotations> ObligationTracker<'annotations> {
         let source_invocation = next
             .source_invocation
             .expect("an invocation transition records its source invocation");
-        next.provenance.cross_invocation(self.graph, invocation);
+        next.provenance
+            .cross_invocation(self.graph, invocation, state.current_function);
         let mut marker_uses = Vec::new();
         let accepts_evidence = next
             .provenance

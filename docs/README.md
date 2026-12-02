@@ -400,9 +400,12 @@ contract is authoritative. Matching implementations are trusted, as are their
 transitive dependencies on paths through the trusted API. Dependency trust is
 not global: calling the same dependency directly from application code still
 requires analysis. Effects from application-supplied callbacks or trait
-implementations cross undocumented trusted APIs. An intervening `# Panics`
-contract discharges the incoming effect and introduces its documented
-obligations at callers, where they must be justified as usual. A trusted API's
+implementations cross undocumented trusted APIs. When a function invokes a generic callback, its comments and contracts apply
+to its own behavior. The callback's effects pass through that function and
+generic forwarders. The function that defines the closure can justify those
+effects at the supplying call or propagate them with its own `# Panics`
+contract. Its callers can also justify or propagate them. For a named function
+item, the call that explicitly selects it is the first eligible call site. A trusted API's
 own `# Panics` contract also remains visible to non-trusted callers.
 
 The backward trace checks trust at each trusted API it reaches. If that API's
@@ -437,8 +440,9 @@ Use `[safety].trusted-boundary-namespaces` for APIs whose caller-visible safety
 contract is authoritative. SafetyEffect operations owned by a matching
 implementation do not propagate out of it. Dependency trust is scoped to paths
 through that implementation, as in the panic domain. Effects and obligations
-from untrusted callbacks cross undocumented trusted APIs; a matching `# Safety`
-contract discharges incoming effects and exports documented obligations. The matched API's own
+from a supplied callback follow the same rule as panic effects. The supplying
+function and its callers can use a `// SAFETY:` justification or a `# Safety`
+contract. The matched API's own
 `# Safety` contract still propagates to a non-trusted caller, where its
 requirements must be satisfied by a nearby `// SAFETY:` marker. Trusting the
 callee does not suppress an unsafe invocation written in local code: that

@@ -18,16 +18,19 @@ use reachability::{
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
-use rustc_middle::ty::{AssocContainer, GenericArgs, Instance, InstanceKind, TyCtxt, TyKind};
+use rustc_middle::ty::{
+    self, AssocContainer, EarlyBinder, GenericArgs, Instance, InstanceKind, TyCtxt, TyKind,
+    TypeVisitableExt,
+};
 use rustc_span::{FileName, Pos, SourceFile, Span, StableSourceFileId};
 
 use super::source::{source_filename, stable_source_file_id};
 use crate::artifact::{
     AnnotationFact, AnnotationFactKind, AnnotationProbingFact, AnnotationRole,
     AnnotationSatisfactionFact, AnnotationTargetFact, ArtifactFacts, CallFact, CallId,
-    CallKindFact, CallSiteId, CallTargetFact, ContractFact, ContractRequirementFact,
-    DefinitionSourceFact, EffectContractFact, EffectFact, EffectGroupId, EffectId, EffectKey,
-    EffectKind, FunctionAttributesFact, FunctionContractsFact, FunctionFact,
+    CallKindFact, CallSiteId, CallTargetFact, CallableArgument, CallbackBoundary, ContractFact,
+    ContractRequirementFact, DefinitionSourceFact, EffectContractFact, EffectFact, EffectGroupId,
+    EffectId, EffectKey, EffectKind, FunctionAttributesFact, FunctionContractsFact, FunctionFact,
     FunctionFactProvenance, FunctionId, FunctionTargetFact, IndirectCallKindFact,
     InvocationEffectFact, MacroExpansionFact, MarkerId, OpaqueTargetFact, SourceFileFact,
     SourceFileId, SourceRangeFact, StableDefPathHash, StableInstanceHash,
@@ -428,32 +431,78 @@ fn body_id_for_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> Fu
 
 /// Inspect the uninstantiated call so same-crate monomorphizations retain
 /// the distinction between implementation-owned calls and supplied behavior.
-fn invokes_callable_parameter<'tcx>(
+fn callback_facts<'tcx>(
     tcx: TyCtxt<'tcx>,
     origin: Instance<'tcx>,
     edge: &ReachabilityEdge,
-) -> bool {
+) -> (Option<CallbackBoundary>, Vec<CallableArgument>) {
     let Some(location) = edge.mir_location else {
-        return false;
+        return (None, Vec::new());
     };
     let body = tcx.instance_mir(origin.def);
     let Some(block) = body.basic_blocks.iter().nth(location.basic_block) else {
-        return false;
+        return (None, Vec::new());
     };
+    if location.statement_index != block.statements.len() {
+        return (None, Vec::new());
+    }
     let rustc_middle::mir::TerminatorKind::Call { func, .. } = &block.terminator().kind else {
-        return false;
+        return (None, Vec::new());
     };
     let callee = func.ty(&body.local_decls, tcx);
     let TyKind::FnDef(def, args) = *callee.kind() else {
-        return false;
+        return (None, Vec::new());
     };
-    let trait_id = tcx.parent(def);
+    let bindings = args
+        .iter()
+        .enumerate()
+        .filter_map(|(index, arg)| {
+            let ty = arg.as_type()?;
+            let caller_parameter = match ty.peel_refs().kind() {
+                TyKind::FnDef(..) => None,
+                TyKind::Param(param) => Some(param.index),
+                _ => return None,
+            };
+            Some(CallableArgument {
+                callee_parameter: index as u32,
+                caller_parameter,
+            })
+        })
+        .collect();
     let lang = tcx.lang_items();
-    [lang.fn_trait(), lang.fn_mut_trait(), lang.fn_once_trait()].contains(&Some(trait_id))
-        && matches!(
-            args.type_at(0).peel_refs().kind(),
-            TyKind::Param(_) | TyKind::Alias(..)
+    if ![lang.fn_trait(), lang.fn_mut_trait(), lang.fn_once_trait()]
+        .contains(&Some(tcx.parent(def)))
+    {
+        return (None, bindings);
+    }
+    let receiver = args.type_at(0);
+    if !matches!(
+        receiver.peel_refs().kind(),
+        TyKind::Param(_) | TyKind::Alias(..)
+    ) {
+        return (None, bindings);
+    }
+    let uninstantiated = receiver.peel_refs();
+    let receiver = EarlyBinder::bind(receiver);
+    let concrete = if origin.args.has_param() {
+        receiver.instantiate(tcx, origin.args).skip_norm_wip()
+    } else {
+        origin.instantiate_mir_and_normalize_erasing_regions(
+            tcx,
+            ty::TypingEnv::fully_monomorphized(),
+            receiver,
         )
+    };
+    let boundary = match *concrete.peel_refs().kind() {
+        TyKind::Closure(def, _) => {
+            CallbackBoundary::ClosureOwner(StableDefPathHash::from_def_id(tcx, tcx.parent(def)))
+        }
+        TyKind::FnDef(..) if let TyKind::Param(param) = uninstantiated.kind() => {
+            CallbackBoundary::FunctionParameter(param.index)
+        }
+        _ => CallbackBoundary::Unknown,
+    };
+    (Some(boundary), bindings)
 }
 
 fn exact_instance_id<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> FunctionId {
@@ -590,12 +639,14 @@ fn collect_edge<'tcx>(
     let body = bodies
         .get_mut(&body_id)
         .expect("origin body was inserted before edge collection");
+    let (callback_boundary, callable_arguments) = callback_facts(tcx, origin, edge);
     let call_index = insert_or_merge_call(
         body,
         key.clone(),
         CallFact {
             marker_anchor_ranges: marker_anchor_ranges.clone(),
-            invokes_callable_parameter: invokes_callable_parameter(tcx, origin, edge),
+            callback_boundary,
+            callable_arguments,
             invocation_guarantee: match edge.modeled_invocation {
                 Some(reachability::ModeledInvocationKind::AsyncSpawn) => {
                     Some(crate::artifact::InvocationGuarantee::ExecutorPolling)
@@ -717,7 +768,8 @@ fn insert_or_merge_call(
         return Ok(body.calls.len() - 1);
     };
     let existing = &mut body.calls[index].call;
-    if existing.invokes_callable_parameter != call.invokes_callable_parameter
+    if existing.callback_boundary != call.callback_boundary
+        || existing.callable_arguments != call.callable_arguments
         || existing.invocation_guarantee != call.invocation_guarantee
         || existing.effect_group != call.effect_group
         || existing.call_site != call.call_site
@@ -949,10 +1001,12 @@ fn edge_key<'tcx>(
         .node_instance(edge.origin)
         .map(|instance| StableInstanceHash::from_instance(tcx, instance).to_string())
         .unwrap_or_default();
+    // Calls with the same span and target can bind different callback parameters.
     format!(
-        "{origin}|{:?}|{expanded_range:?}|{callee_range:?}|{target:?}|{:?}",
+        "{origin}|{:?}|{expanded_range:?}|{callee_range:?}|{target:?}|{:?}|{:?}",
         edge.kind,
-        edge.span.ctxt()
+        edge.span.ctxt(),
+        edge.mir_location
     )
 }
 

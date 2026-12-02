@@ -24,9 +24,9 @@ impl trusted::DocumentedBlanket for Bar {
         panic!("documented trait callback");
     }
 }
-
 pub fn documented_closure_effect_is_discharged() {
-    // PANIC: This callback deliberately panics; its contract is accepted.
+    // PANIC: The consumer contract is accepted.
+    // PANIC: This callback deliberately panics.
     trusted::consume_documented_closure(|| panic!("documented callback"));
 }
 

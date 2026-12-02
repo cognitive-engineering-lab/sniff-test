@@ -587,7 +587,7 @@ fn path_from_root_until(
                 if is_ignored_invocation(invocation) {
                     continue;
                 }
-                next.cross_invocation(graph, invocation);
+                next.cross_invocation(graph, invocation, function);
             }
             attribution.enter_caller(&mut next, graph, parent, edge);
             let mut next_path = path.clone();
@@ -1594,7 +1594,7 @@ fn missing_body_reasons(
                     let mut provenance = EffectProvenance::for_coverage(graph, source);
                     if let Some(invocation) = graph.invocation_for_raw_call(body.function, call.id)
                     {
-                        provenance.cross_invocation(graph, invocation);
+                        provenance.cross_invocation(graph, invocation, source);
                     }
                     let is_trusted_body = |function| {
                         configured_body_trust(graph, namespaces, effect_config, function)

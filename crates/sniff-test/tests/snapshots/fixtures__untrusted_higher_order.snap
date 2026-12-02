@@ -29,6 +29,35 @@ expression: "report[\"findings\"]"
   },
   {
     "effect": "panic",
+    "finding": "concrete-invocation",
+    "function": "app::higher_order_closure_effect::{closure#0}",
+    "kind": "effect",
+    "level": "deny",
+    "operation": "configured-invocation",
+    "owner": {
+      "crate": "app",
+      "scope": "workspace"
+    },
+    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "root": "app::higher_order_closure_effect",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:12:1: 12:37",
+    "source-evidence": {
+      "status": "verified-absent"
+    },
+    "span": "src/lib.rs:13:21: 13:35",
+    "target": "core::panicking::panic_fmt",
+    "trace": [
+      "src/lib.rs:14:5: 14:42: app::higher_order_closure_effect --direct-call-> trusted::consume_maybe_untrusted_closure",
+      "[FIXTURE]/trusted/src/lib.rs:6:5: 6:14: trusted::consume_maybe_untrusted_closure --direct-call-> app::higher_order_closure_effect::{closure#0}",
+      "src/lib.rs:13:21: 13:35: app::higher_order_closure_effect::{closure#0} --macro-expansion-> macro std::macros::panic",
+      "src/lib.rs:13:21: 13:35: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
+      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
+    ],
+    "trace-id": "0000a8b7df"
+  },
+  {
+    "effect": "panic",
     "finding": "documented-obligation",
     "function": "app::higher_order_function_impl_effect",
     "kind": "effect",
@@ -78,7 +107,7 @@ expression: "report[\"findings\"]"
       "src/lib.rs:43:42: 43:77: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
     ],
-    "trace-id": "00021469c3"
+    "trace-id": "0002bd3e5c"
   },
   {
     "effect": "panic",
@@ -107,6 +136,6 @@ expression: "report[\"findings\"]"
       "src/lib.rs:39:21: 39:51: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
     ],
-    "trace-id": "00030c7f6e"
+    "trace-id": "000327bacb"
   }
 ]
