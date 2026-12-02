@@ -458,10 +458,6 @@ impl ConcreteEffectState {
     pub fn provenance(&self) -> &EffectProvenance {
         &self.provenance
     }
-
-    pub(crate) fn provenance_mut(&mut self) -> &mut EffectProvenance {
-        &mut self.provenance
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -543,8 +539,7 @@ impl<'annotations> ConcreteEffect<'annotations> {
     #[must_use]
     pub fn is_opaque_on_path(&self, function: FunctionId, path: &EffectProvenance) -> bool {
         self.ignored_functions.contains(&function)
-            || (path.at_entry(function)
-                && self.is_trusted_function(function)
+            || (self.is_trusted_function(function)
                 && path.allows(self.graph, EvidenceContext::TrustedBoundary { function }))
     }
 

@@ -4888,10 +4888,6 @@ fn callable_shim_replaces_provenance_even_when_trusted() {
     let source = graph.function(source).unwrap();
     let shim = graph.function(shim).unwrap();
     assert_eq!(EffectProvenance::new(&graph, shim).effective_crate(), 103);
-    assert_eq!(
-        EffectProvenance::for_definition(&graph, shim).effective_crate(),
-        102
-    );
 
     let mut provenance = EffectProvenance::new(&graph, source);
     provenance.enter(&graph, shim, true);
@@ -5071,7 +5067,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         escaped_entry,
                         "consumer={consumer}, documented={documented}, effect={effect_name}"
                     );
-                    // The nested trusted function must not stop the implementation audit.
+                    // Neither trusted function covers the source crate.
                     assert!(
                         trace
                             .nodes()
@@ -5129,10 +5125,13 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
     }
 }
 #[test]
-fn first_trusted_entries_keep_occurrences_roots_and_recursive_routes_distinct() {
-    use crate::trace::routes::TrustedEntry;
-    use crate::trace::{EdgeScope, PropagationEdge, RootRoutes};
-    let roots = [function_in_crate(401, 1), function_in_crate(401, 2)];
+fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
+    use std::collections::BTreeSet;
+
+    use crate::effects::obligation::TrackedEffect;
+    use crate::trace::{EdgeScope, PropagationEdge, RootRoutes, TraceOptions};
+    let root = function_in_crate(401, 1);
+    let roots = [root, exact_function(root, 2)];
     let entry = function_in_crate(402, 3);
     let nested = function_in_crate(402, 4);
     let shared = function_in_crate(403, 5);
@@ -5142,7 +5141,7 @@ fn first_trusted_entries_keep_occurrences_roots_and_recursive_routes_distinct() 
         vec![
             body(
                 roots[0],
-                "app::a",
+                "app::root",
                 vec![call(0, target(entry, "vendor::entry")), second_call],
                 vec![],
                 vec![],
@@ -5150,7 +5149,7 @@ fn first_trusted_entries_keep_occurrences_roots_and_recursive_routes_distinct() 
             ),
             body(
                 roots[1],
-                "app::b",
+                "app::root",
                 vec![call(0, target(shared, "dependency::shared"))],
                 vec![],
                 vec![],
@@ -5176,7 +5175,16 @@ fn first_trusted_entries_keep_occurrences_roots_and_recursive_routes_distinct() 
                 shared,
                 "dependency::shared",
                 vec![call(0, target(nested, "vendor::nested"))],
-                vec![],
+                vec![EffectFact {
+                    marker_anchor_ranges: Vec::new(),
+                    id: EffectId::new(0),
+                    effect: EffectKey::new("panic"),
+                    effect_group: None,
+                    source_range: None,
+                    expanded_range: None,
+                    macro_expansions: vec![],
+                    kind: EffectKind::new("bounds-check"),
+                }],
                 vec![],
                 vec![],
             ),
@@ -5189,40 +5197,83 @@ fn first_trusted_entries_keep_occurrences_roots_and_recursive_routes_distinct() 
     let nested = graph.function(nested).unwrap();
     let shared = graph.function(shared).unwrap();
     let roots = roots.map(|root| graph.function(root).unwrap());
-    let routes = RootRoutes::with_trust(&graph, &roots, |f| f == entry || f == nested);
-    let contexts = routes.contexts(shared, EdgeScope::Body).collect::<Vec<_>>();
+    let routes = RootRoutes::new(&graph, &roots);
+    let aliases = routes
+        .roots_for(shared, EdgeScope::Body)
+        .collect::<Vec<_>>();
+    assert_eq!(aliases.len(), 2);
+    let [first_root, second_root] = aliases[..] else {
+        unreachable!("two root aliases");
+    };
+    assert!(routes.is_root(roots[0], first_root));
+    assert!(routes.is_root(roots[1], second_root));
+    let ingress = routes
+        .parents_for(entry, EdgeScope::Body, first_root)
+        .collect::<Vec<_>>();
+    assert_eq!(ingress.len(), 2);
+    assert_ne!(ingress[0].0, ingress[1].0);
+    assert!(ingress.iter().all(
+        |(edge, caller)| matches!(edge, PropagationEdge::Invocation(_)) && *caller == roots[0]
+    ));
     assert_eq!(
-        contexts.len(),
-        4,
-        "two entry occurrences, a direct route, and a recursive trusted entry"
+        routes
+            .parents_for(shared, EdgeScope::Body, first_root)
+            .map(|(_, caller)| caller)
+            .collect::<Vec<_>>(),
+        [nested],
     );
-    assert_eq!(contexts.iter().filter(|c| c.root == roots[0]).count(), 2);
-    for context in contexts {
-        for (_, parent, parent_context) in routes.parents_in(shared, EdgeScope::Body, context) {
-            assert_eq!(
-                context, parent_context,
-                "descendants retain their selected entry"
-            );
-            assert!(parent == nested || (context.entry.is_none() && parent == roots[1]));
-        }
-        if context.root == roots[0] {
-            let Some(TrustedEntry::Invocation { edge, target }) = context.entry else {
-                panic!("expected entry occurrence")
-            };
-            assert_eq!(target, entry);
-            assert!(matches!(edge, PropagationEdge::Invocation(_)));
-            assert!(routes.parents_in(entry, EdgeScope::Body, context).any(
-                |(ingress, parent, outer)| ingress == edge
-                    && parent == roots[0]
-                    && outer.entry.is_none()
-            ));
-        }
-    }
-    let virtual_routes = RootRoutes::with_trust(&graph, &[entry], |f| f == entry || f == nested);
+    assert_eq!(
+        routes
+            .parents_for(shared, EdgeScope::Body, second_root)
+            .map(|(_, caller)| caller)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([nested, roots[1]]),
+    );
     assert!(
-        virtual_routes
-            .contexts(shared, EdgeScope::Body)
-            .all(|context| context.entry == Some(TrustedEntry::Root(entry)))
+        routes
+            .parents_for(entry, EdgeScope::Body, second_root)
+            .next()
+            .is_none()
+    );
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let config = trusted_declaration_config();
+    let domain = effect::<Panic>(config.effect("panic"));
+    let concrete = probe_concrete_effect(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        domain.as_ref(),
+    )
+    .unwrap();
+    let key = EffectKey::new("panic");
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        config.analysis.effect_doc_matching,
+        [super::ObligationEffectPolicy::new(
+            key.clone(),
+            concrete.trusted_functions(),
+            concrete.ignored_invocations(),
+        )],
+    );
+    let tracked = TrackedEffect::new(&concrete, &obligations, key.clone());
+    let trace =
+        crate::trace::trace_effect(&graph, &tracked, &key, TraceOptions::default(), &routes);
+    assert_eq!(
+        trace
+            .nodes()
+            .filter(|node| node.predecessor().is_none())
+            .count(),
+        2,
+        "each root alias starts one state for the shared panic",
+    );
+    assert_eq!(
+        trace
+            .escaped()
+            .map(|(_, node)| trace.node(node).unwrap().function())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(roots),
     );
 }
 

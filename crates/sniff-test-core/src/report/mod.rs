@@ -467,22 +467,7 @@ fn path_from_root(
     parents.insert(target, None);
     let mut queue = std::collections::VecDeque::from([target]);
     while let Some(function) = queue.pop_front() {
-        let incoming = graph
-            .incoming_invocations(function)
-            .iter()
-            .map(|&invocation| {
-                (
-                    graph.caller(invocation),
-                    PropagationEdge::Invocation(invocation),
-                )
-            });
-        let transparent = graph.transparent_parents(function).iter().map(|&edge| {
-            (
-                graph.transparent_parent(edge),
-                PropagationEdge::TransparentBody(edge),
-            )
-        });
-        for (parent, edge) in incoming.chain(transparent) {
+        for (edge, parent) in body_parents(graph, function) {
             let std::collections::hash_map::Entry::Vacant(entry) = parents.entry(parent) else {
                 continue;
             };
@@ -501,6 +486,28 @@ fn path_from_root(
         }
     }
     None
+}
+
+fn body_parents(
+    graph: &InvocationGraph,
+    function: FunctionId,
+) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
+    let incoming = graph
+        .incoming_invocations(function)
+        .iter()
+        .map(|&invocation| {
+            (
+                PropagationEdge::Invocation(invocation),
+                graph.caller(invocation),
+            )
+        });
+    let transparent = graph.transparent_parents(function).iter().map(|&edge| {
+        (
+            PropagationEdge::TransparentBody(edge),
+            graph.transparent_parent(edge),
+        )
+    });
+    incoming.chain(transparent)
 }
 
 enum RouteAttribution<Trust> {
@@ -565,43 +572,16 @@ fn path_from_root_until(
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
 ) -> Option<InterpretedTrace> {
-    use crate::trace::EdgeScope;
-    use crate::trace::routes::{RouteContext, TrustedEntry};
-    // The trusted entry is always selected by its definition.
-    let routes = RootRoutes::with_trust(graph, &[root], |function| {
-        let probe = EffectProvenance::for_definition(graph, function);
-        is_opaque(function, &probe)
-    });
-    let mut queue = std::collections::VecDeque::new();
-    for context in routes.contexts(target, EdgeScope::Body) {
-        let mut state = provenance.clone();
-        state.route = Some(context);
-        queue.push_back((target, Vec::new(), state));
-    }
+    let mut queue = std::collections::VecDeque::from([(target, Vec::new(), provenance)]);
     let mut visited = BTreeSet::new();
     while let Some((function, path, provenance)) = queue.pop_front() {
-        if !visited.insert((function, provenance.clone())) {
+        if !visited.insert((function, provenance.clone())) || is_opaque(function, &provenance) {
             continue;
         }
-        let context = provenance.route.expect("contextual diagnostic route");
-        let mut internal = provenance.clone();
-        internal.route = Some(RouteContext { root, entry: None });
-        if is_opaque(function, &internal) {
-            continue;
-        }
-        if context.entry == Some(TrustedEntry::Root(function)) && is_opaque(function, &provenance) {
-            continue;
-        }
-        if routes.is_root(function, context) {
+        if function == root {
             return Some(project_reverse_path(artifact, graph, path));
         }
-        for (edge, parent, parent_context) in routes.parents_in(function, EdgeScope::Body, context)
-        {
-            if context.crosses_entry(function, edge, parent_context)
-                && is_opaque(function, &provenance)
-            {
-                continue;
-            }
+        for (edge, parent) in body_parents(graph, function) {
             let mut next = provenance.clone();
             if let PropagationEdge::Invocation(invocation) = edge {
                 if is_ignored_invocation(invocation) {
@@ -610,7 +590,6 @@ fn path_from_root_until(
                 next.cross_invocation(graph, invocation);
             }
             attribution.enter_caller(&mut next, graph, parent, edge);
-            next.route = Some(parent_context);
             let mut next_path = path.clone();
             next_path.push((edge, function));
             queue.push_back((parent, next_path, next));
@@ -1575,8 +1554,7 @@ fn missing_body_reasons(
     effect_config: &EffectConfig,
 ) -> Vec<IncompleteReason> {
     let is_trusted = |function: FunctionId, path: &EffectProvenance| {
-        path.at_entry(function)
-            && trusted_boundary(graph.stable_function(function), namespaces, effect_config)
+        trusted_boundary(graph.stable_function(function), namespaces, effect_config)
             && path.allows(graph, EvidenceContext::TrustedBoundary { function })
     };
     let mut boundaries = BTreeMap::<StableFunctionId, MissingBodyBoundary>::new();

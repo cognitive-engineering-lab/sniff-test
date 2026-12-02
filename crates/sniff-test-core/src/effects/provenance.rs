@@ -1,5 +1,4 @@
 use crate::compiler::invocations::InvocationGraph;
-use crate::trace::routes::RouteContext;
 use crate::trace::{FunctionId, InvocationId, PropagationEdge};
 
 /// The diagnostic source stays fixed while untrusted bodies replace its owner.
@@ -8,7 +7,6 @@ pub struct EffectProvenance {
     pub origin: FunctionId,
     effective_crate: u64,
     through_callback: bool,
-    pub(crate) route: Option<RouteContext>,
 }
 
 #[derive(Clone, Copy)]
@@ -43,38 +41,20 @@ pub fn body_context_is_trusted(
 impl EffectProvenance {
     #[must_use]
     pub fn new(graph: &InvocationGraph, origin: FunctionId) -> Self {
-        let mut provenance = Self::for_definition(graph, origin);
-        if let Some(consumer) = graph.shim_consumer(origin) {
-            provenance.effective_crate = consumer;
-        }
-        provenance
-    }
-
-    pub(crate) fn for_definition(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             origin,
-            effective_crate: defining_crate(graph, origin),
+            effective_crate: graph
+                .shim_consumer(origin)
+                .unwrap_or_else(|| defining_crate(graph, origin)),
             through_callback: false,
-            route: None,
         }
     }
 
     pub(crate) fn for_coverage(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
+            origin,
             effective_crate: graph.body_context(origin),
-            ..Self::for_definition(graph, origin)
-        }
-    }
-
-    pub(crate) fn at_entry(&self, function: FunctionId) -> bool {
-        use crate::trace::routes::TrustedEntry;
-        match self.route {
-            None => true,
-            Some(context) => match context.entry {
-                Some(TrustedEntry::Root(root)) => root == function,
-                Some(TrustedEntry::Invocation { target, .. }) => target == function,
-                None => false,
-            },
+            through_callback: false,
         }
     }
 

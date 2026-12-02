@@ -20,7 +20,7 @@ use crate::effects::obligation::{
 };
 use crate::effects::provenance::EvidenceContext;
 
-use super::routes::{EdgeScope, RootRoutes, RouteContext, TrustedEntry};
+use super::routes::{EdgeScope, RootRoutes};
 use super::{
     EffectTrace, FunctionId, HandledTrace, InvocationId, Propagation, PropagationEdge,
     TerminationSite, TraceEdge, TraceEdgeId, TraceNode, TraceNodeId, TraceOutcome, TraceSite,
@@ -59,19 +59,16 @@ pub fn trace_effect(
     tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
     effect: &EffectKey,
     options: TraceOptions,
-    routes: &RootRoutes,
+    routes: &RootRoutes<'_>,
 ) -> DomainTrace {
-    let contextual_routes = RootRoutes::with_trust(graph, routes.roots(), |function| {
-        tracked.concrete().is_trusted_function(function)
-    });
     let mut tracer = Tracer {
         graph,
         tracked,
         effect,
         options,
-        routes: &contextual_routes,
+        routes,
         trace: DomainTrace::default(),
-        node_seeds: Vec::new(),
+        node_lineage: Vec::new(),
         seed_states: Vec::new(),
         concrete_queue: VecDeque::new(),
         documentation_queue: VecDeque::new(),
@@ -94,29 +91,35 @@ struct DocumentationSeed {
     handoff_from: Option<TraceNodeId>,
 }
 
+struct NodeLineage {
+    root: usize,
+    seed: usize,
+}
+
 struct Tracer<'t, 'e, 'a, 'c> {
     graph: &'t InvocationGraph,
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
     options: TraceOptions,
-    routes: &'t RootRoutes,
+    routes: &'t RootRoutes<'t>,
     trace: DomainTrace,
-    /// Budget lineage for each trace node. Contract handoffs retain their source budget.
-    node_seeds: Vec<usize>,
+    /// Report root and original source budget for each trace node.
+    node_lineage: Vec<NodeLineage>,
     /// Accepted node count for each independently started seed.
     seed_states: Vec<usize>,
     concrete_queue: VecDeque<TraceNodeId>,
     documentation_queue: VecDeque<TraceNodeId>,
-    seen: HashSet<(Origin, FunctionId, State, usize)>,
-    documentation_seen: HashSet<(ContractId, FunctionId, ObligationState)>,
-    reached: BTreeSet<(ContractId, FunctionId, RouteContext)>,
+    seen: HashSet<(Origin, FunctionId, usize, State, usize)>,
+    documentation_seen: HashSet<(ContractId, FunctionId, usize, ObligationState)>,
+    reached: BTreeSet<(ContractId, FunctionId, usize)>,
 }
 
 impl Tracer<'_, '_, '_, '_> {
     fn concrete_pass(&mut self) {
         let concrete = self.tracked.concrete();
+        let routes = self.routes;
         for seed in concrete.sources() {
-            if !self.routes.admits(seed.owner, EdgeScope::Body) {
+            if !routes.admits(seed.owner, EdgeScope::Body) {
                 continue;
             }
             let origin = TrackedOrigin::Concrete(seed.origin);
@@ -131,17 +134,11 @@ impl Tracer<'_, '_, '_, '_> {
                 );
             } else {
                 let budget = self.new_budget();
-                for context in self
-                    .routes
-                    .contexts(seed.owner, EdgeScope::Body)
-                    .collect::<Vec<_>>()
-                {
-                    let mut state = seed.state.clone();
-                    state.provenance_mut().route = Some(context);
+                for root in routes.roots_for(seed.owner, EdgeScope::Body) {
                     if let Some(node) = self.add_node(
                         origin,
-                        seed.owner,
-                        TrackedState::Concrete(state),
+                        (seed.owner, root),
+                        TrackedState::Concrete(seed.state.clone()),
                         0,
                         None,
                         true,
@@ -235,40 +232,32 @@ impl Tracer<'_, '_, '_, '_> {
         else {
             return;
         };
-        let contexts = match seed.state.provenance().route {
-            Some(context) => vec![context],
-            None => self
-                .routes
-                .contexts(function, EdgeScope::Signature)
-                .collect(),
-        };
-        let budget = if predecessor.is_none() {
-            Some(self.new_budget())
-        } else {
-            None
-        };
-        for context in contexts {
-            if predecessor.is_none() && self.reached.contains(&(contract, function, context)) {
+        let routes = self.routes;
+        let inherited_root = handoff_from.map(|node| self.node_lineage[node.index()].root);
+        let roots = routes
+            .roots_for(function, EdgeScope::Signature)
+            .filter(|root| inherited_root.is_none_or(|inherited| inherited == *root));
+        let budget = predecessor.is_none().then(|| self.new_budget());
+        for root in roots {
+            if predecessor.is_none() && self.reached.contains(&(contract, function, root)) {
                 continue;
             }
-            let mut state = seed.state.clone();
-            state.provenance_mut().route = Some(context);
-            let key = (contract, function, state.clone());
+            let key = (contract, function, root, seed.state.clone());
             if self.documentation_seen.contains(&key) {
-                self.reached.insert((contract, function, context));
+                self.reached.insert((contract, function, root));
                 continue;
             }
             if let Some(node) = self.add_node(
                 TrackedOrigin::Contract(contract),
-                function,
-                TrackedState::Obligation(state),
+                (function, root),
+                TrackedState::Obligation(seed.state.clone()),
                 depth,
                 predecessor,
                 false,
                 budget,
             ) {
                 self.documentation_seen.insert(key);
-                self.reached.insert((contract, function, context));
+                self.reached.insert((contract, function, root));
                 self.documentation_queue.push_back(node);
             }
         }
@@ -293,8 +282,7 @@ impl Tracer<'_, '_, '_, '_> {
             }
             return;
         }
-        let context = provenance(current.state()).route.expect("contextual node");
-        if context.entry == Some(TrustedEntry::Root(function)) && self.trust_stop(node) {
+        if self.tracked.concrete().is_trusted_function(function) && self.trust_stop(node) {
             self.trusted(node);
             return;
         }
@@ -353,30 +341,23 @@ impl Tracer<'_, '_, '_, '_> {
             TrackedState::Concrete(_) => EdgeScope::Body,
             TrackedState::Obligation(_) => EdgeScope::Signature,
         };
-        let context = provenance(current.state()).route.expect("contextual node");
-        if routes.is_root(function, context) {
+        let root = self.node_lineage[node.index()].root;
+        if routes.is_root(function, root) {
             self.escaped(origin, node);
             return;
         }
-        let parents = routes
-            .parents_in(function, scope, context)
-            .collect::<Vec<_>>();
-        if parents.is_empty() {
+        let mut parents = routes.parents_for(function, scope, root).peekable();
+        if parents.peek().is_none() {
             self.escaped(origin, node);
             return;
         }
-        for (edge, parent, parent_context) in parents {
-            if context.crosses_entry(function, edge, parent_context) && self.trust_stop(node) {
-                self.trusted(node);
-                continue;
-            }
+        for (edge, parent) in parents {
             if depth >= self.options.max_depth {
                 self.unknown_at(origin, node, UnknownBoundaryKind::TraceDepth);
                 continue;
             }
             match self.propagate(node, edge) {
-                Propagation::Follow(mut next) => {
-                    provenance_mut(&mut next).route = Some(parent_context);
+                Propagation::Follow(next) => {
                     if let Some((invocation, termination)) =
                         self.invocation_termination(&next, edge)
                     {
@@ -398,7 +379,7 @@ impl Tracer<'_, '_, '_, '_> {
                             .is_none();
                     if let Some(child) = self.add_node(
                         origin,
-                        parent,
+                        (parent, root),
                         next,
                         depth + 1,
                         Some((node, edge)),
@@ -421,8 +402,7 @@ impl Tracer<'_, '_, '_, '_> {
         }
     }
 
-    /// A public contract at the entry is exported even when implementation
-    /// effects are covered by that entry's trust.
+    /// A trusted function exports its own public contract.
     fn trust_stop(&self, node: TraceNodeId) -> bool {
         let current = &self.trace.nodes[node.index()];
         if let TrackedState::Obligation(state) = current.state()
@@ -514,7 +494,7 @@ impl Tracer<'_, '_, '_, '_> {
     fn add_node(
         &mut self,
         origin: Origin,
-        function: FunctionId,
+        (function, root): (FunctionId, usize),
         state: State,
         depth: usize,
         predecessor: Option<(TraceNodeId, PropagationEdge)>,
@@ -528,13 +508,17 @@ impl Tracer<'_, '_, '_, '_> {
             self.unknown_at(origin, parent, UnknownBoundaryKind::Cycle);
             return None;
         }
-        if dedup && !self.seen.insert((origin, function, state.clone(), depth)) {
+        if dedup
+            && !self
+                .seen
+                .insert((origin, function, root, state.clone(), depth))
+        {
             return None;
         }
         let seed = if let Some(seed) = seed_override {
             seed
         } else if let Some((parent, _)) = predecessor {
-            self.node_seeds[parent.index()]
+            self.node_lineage[parent.index()].seed
         } else {
             let seed = self.seed_states.len();
             self.seed_states.push(0);
@@ -550,7 +534,7 @@ impl Tracer<'_, '_, '_, '_> {
         }
         let id = TraceNodeId(self.trace.nodes.len());
         self.seed_states[seed] += 1;
-        self.node_seeds.push(seed);
+        self.node_lineage.push(NodeLineage { root, seed });
         self.trace.nodes.push(TraceNode {
             origin,
             function,
@@ -718,11 +702,5 @@ fn provenance(state: &State) -> &crate::effects::provenance::EffectProvenance {
     match state {
         TrackedState::Concrete(state) => state.provenance(),
         TrackedState::Obligation(state) => state.provenance(),
-    }
-}
-fn provenance_mut(state: &mut State) -> &mut crate::effects::provenance::EffectProvenance {
-    match state {
-        TrackedState::Concrete(state) => state.provenance_mut(),
-        TrackedState::Obligation(state) => state.provenance_mut(),
     }
 }

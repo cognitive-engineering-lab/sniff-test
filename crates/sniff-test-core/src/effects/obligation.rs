@@ -59,10 +59,6 @@ impl ObligationState {
         &self.provenance
     }
 
-    pub(crate) fn provenance_mut(&mut self) -> &mut EffectProvenance {
-        &mut self.provenance
-    }
-
     #[must_use]
     pub fn remaining(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
         self.remaining.iter().map(|obligation| obligation.index)
@@ -324,7 +320,7 @@ impl<'annotations> ObligationTracker<'annotations> {
     pub fn contract_sites<'a>(
         &'a self,
         effect: &'a EffectKey,
-        routes: &'a RootRoutes,
+        routes: &'a RootRoutes<'_>,
     ) -> impl Iterator<Item = (ContractId, FunctionId)> + 'a {
         self.contracts
             .iter()
@@ -348,7 +344,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         &self,
         contract: ContractId,
         function: FunctionId,
-        routes: &RootRoutes,
+        routes: &RootRoutes<'_>,
     ) -> bool {
         let Some(selected_callers) = &self.selected_callers else {
             return true;

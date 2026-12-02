@@ -1428,9 +1428,9 @@ fn callable_shim_attributes_contract_to_the_instantiating_crate() {
         "{findings:#?}"
     );
     assert!(
-        findings
-            .iter()
-            .all(|finding| finding["root"] != "shim_attribution_app::runner_supplies_callback"),
+        findings.iter().all(|finding| {
+            finding["root"] == "shim_attribution_app::application_supplies_callback"
+        }),
         "{findings:#?}"
     );
 }

@@ -1,7 +1,10 @@
-//! Caller transitions admitted by a contextual forward walk from report roots.
-use super::{FunctionId, PropagationEdge};
+//! Caller edges admitted by a forward walk from each report root.
+
+use std::collections::VecDeque;
+
 use crate::compiler::invocations::InvocationGraph;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use super::{FunctionId, PropagationEdge};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeScope {
@@ -11,54 +14,21 @@ pub enum EdgeScope {
     Signature,
 }
 
-/// An invocation occurrence and its concrete target, or a trusted report root.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum TrustedEntry {
-    Invocation {
-        edge: PropagationEdge,
-        target: FunctionId,
-    },
-    Root(FunctionId),
+struct Reachable {
+    root: FunctionId,
+    body: Vec<bool>,
+    signature: Vec<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct RouteContext {
-    pub root: FunctionId,
-    pub entry: Option<TrustedEntry>,
+/// Reachability for each report-root alias, with caller edges shared by all roots.
+pub struct RootRoutes<'g> {
+    graph: &'g InvocationGraph,
+    reachable: Vec<Reachable>,
 }
 
-impl RouteContext {
-    /// Trust is decided before crossing this particular entry into its caller.
-    pub fn crosses_entry(self, function: FunctionId, edge: PropagationEdge, parent: Self) -> bool {
-        self.entry
-            == Some(TrustedEntry::Invocation {
-                edge,
-                target: function,
-            })
-            && parent.entry.is_none()
-    }
-}
-
-type Parent = (PropagationEdge, FunctionId, RouteContext);
-
-pub struct RootRoutes {
-    roots: Vec<FunctionId>,
-    body: BTreeMap<(FunctionId, RouteContext), Vec<Parent>>,
-    signature: BTreeMap<(FunctionId, RouteContext), Vec<Parent>>,
-    contexts: Vec<BTreeSet<RouteContext>>,
-}
-
-impl RootRoutes {
+impl<'g> RootRoutes<'g> {
     #[must_use]
-    pub fn new(graph: &InvocationGraph, roots: &[FunctionId]) -> Self {
-        Self::with_trust(graph, roots, |_| false)
-    }
-
-    pub fn with_trust(
-        graph: &InvocationGraph,
-        roots: &[FunctionId],
-        trusted: impl Fn(FunctionId) -> bool,
-    ) -> Self {
+    pub fn new(graph: &'g InvocationGraph, roots: &[FunctionId]) -> Self {
         let count = graph.function_count();
         let mut outgoing = vec![Vec::new(); count];
         for invocation in graph.invocations() {
@@ -68,134 +38,78 @@ impl RootRoutes {
         for index in 0..count {
             let child = FunctionId::from_index(index);
             for &edge in graph.transparent_parents(child) {
-                children[graph.transparent_parent(edge).index()].push((edge, child));
+                children[graph.transparent_parent(edge).index()].push(child);
             }
         }
-        let mut routes = Self {
-            roots: roots.to_vec(),
-            body: BTreeMap::new(),
-            signature: BTreeMap::new(),
-            contexts: vec![BTreeSet::new(); count],
-        };
-        let mut queue = VecDeque::new();
-        for &root in roots {
-            let context = RouteContext {
-                root,
-                entry: trusted(root).then_some(TrustedEntry::Root(root)),
-            };
-            routes.contexts[root.index()].insert(context);
-            queue.push_back((root, context));
-        }
-        let mut visited = BTreeSet::new();
-        while let Some((function, context)) = queue.pop_front() {
-            if !visited.insert((function, context)) {
-                continue;
-            }
-            for &id in &outgoing[function.index()] {
-                let edge = PropagationEdge::Invocation(id);
-                let invocation = graph.invocation(id);
-                for (target, body) in invocation
-                    .function_targets()
-                    .map(|f| (f, true))
-                    .chain(invocation.declaration_targets().map(|f| (f, false)))
-                {
-                    let next = routes.record(function, context, edge, target, body, &trusted);
-                    if body {
-                        queue.push_back((target, next));
+
+        let mut roots = roots.to_vec();
+        roots.sort_unstable();
+        roots.dedup();
+        let reachable = roots
+            .into_iter()
+            .map(|root| {
+                let mut body = vec![false; count];
+                let mut signature = vec![false; count];
+                let mut pending = VecDeque::from([root]);
+                body[root.index()] = true;
+                while let Some(function) = pending.pop_front() {
+                    signature[function.index()] = true;
+                    for &id in &outgoing[function.index()] {
+                        let invocation = graph.invocation(id);
+                        for declaration in invocation.declaration_targets() {
+                            signature[declaration.index()] = true;
+                        }
+                        for target in invocation.function_targets() {
+                            if !std::mem::replace(&mut body[target.index()], true) {
+                                pending.push_back(target);
+                            }
+                        }
+                    }
+                    for &child in &children[function.index()] {
+                        if !std::mem::replace(&mut body[child.index()], true) {
+                            pending.push_back(child);
+                        }
                     }
                 }
-            }
-            for &(edge, child) in &children[function.index()] {
-                let next = routes.record(
-                    function,
-                    context,
-                    PropagationEdge::TransparentBody(edge),
-                    child,
-                    true,
-                    &trusted,
-                );
-                queue.push_back((child, next));
-            }
-        }
-        for parents in routes
-            .body
-            .values_mut()
-            .chain(routes.signature.values_mut())
-        {
-            parents.sort();
-            parents.dedup();
-        }
-        routes
+                Reachable {
+                    root,
+                    body,
+                    signature,
+                }
+            })
+            .collect();
+        Self { graph, reachable }
     }
 
-    fn record(
-        &mut self,
-        parent: FunctionId,
-        context: RouteContext,
-        edge: PropagationEdge,
-        target: FunctionId,
-        body: bool,
-        trusted: &impl Fn(FunctionId) -> bool,
-    ) -> RouteContext {
-        let next = RouteContext {
-            root: context.root,
-            entry: context
-                .entry
-                .or_else(|| trusted(target).then_some(TrustedEntry::Invocation { edge, target })),
-        };
-        self.contexts[target.index()].insert(next);
-        let transition = (edge, parent, context);
-        self.signature
-            .entry((target, next))
-            .or_default()
-            .push(transition);
-        if body {
-            self.body
-                .entry((target, next))
-                .or_default()
-                .push(transition);
-        }
-        next
-    }
-
-    pub fn roots(&self) -> &[FunctionId] {
-        &self.roots
-    }
-
-    pub fn contexts(
+    pub(crate) fn roots_for(
         &self,
         function: FunctionId,
         scope: EdgeScope,
-    ) -> impl Iterator<Item = RouteContext> + '_ {
-        self.contexts[function.index()]
+    ) -> impl Iterator<Item = usize> + '_ {
+        self.reachable
             .iter()
-            .copied()
-            .filter(move |&context| {
-                self.is_root(function, context)
-                    || self.parents_in(function, scope, context).next().is_some()
+            .enumerate()
+            .filter_map(move |(index, reachable)| {
+                let functions = match scope {
+                    EdgeScope::Body => &reachable.body,
+                    EdgeScope::Signature => &reachable.signature,
+                };
+                functions[function.index()].then_some(index)
             })
     }
 
-    pub fn is_root(&self, function: FunctionId, context: RouteContext) -> bool {
-        context.root == function
-            && (context.entry.is_none() || context.entry == Some(TrustedEntry::Root(function)))
+    pub(crate) fn is_root(&self, function: FunctionId, root: usize) -> bool {
+        self.reachable[root].root == function
     }
 
-    pub fn parents_in(
+    pub(crate) fn parents_for(
         &self,
         function: FunctionId,
         scope: EdgeScope,
-        context: RouteContext,
-    ) -> impl Iterator<Item = Parent> + '_ {
-        let table = match scope {
-            EdgeScope::Body => &self.body,
-            EdgeScope::Signature => &self.signature,
-        };
-        table
-            .get(&(function, context))
-            .into_iter()
-            .flatten()
-            .copied()
+        root: usize,
+    ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
+        self.caller_edges(function, scope)
+            .filter(move |&(_, caller)| self.reachable[root].body[caller.index()])
     }
 
     pub fn parents(
@@ -203,14 +117,38 @@ impl RootRoutes {
         function: FunctionId,
         scope: EdgeScope,
     ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
-        self.contexts(function, scope).flat_map(move |context| {
-            self.parents_in(function, scope, context)
-                .map(|(edge, parent, _)| (edge, parent))
-        })
+        self.caller_edges(function, scope)
+            .filter(move |&(_, caller)| self.admits(caller, EdgeScope::Body))
+    }
+
+    fn caller_edges(
+        &self,
+        function: FunctionId,
+        scope: EdgeScope,
+    ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
+        let graph = self.graph;
+        let incoming = match scope {
+            EdgeScope::Body => graph.incoming_invocations(function),
+            EdgeScope::Signature => graph.incoming_contract_visible_invocations(function),
+        };
+        incoming
+            .iter()
+            .map(|&invocation| {
+                (
+                    PropagationEdge::Invocation(invocation),
+                    graph.caller(invocation),
+                )
+            })
+            .chain(graph.transparent_parents(function).iter().map(|&edge| {
+                (
+                    PropagationEdge::TransparentBody(edge),
+                    graph.transparent_parent(edge),
+                )
+            }))
     }
 
     #[must_use]
     pub fn admits(&self, function: FunctionId, scope: EdgeScope) -> bool {
-        self.contexts(function, scope).next().is_some()
+        self.roots_for(function, scope).next().is_some()
     }
 }

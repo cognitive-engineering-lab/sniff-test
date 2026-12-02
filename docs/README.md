@@ -405,6 +405,10 @@ contract discharges the incoming effect and introduces its documented
 obligations at callers, where they must be justified as usual. A trusted API's
 own `# Panics` contract also remains visible to non-trusted callers.
 
+The backward trace checks trust at each trusted API it reaches. If that API's
+trust does not cover the effect's effective crate, the trace continues to its
+callers.
+
 Trust does not erase an untrusted callback from the path when that callback
 calls back into a dependency of the trusted crate. Both raw effects and
 undischarged documentation obligations retain this path context. The manifest

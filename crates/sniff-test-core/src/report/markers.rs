@@ -399,8 +399,7 @@ fn obligation_marker_projection<O: Clone, S, T>(
         MarkerTraversalPolicy {
             provenance,
             is_opaque: |function, path: &EffectProvenance| {
-                path.at_entry(function)
-                    && obligations.trusts_function(effect, function)
+                obligations.trusts_function(effect, function)
                     && path.allows(graph, EvidenceContext::TrustedBoundary { function })
             },
             is_trusted_definition: |function| obligations.trusts_function(effect, function),
