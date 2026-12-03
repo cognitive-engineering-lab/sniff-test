@@ -134,9 +134,9 @@ ignored-namespaces = []
 # Trusted APIs whose safety implementations and internal safety contracts should
 # be opaque. A matched API's own `# Safety` contract remains visible to
 # non-trusted callers. Direct unsafe calls written outside the boundary still
-# need a local `// SAFETY:` justification. Remove either entry below to audit
+# need a local `// SAFETY:` justification. Remove a crate below to audit
 # that crate's internals.
-trusted-boundary-namespaces = ["core", "std"]
+trusted-boundary-namespaces = ["core", "std", "alloc"]
 
 [safety.lints]
 ambiguous-marker = "deny"
