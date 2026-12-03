@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:4:5: 4:23",
+    "containment-span": "src/lib.rs:4:5: 4:23",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "<dependency_identity::alloc::vec::Vec<u8> as dependency_identity::Sniffer>::sniff",
@@ -22,13 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:11:9: 11:52",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:4:5: 4:23: dependency_identity_app::sniff_buffer --direct-call-> <dependency_identity::alloc::vec::Vec<u8> as dependency_identity::Sniffer>::sniff",
-      "[FIXTURE]/dep/src/lib.rs:11:9: 11:52: <dependency_identity::alloc::vec::Vec<u8> as dependency_identity::Sniffer>::sniff --macro-expansion-> macro core::macros::builtin::assert",
-      "[FIXTURE]/dep/src/lib.rs:11:9: 11:52: macro core::macros::builtin::assert --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "0000ec51b3"
+    "target": "core::panicking::panic_fmt"
   }
 ]

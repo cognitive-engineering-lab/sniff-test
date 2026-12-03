@@ -1,7 +1,5 @@
-[analysis]
-trace-state-budget = 2
-
-[panic]
+[panic.lints]
+invocation = "warn"
 
 [panic.coverage]
 analysis-incomplete = "deny"

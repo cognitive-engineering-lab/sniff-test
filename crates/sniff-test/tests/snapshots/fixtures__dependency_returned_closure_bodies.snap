@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:19:5: 19:14",
+    "containment-span": "src/lib.rs:19:5: 19:14",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dependency_closure_dep::make_consumer::{closure#0}",
@@ -22,13 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:42:9: 42:64",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:19:5: 19:14: dependency_closure_app::returned --direct-call-> dependency_closure_dep::make_consumer::{closure#0}",
-      "[FIXTURE]/dep/src/lib.rs:42:9: 42:64: dependency_closure_dep::make_consumer::{closure#0} --macro-expansion-> macro core::macros::builtin::assert",
-      "[FIXTURE]/dep/src/lib.rs:42:9: 42:64: macro core::macros::builtin::assert --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "000002d622"
+    "target": "core::panicking::panic_fmt"
   }
 ]

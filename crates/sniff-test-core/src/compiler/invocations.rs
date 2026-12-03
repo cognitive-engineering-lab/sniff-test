@@ -1398,8 +1398,8 @@ mod tests {
             &graph,
             &tracked,
             &key,
-            crate::trace::TraceOptions::default(),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root")]),
+            None,
         );
         assert!(
             trace
@@ -1746,8 +1746,8 @@ mod tests {
             &graph,
             &tracked,
             &EffectKey::new("panic"),
-            crate::trace::TraceOptions::default(),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(caller).expect("caller")]),
+            None,
         );
 
         trace

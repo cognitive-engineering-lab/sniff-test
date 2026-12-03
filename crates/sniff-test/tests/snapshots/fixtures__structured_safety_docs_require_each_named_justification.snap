@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:70:5: 70:29",
+    "containment-span": "src/lib.rs:70:5: 70:29",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::complex_panic_layouts",
@@ -33,13 +35,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:70:5: 70:29",
-    "target": "ambiguous_markers::complex_panic_contract",
-    "trace": [
-      "src/lib.rs:70:5: 70:29: ambiguous_markers::complex_panic_layouts --direct-call-> ambiguous_markers::complex_panic_contract"
-    ],
-    "trace-id": "0000aae588"
+    "target": "ambiguous_markers::complex_panic_contract"
   },
   {
+    "anchor-span": "src/lib.rs:77:5: 77:29",
+    "containment-span": "src/lib.rs:77:5: 77:29",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::complex_panic_layouts",
@@ -66,13 +66,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:77:5: 77:29",
-    "target": "ambiguous_markers::complex_panic_contract",
-    "trace": [
-      "src/lib.rs:77:5: 77:29: ambiguous_markers::complex_panic_layouts --direct-call-> ambiguous_markers::complex_panic_contract"
-    ],
-    "trace-id": "00001d29b5"
+    "target": "ambiguous_markers::complex_panic_contract"
   },
   {
+    "anchor-span": "src/lib.rs:57:9: 57:34",
+    "containment-span": "src/lib.rs:57:9: 57:34",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::complex_safety_layouts",
@@ -100,13 +98,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:57:9: 57:34",
-    "target": "ambiguous_markers::complex_safety_contract",
-    "trace": [
-      "src/lib.rs:57:9: 57:34: ambiguous_markers::complex_safety_layouts --direct-call-> ambiguous_markers::complex_safety_contract"
-    ],
-    "trace-id": "00017db139"
+    "target": "ambiguous_markers::complex_safety_contract"
   },
   {
+    "anchor-span": "src/lib.rs:18:9: 18:61",
+    "containment-span": "src/lib.rs:18:9: 18:61",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::foo",
@@ -132,13 +128,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:18:9: 18:61",
-    "target": "ambiguous_markers::multi_safety_requirements_with_asterisks_and_ident",
-    "trace": [
-      "src/lib.rs:18:9: 18:61: ambiguous_markers::foo --direct-call-> ambiguous_markers::multi_safety_requirements_with_asterisks_and_ident"
-    ],
-    "trace-id": "00026deee9"
+    "target": "ambiguous_markers::multi_safety_requirements_with_asterisks_and_ident"
   },
   {
+    "anchor-span": "src/lib.rs:23:9: 23:65",
+    "containment-span": "src/lib.rs:23:9: 23:65",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::foo",
@@ -164,13 +158,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:23:9: 23:65",
-    "target": "ambiguous_markers::multi_safety_requirements_with_no_sub_requirement_name",
-    "trace": [
-      "src/lib.rs:23:9: 23:65: ambiguous_markers::foo --direct-call-> ambiguous_markers::multi_safety_requirements_with_no_sub_requirement_name"
-    ],
-    "trace-id": "0002d993b6"
+    "target": "ambiguous_markers::multi_safety_requirements_with_no_sub_requirement_name"
   },
   {
+    "anchor-span": "src/lib.rs:36:9: 36:65",
+    "containment-span": "src/lib.rs:36:9: 36:65",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::foo",
@@ -195,13 +187,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:36:9: 36:65",
-    "target": "ambiguous_markers::multi_safety_requirements_with_no_sub_requirement_name",
-    "trace": [
-      "src/lib.rs:36:9: 36:65: ambiguous_markers::foo --direct-call-> ambiguous_markers::multi_safety_requirements_with_no_sub_requirement_name"
-    ],
-    "trace-id": "000283e18c"
+    "target": "ambiguous_markers::multi_safety_requirements_with_no_sub_requirement_name"
   },
   {
+    "anchor-span": "src/lib.rs:115:5: 115:36",
+    "containment-span": "src/lib.rs:115:5: 115:36",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_panic_layouts",
@@ -229,13 +219,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:115:5: 115:36",
-    "target": "ambiguous_markers::unnamed_nested_panic_contract",
-    "trace": [
-      "src/lib.rs:115:5: 115:36: ambiguous_markers::unnamed_panic_layouts --direct-call-> ambiguous_markers::unnamed_nested_panic_contract"
-    ],
-    "trace-id": "0003266048"
+    "target": "ambiguous_markers::unnamed_nested_panic_contract"
   },
   {
+    "anchor-span": "src/lib.rs:122:5: 122:36",
+    "containment-span": "src/lib.rs:122:5: 122:36",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_panic_layouts",
@@ -261,13 +249,43 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:122:5: 122:36",
-    "target": "ambiguous_markers::unnamed_nested_panic_contract",
-    "trace": [
-      "src/lib.rs:122:5: 122:36: ambiguous_markers::unnamed_panic_layouts --direct-call-> ambiguous_markers::unnamed_nested_panic_contract"
-    ],
-    "trace-id": "0003247194"
+    "target": "ambiguous_markers::unnamed_nested_panic_contract"
   },
   {
+    "anchor-span": "src/lib.rs:103:9: 103:41",
+    "containment-span": "src/lib.rs:103:9: 103:41",
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "ambiguous_markers::unnamed_safety_layouts",
+    "kind": "effect",
+    "level": "warn",
+    "missing-requirements": [
+      "every byte must be initialized.",
+      "the allocation must have the required alignment."
+    ],
+    "owner": {
+      "crate": "ambiguous_markers",
+      "scope": "workspace"
+    },
+    "reason": "recorded `// SAFETY:` justification for call to `ambiguous_markers::unnamed_nested_safety_contract` with a documented `# Safety` obligation does not satisfy the remaining `# Safety` requirements",
+    "requirements": [
+      "the caller must own the allocation.",
+      "every byte must be initialized.",
+      "the allocation must have the required alignment.",
+      "the allocation must remain live for the duration of the call."
+    ],
+    "root": "ambiguous_markers::unnamed_safety_layouts",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:80:1: 80:32",
+    "source-evidence": {
+      "status": "present"
+    },
+    "span": "src/lib.rs:103:9: 103:41",
+    "target": "ambiguous_markers::unnamed_nested_safety_contract"
+  },
+  {
+    "anchor-span": "src/lib.rs:92:9: 92:41",
+    "containment-span": "src/lib.rs:92:9: 92:41",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_safety_layouts",
@@ -297,44 +315,6 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:92:9: 92:41",
-    "target": "ambiguous_markers::unnamed_nested_safety_contract",
-    "trace": [
-      "src/lib.rs:92:9: 92:41: ambiguous_markers::unnamed_safety_layouts --direct-call-> ambiguous_markers::unnamed_nested_safety_contract"
-    ],
-    "trace-id": "0004b0854d"
-  },
-  {
-    "effect": "safety",
-    "finding": "documented-obligation",
-    "function": "ambiguous_markers::unnamed_safety_layouts",
-    "kind": "effect",
-    "level": "warn",
-    "missing-requirements": [
-      "every byte must be initialized.",
-      "the allocation must have the required alignment."
-    ],
-    "owner": {
-      "crate": "ambiguous_markers",
-      "scope": "workspace"
-    },
-    "reason": "recorded `// SAFETY:` justification for call to `ambiguous_markers::unnamed_nested_safety_contract` with a documented `# Safety` obligation does not satisfy the remaining `# Safety` requirements",
-    "requirements": [
-      "the caller must own the allocation.",
-      "every byte must be initialized.",
-      "the allocation must have the required alignment.",
-      "the allocation must remain live for the duration of the call."
-    ],
-    "root": "ambiguous_markers::unnamed_safety_layouts",
-    "root-kind": "concrete",
-    "root-span": "src/lib.rs:80:1: 80:32",
-    "source-evidence": {
-      "status": "present"
-    },
-    "span": "src/lib.rs:103:9: 103:41",
-    "target": "ambiguous_markers::unnamed_nested_safety_contract",
-    "trace": [
-      "src/lib.rs:103:9: 103:41: ambiguous_markers::unnamed_safety_layouts --direct-call-> ambiguous_markers::unnamed_nested_safety_contract"
-    ],
-    "trace-id": "00049ebaa1"
+    "target": "ambiguous_markers::unnamed_nested_safety_contract"
   }
 ]

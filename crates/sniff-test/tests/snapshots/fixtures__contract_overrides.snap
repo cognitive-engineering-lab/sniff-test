@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:8:5: 8:25",
+    "containment-span": "src/lib.rs:8:5: 8:25",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "contract_overrides::panic_override_missing_marker",
@@ -27,13 +29,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:8:5: 8:25",
-    "target": "contract_overrides::panic_contract",
-    "trace": [
-      "src/lib.rs:8:5: 8:25: contract_overrides::panic_override_missing_marker --direct-call-> contract_overrides::panic_contract"
-    ],
-    "trace-id": "000043f49c"
+    "target": "contract_overrides::panic_contract"
   },
   {
+    "anchor-span": "src/lib.rs:24:14: 24:42",
+    "containment-span": "src/lib.rs:24:14: 24:42",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "contract_overrides::safety_override_missing_requirement",
@@ -58,10 +58,6 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:24:14: 24:42",
-    "target": "contract_overrides::synthetic_read",
-    "trace": [
-      "src/lib.rs:24:14: 24:42: contract_overrides::safety_override_missing_requirement --direct-call-> contract_overrides::synthetic_read"
-    ],
-    "trace-id": "0001f310b3"
+    "target": "contract_overrides::synthetic_read"
   }
 ]

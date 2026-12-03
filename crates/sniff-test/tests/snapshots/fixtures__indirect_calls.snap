@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:11:5: 11:27",
+    "containment-span": "src/lib.rs:11:5: 11:27",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "indirect_calls::call_documented",
@@ -21,13 +23,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:11:5: 11:27",
-    "target": "indirect_calls::Risky::documented",
-    "trace": [
-      "src/lib.rs:11:5: 11:27: indirect_calls::call_documented --indirect-call-> indirect_calls::Risky::documented"
-    ],
-    "trace-id": "0000800cd5"
+    "target": "indirect_calls::Risky::documented"
   },
   {
+    "anchor-span": "src/lib.rs:11:5: 11:27",
+    "containment-span": "src/lib.rs:11:5: 11:27",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_documented",
@@ -43,16 +43,14 @@ expression: "report[\"findings\"]"
     "root-span": "src/lib.rs:10:1: 10:56",
     "span": "src/lib.rs:11:5: 11:27",
     "target": "indirect_calls::Risky::documented",
-    "trace": [
-      "src/lib.rs:11:5: 11:27: indirect_calls::call_documented --indirect-call-> indirect_calls::Risky::documented"
-    ],
-    "trace-id": "0000af5646",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "generic-dispatch"
     }
   },
   {
+    "anchor-span": "src/lib.rs:19:5: 19:29",
+    "containment-span": "src/lib.rs:19:5: 19:29",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_dyn",
@@ -68,16 +66,14 @@ expression: "report[\"findings\"]"
     "root-span": "src/lib.rs:18:1: 18:47",
     "span": "src/lib.rs:19:5: 19:29",
     "target": "indirect_calls::Risky::undocumented",
-    "trace": [
-      "src/lib.rs:19:5: 19:29: indirect_calls::call_dyn --indirect-call-> indirect_calls::Risky::undocumented"
-    ],
-    "trace-id": "00014a0186",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "dynamic-dispatch"
     }
   },
   {
+    "anchor-span": "src/lib.rs:19:5: 19:29",
+    "containment-span": "src/lib.rs:19:5: 19:29",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_dyn",
@@ -93,16 +89,14 @@ expression: "report[\"findings\"]"
     "root-span": "src/lib.rs:18:1: 18:47",
     "span": "src/lib.rs:19:5: 19:29",
     "target": "indirect_calls::Risky::undocumented",
-    "trace": [
-      "src/lib.rs:19:5: 19:29: indirect_calls::call_dyn --indirect-call-> indirect_calls::Risky::undocumented"
-    ],
-    "trace-id": "0001e30d3c",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "dynamic-dispatch"
     }
   },
   {
+    "anchor-span": "src/lib.rs:23:5: 23:17",
+    "containment-span": "src/lib.rs:23:5: 23:17",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_pointer",
@@ -117,16 +111,14 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:22:1: 22:50",
     "span": "src/lib.rs:23:5: 23:17",
-    "trace": [
-      "src/lib.rs:23:5: 23:17: indirect_calls::call_pointer --indirect-call-> indirect call through a function pointer"
-    ],
-    "trace-id": "00024bf037",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
     }
   },
   {
+    "anchor-span": "src/lib.rs:23:5: 23:17",
+    "containment-span": "src/lib.rs:23:5: 23:17",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_pointer",
@@ -141,16 +133,14 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:22:1: 22:50",
     "span": "src/lib.rs:23:5: 23:17",
-    "trace": [
-      "src/lib.rs:23:5: 23:17: indirect_calls::call_pointer --indirect-call-> indirect call through a function pointer"
-    ],
-    "trace-id": "00027470ed",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
     }
   },
   {
+    "anchor-span": "src/lib.rs:15:5: 15:29",
+    "containment-span": "src/lib.rs:15:5: 15:29",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_undocumented",
@@ -166,16 +156,14 @@ expression: "report[\"findings\"]"
     "root-span": "src/lib.rs:14:1: 14:58",
     "span": "src/lib.rs:15:5: 15:29",
     "target": "indirect_calls::Risky::undocumented",
-    "trace": [
-      "src/lib.rs:15:5: 15:29: indirect_calls::call_undocumented --indirect-call-> indirect_calls::Risky::undocumented"
-    ],
-    "trace-id": "000348d900",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "generic-dispatch"
     }
   },
   {
+    "anchor-span": "src/lib.rs:15:5: 15:29",
+    "containment-span": "src/lib.rs:15:5: 15:29",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_undocumented",
@@ -191,10 +179,6 @@ expression: "report[\"findings\"]"
     "root-span": "src/lib.rs:14:1: 14:58",
     "span": "src/lib.rs:15:5: 15:29",
     "target": "indirect_calls::Risky::undocumented",
-    "trace": [
-      "src/lib.rs:15:5: 15:29: indirect_calls::call_undocumented --indirect-call-> indirect_calls::Risky::undocumented"
-    ],
-    "trace-id": "0003cffdae",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "generic-dispatch"

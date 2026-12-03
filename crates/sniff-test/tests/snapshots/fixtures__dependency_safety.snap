@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:2:5: 2:42",
+    "containment-span": "src/lib.rs:2:5: 2:42",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "dependency_safety::read_byte",
@@ -21,14 +23,11 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "[FIXTURE]/dep/src/lib.rs:2:14: 2:22",
-    "trace": [
-      "src/lib.rs:2:5: 2:42: dependency_safety_app::read_dependency --direct-call-> dependency_safety::read_byte",
-      "[FIXTURE]/dep/src/lib.rs:2:14: 2:22: dependency_safety::read_byte --effect-operation-> raw pointer dereference"
-    ],
-    "trace-id": "000035860c"
+    "span": "[FIXTURE]/dep/src/lib.rs:2:14: 2:22"
   },
   {
+    "anchor-span": "src/lib.rs:6:5: 6:42",
+    "containment-span": "src/lib.rs:6:5: 6:42",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "dependency_safety::read_byte",
@@ -46,14 +45,11 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "[FIXTURE]/dep/src/lib.rs:2:14: 2:22",
-    "trace": [
-      "src/lib.rs:6:5: 6:42: dependency_safety_app::read_dependency_again --direct-call-> dependency_safety::read_byte",
-      "[FIXTURE]/dep/src/lib.rs:2:14: 2:22: dependency_safety::read_byte --effect-operation-> raw pointer dereference"
-    ],
-    "trace-id": "00017ddcc3"
+    "span": "[FIXTURE]/dep/src/lib.rs:2:14: 2:22"
   },
   {
+    "anchor-span": "src/lib.rs:10:5: 10:48",
+    "containment-span": "src/lib.rs:10:5: 10:48",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_safety::read_documented",
@@ -71,11 +67,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:14:14: 14:38",
-    "target": "dependency_safety::documented_read",
-    "trace": [
-      "src/lib.rs:10:5: 10:48: dependency_safety_app::read_documented_dependency --direct-call-> dependency_safety::read_documented",
-      "[FIXTURE]/dep/src/lib.rs:14:14: 14:38: dependency_safety::read_documented --direct-call-> dependency_safety::documented_read"
-    ],
-    "trace-id": "0002f7e603"
+    "target": "dependency_safety::documented_read"
   }
 ]

@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:21:14: 21:21",
+    "containment-span": "src/lib.rs:21:14: 21:21",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "safety_callable_sites::independently_marked_calls",
@@ -18,16 +20,14 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:15:1: 15:36",
     "span": "src/lib.rs:21:14: 21:21",
-    "trace": [
-      "src/lib.rs:21:14: 21:21: safety_callable_sites::independently_marked_calls --indirect-call-> indirect call through a function pointer"
-    ],
-    "trace-id": "00001dde62",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
     }
   },
   {
+    "anchor-span": "src/lib.rs:23:14: 23:22",
+    "containment-span": "src/lib.rs:23:14: 23:22",
     "effect": "safety",
     "finding": "concrete-invocation",
     "function": "safety_callable_sites::independently_marked_calls",
@@ -46,13 +46,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:23:14: 23:22",
-    "target": "opaque function pointer",
-    "trace": [
-      "src/lib.rs:23:14: 23:22: safety_callable_sites::independently_marked_calls --indirect-call-> indirect call through a function pointer"
-    ],
-    "trace-id": "000058fd45"
+    "target": "opaque function pointer"
   },
   {
+    "anchor-span": "src/lib.rs:23:14: 23:22",
+    "containment-span": "src/lib.rs:23:14: 23:22",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "safety_callable_sites::independently_marked_calls",
@@ -67,10 +65,6 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:15:1: 15:36",
     "span": "src/lib.rs:23:14: 23:22",
-    "trace": [
-      "src/lib.rs:23:14: 23:22: safety_callable_sites::independently_marked_calls --indirect-call-> indirect call through a function pointer"
-    ],
-    "trace-id": "00006876ec",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"

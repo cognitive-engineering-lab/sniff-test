@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:2:5: 2:53",
+    "containment-span": "src/lib.rs:2:5: 2:53",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dependency_transitive_panic_app::app",
@@ -21,10 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:53",
-    "target": "dependency_transitive_panic_middle::middle",
-    "trace": [
-      "src/lib.rs:2:5: 2:53: dependency_transitive_panic_app::app --direct-call-> dependency_transitive_panic_middle::middle"
-    ],
-    "trace-id": "0000f7bd07"
+    "target": "dependency_transitive_panic_middle::middle"
   }
 ]

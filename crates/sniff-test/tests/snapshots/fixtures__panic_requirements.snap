@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:27:5: 27:41",
+    "containment-span": "src/lib.rs:27:5: 27:41",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "panic_requirements::partially_satisfied",
@@ -30,13 +32,11 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:27:5: 27:41",
-    "target": "panic_requirements::documented_ratio",
-    "trace": [
-      "src/lib.rs:27:5: 27:41: panic_requirements::partially_satisfied --direct-call-> panic_requirements::documented_ratio"
-    ],
-    "trace-id": "00006c6ea1"
+    "target": "panic_requirements::documented_ratio"
   },
   {
+    "anchor-span": "src/lib.rs:37:5: 37:30",
+    "containment-span": "src/lib.rs:37:5: 37:30",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "panic_requirements::reaches_documented_contract",
@@ -54,10 +54,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:37:5: 37:30",
-    "target": "panic_requirements::documented_contract",
-    "trace": [
-      "src/lib.rs:37:5: 37:30: panic_requirements::reaches_documented_contract --direct-call-> panic_requirements::documented_contract"
-    ],
-    "trace-id": "0001f6cfc2"
+    "target": "panic_requirements::documented_contract"
   }
 ]

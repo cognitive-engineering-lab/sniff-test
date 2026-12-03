@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:8:5: 8:64",
+    "containment-span": "src/lib.rs:8:5: 8:64",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_transitive_safety_app::documented_leaf",
@@ -21,13 +23,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:8:5: 8:64",
-    "target": "dependency_transitive_safety_middle::documented_leaf",
-    "trace": [
-      "src/lib.rs:8:5: 8:64: dependency_transitive_safety_app::documented_leaf --direct-call-> dependency_transitive_safety_middle::documented_leaf"
-    ],
-    "trace-id": "0000e7c5c9"
+    "target": "dependency_transitive_safety_middle::documented_leaf"
   },
   {
+    "anchor-span": "src/lib.rs:13:5: 13:63",
+    "containment-span": "src/lib.rs:13:5: 13:63",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_transitive_safety_app::justified_leaf",
@@ -45,13 +45,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:13:5: 13:63",
-    "target": "dependency_transitive_safety_middle::justified_leaf",
-    "trace": [
-      "src/lib.rs:13:5: 13:63: dependency_transitive_safety_app::justified_leaf --direct-call-> dependency_transitive_safety_middle::justified_leaf"
-    ],
-    "trace-id": "00013f438d"
+    "target": "dependency_transitive_safety_middle::justified_leaf"
   },
   {
+    "anchor-span": "src/lib.rs:3:5: 3:66",
+    "containment-span": "src/lib.rs:3:5: 3:66",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_transitive_safety_app::undocumented_leaf",
@@ -69,10 +67,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:3:5: 3:66",
-    "target": "dependency_transitive_safety_middle::undocumented_leaf",
-    "trace": [
-      "src/lib.rs:3:5: 3:66: dependency_transitive_safety_app::undocumented_leaf --direct-call-> dependency_transitive_safety_middle::undocumented_leaf"
-    ],
-    "trace-id": "0002d14a13"
+    "target": "dependency_transitive_safety_middle::undocumented_leaf"
   }
 ]

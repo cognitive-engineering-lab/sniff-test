@@ -7,7 +7,7 @@ stdout:
 <empty>
 stderr:
     Checking ambiguous-safety v0.1.0 ([FIXTURE])
-error: [0000be2055] [sniff-test::safety::ambiguous-marker] function `reused_marker_within_one_macro_expansion` has an ambiguous `// SAFETY:` marker
+error: [sniff-test::safety::ambiguous-marker] function `reused_marker_within_one_macro_expansion` has an ambiguous `// SAFETY:` marker
   --> src/lib.rs:37:1
    |
 37 | /         // SAFETY: this fixture's operations have no additional requirements.
@@ -15,10 +15,9 @@ error: [0000be2055] [sniff-test::safety::ambiguous-marker] function `reused_mark
    | |_^
    |
    = note: this marker has 1 justification for 2 safety effect
-   = note: reachable from `reused_marker_within_one_macro_expansion` to `perform`
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
-error: [0001dac286] [sniff-test::safety::ambiguous-marker] function `reused_partial_marker_for_safe_obligations` has an ambiguous `// SAFETY:` marker
+error: [sniff-test::safety::ambiguous-marker] function `reused_partial_marker_for_safe_obligations` has an ambiguous `// SAFETY:` marker
   --> src/lib.rs:75:1
    |
 75 | /         // SAFETY:
@@ -27,10 +26,9 @@ error: [0001dac286] [sniff-test::safety::ambiguous-marker] function `reused_part
    | |_^
    |
    = note: this marker has 1 justification for 2 safety effect
-   = note: reachable from `reused_partial_marker_for_safe_obligations` to `safe_obligation`
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
-error: [00020e7ef1] [sniff-test::safety::ambiguous-marker] function `reused_partial_marker_for_safe_obligations_inside_unsafe_block` has an ambiguous `// SAFETY:` marker
+error: [sniff-test::safety::ambiguous-marker] function `reused_partial_marker_for_safe_obligations_inside_unsafe_block` has an ambiguous `// SAFETY:` marker
   --> src/lib.rs:87:1
    |
 87 | /     // SAFETY:
@@ -39,9 +37,6 @@ error: [00020e7ef1] [sniff-test::safety::ambiguous-marker] function `reused_part
    | |_^
    |
    = note: this marker has 1 justification for 2 safety effect
-   = note: reachable from `reused_partial_marker_for_safe_obligations_inside_unsafe_block` to `safe_obligation`
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
-note: run `cargo sniff-test --explain <trace-id>` to see more details
-note: set `show-full-stack-trace = true` under `[analysis]` in sniff-test.toml to show every reachability step
 error: could not compile `ambiguous-safety` (lib) due to 3 previous errors

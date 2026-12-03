@@ -1,8 +1,7 @@
 //! Canonical findings and the single lint-policy resolution boundary.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::Write;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::path::Path;
 
@@ -18,11 +17,8 @@ use sniff_test_core::effects::Effect;
 use sniff_test_core::report_model::{EffectFindingClass, UnresolvedCallSite};
 use sniff_test_core::report_roots::{MissingReportRoot, ReportRootKind};
 use toml::Spanned;
-use uuid::Uuid;
 
 use super::diagnostics::{empty_report_roots_diagnostic, missing_report_root_diagnostic};
-
-pub const FULL_STACK_TRACE_HINT: &str = "set `show-full-stack-trace = true` under `[analysis]` in sniff-test.toml to show every reachability step";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -30,7 +26,9 @@ pub struct Finding {
     #[serde(flatten)]
     pub kind: FindingKind,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub trace_id: Option<String>,
+    pub anchor_span: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub containment_span: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,10 +49,6 @@ pub struct Finding {
     pub unresolved_call: Option<UnresolvedCallSite>,
     pub reason: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    // A sized pointee keeps each entry one word instead of Arc<str>'s two;
-    // large reports contain hundreds of millions of these shared references.
-    pub trace: Vec<std::sync::Arc<String>>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_requirements: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub requirements: Vec<String>,
@@ -62,12 +56,6 @@ pub struct Finding {
     pub diagnostic: FindingDiagnostic,
     #[serde(skip)]
     pub source_order: Option<FindingSourceOrder>,
-    #[serde(skip)]
-    pub witness: Option<usize>,
-    #[serde(skip)]
-    pub containment_order: Option<std::sync::Arc<FindingTraceStepOrder>>,
-    #[serde(skip)]
-    pub trace_order: Vec<std::sync::Arc<FindingTraceStepOrder>>,
     #[serde(skip)]
     pub effect_span: Option<Span>,
     #[serde(skip)]
@@ -102,7 +90,8 @@ impl Finding {
     pub fn new(kind: FindingKind, reason: String, diagnostic: FindingDiagnostic) -> Self {
         Self {
             kind,
-            trace_id: None,
+            anchor_span: None,
+            containment_span: None,
             root: None,
             root_kind: None,
             root_span: None,
@@ -113,14 +102,10 @@ impl Finding {
             source_evidence: None,
             unresolved_call: None,
             reason,
-            trace: Vec::new(),
             missing_requirements: Vec::new(),
             requirements: Vec::new(),
             diagnostic,
             source_order: None,
-            witness: None,
-            containment_order: None,
-            trace_order: Vec::new(),
             effect_span: None,
             local_boundary_span: None,
             justification_marker: None,
@@ -135,15 +120,6 @@ impl Finding {
         range: Option<&SourceRangeFact>,
     ) -> Self {
         self.source_order = FindingSourceOrder::new(source, range);
-        self
-    }
-
-    #[must_use]
-    pub fn with_trace_order(
-        mut self,
-        trace_order: Vec<std::sync::Arc<FindingTraceStepOrder>>,
-    ) -> Self {
-        self.trace_order = trace_order;
         self
     }
 }
@@ -206,42 +182,6 @@ impl FindingSourceOrder {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FindingTraceStepOrder {
-    source: Option<FindingSourceOrder>,
-    call: u32,
-    kind: (u8, u8),
-    caller: String,
-}
-
-impl FindingTraceStepOrder {
-    fn identity(&self) -> impl std::fmt::Debug + '_ {
-        let range = self.source.as_ref().map(|s| (s.byte_start, s.byte_end));
-        (
-            &self.caller,
-            self.kind,
-            range,
-            range.is_none().then_some(self.call),
-        )
-    }
-
-    #[must_use]
-    pub fn new(
-        source: Option<&SourceFileFact>,
-        range: Option<&SourceRangeFact>,
-        call: u32,
-        kind: (u8, u8),
-        caller: &str,
-    ) -> Self {
-        Self {
-            source: FindingSourceOrder::new(source, range),
-            call,
-            kind,
-            caller: caller.to_owned(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ResolvedFinding {
@@ -250,46 +190,12 @@ pub struct ResolvedFinding {
     pub finding: Finding,
 }
 
-/// Assign distinct trace prefixes to report roots using their stable local hashes.
-///
-/// # Errors
-///
-/// Returns an error if the analysis unit contains more than 65,536 report roots.
-pub fn trace_root_codes(
-    roots: impl IntoIterator<Item = (String, u64)>,
-) -> Result<BTreeMap<String, String>, String> {
-    let hashes = roots
-        .into_iter()
-        .map(|(root, local_hash)| (root, format!("{local_hash:016x}")))
-        .collect();
-    assign_root_codes(hashes)
-}
-
-fn assign_root_codes(hashes: BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
-    let mut codes = BTreeMap::new();
-    let mut used = BTreeSet::new();
-    for (root, hash) in hashes {
-        let start = u16::from_str_radix(&hash[..4], 16).expect("stable root hash is hexadecimal");
-        let Some(code) = (0..=u16::MAX)
-            .map(|offset| start.wrapping_add(offset))
-            .find(|candidate| used.insert(*candidate))
-        else {
-            return Err(String::from(
-                "more than 65,536 report roots in one analysis unit; trace IDs cannot be assigned",
-            ));
-        };
-        codes.insert(root, format!("{code:04x}"));
-    }
-    Ok(codes)
-}
-
 #[must_use]
-pub fn resolve_findings_with_root_codes(
+pub fn resolve_findings(
     findings: Vec<Finding>,
     config: &SniffTestConfig,
     effects: &[Box<dyn Effect + '_>],
     item_lints: &BTreeMap<(String, String), LintLevel>,
-    root_codes: &BTreeMap<String, String>,
 ) -> Vec<ResolvedFinding> {
     let effect_index = effects
         .iter()
@@ -309,109 +215,9 @@ pub fn resolve_findings_with_root_codes(
         })
         .collect::<Vec<_>>();
     resolved.sort_by(|left, right| compare_findings(&left.finding, &right.finding));
-    assign_trace_ids(&mut resolved, root_codes);
     resolved
 }
 
-fn assign_trace_ids(findings: &mut [ResolvedFinding], root_codes: &BTreeMap<String, String>) {
-    // Hash semantic report data, not the compact/full diagnostic presentation.
-    let namespace = Uuid::new_v5(&Uuid::NAMESPACE_DNS, b"sniff-test.trace");
-    let mut identity = String::new();
-    let hashes = findings
-        .iter()
-        .map(|resolved| {
-            let finding = &resolved.finding;
-            if finding.trace_order.is_empty() {
-                return None;
-            }
-            let endpoints = (
-                finding.trace_order.first().map(|step| step.identity()),
-                finding
-                    .containment_order
-                    .as_ref()
-                    .map(|step| step.identity()),
-                finding.trace_order.last().map(|step| step.identity()),
-            );
-            let source_bytes = finding
-                .source_order
-                .as_ref()
-                .map(|source| (source.byte_start, source.byte_end));
-            identity.clear();
-            write!(
-                identity,
-                "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
-                finding.root.as_deref().unwrap_or_default(),
-                finding.root_kind,
-                finding.kind,
-                finding.root_span,
-                source_bytes,
-                endpoints,
-                finding.function,
-                finding.target,
-                finding.requirements,
-                finding.missing_requirements,
-                finding.unresolved_call,
-                finding.source_evidence,
-                finding.reason,
-            )
-            .expect("writing a trace identity to a string cannot fail");
-            Some(
-                Uuid::new_v5(&namespace, identity.as_bytes())
-                    .simple()
-                    .to_string(),
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut suffixes = BTreeMap::<String, BTreeMap<String, String>>::new();
-    for (index, finding) in findings.iter().enumerate() {
-        if let (Some(root), Some(hash)) = (&finding.finding.root, &hashes[index]) {
-            suffixes
-                .entry(root.clone())
-                .or_default()
-                .entry(hash.clone())
-                .or_default();
-        }
-    }
-    for hashes in suffixes.values_mut() {
-        assign_finding_suffixes(hashes);
-    }
-    for (index, finding) in findings.iter_mut().enumerate() {
-        let (Some(root), Some(hash)) = (&finding.finding.root, &hashes[index]) else {
-            continue;
-        };
-        if let (Some(prefix), Some(suffix)) = (
-            root_codes.get(root.as_str()),
-            suffixes
-                .get(root.as_str())
-                .and_then(|suffixes| suffixes.get(hash)),
-        ) {
-            finding.finding.trace_id = Some(format!("{prefix}{suffix}"));
-        }
-    }
-}
-
-fn assign_finding_suffixes(hashes: &mut BTreeMap<String, String>) {
-    let mut used = BTreeSet::new();
-    for (hash, suffix) in hashes {
-        let start = u32::from_str_radix(&hash[..6], 16).expect("UUID hash is hexadecimal");
-        let code = (0..=0x00ff_ffff)
-            .map(|offset| (start + offset) & 0x00ff_ffff)
-            .find(|candidate| used.insert(*candidate))
-            .expect("more than 16,777,216 distinct findings for one report root");
-        *suffix = format!("{code:06x}");
-    }
-}
-
-/// Normalizes source findings for human diagnostic emission. Repeated paths
-/// from one report root are collapsed only when their canonical traces match,
-/// while distinct paths and workspace- or dependency-owned report roots retain
-/// separate diagnostics.
-///
-/// The serialized report retains every root and path. Human source findings
-/// use the report root as their primary location and show the effect source
-/// in a note. Findings without a stable source identity,
-/// completeness reports, and report-root diagnostics remain separate because
-/// merging them could hide distinct analysis gaps.
 #[must_use]
 pub fn aggregate_human_findings(findings: &[ResolvedFinding]) -> Vec<ResolvedFinding> {
     let hashes = BuildHasherDefault::<FxHasher>::default();
@@ -459,33 +265,26 @@ fn aggregate_human_findings_iter_with<'a>(
                 .find(|&index| matches(&groups[index].0, &finding))
         });
         // Equality keeps report roots separate, so every group has at most
-        // its representative's root. Retain only the extra trace-absence bit.
-        let root_without_trace = finding.finding.root.is_some() && finding.finding.trace.is_empty();
+        // its representative's root. Retain only the missing-anchor flag.
+        let root_without_anchor =
+            finding.finding.root.is_some() && finding.finding.anchor_span.is_none();
         if let Some(index) = matching {
-            let (representative, group_root_without_trace) = &mut groups[index];
-            *group_root_without_trace |= root_without_trace;
+            let (representative, group_root_without_anchor) = &mut groups[index];
+            *group_root_without_anchor |= root_without_anchor;
             let mut messages = representative.finding.diagnostic.messages.clone();
             extend_unique_messages(&mut messages, &finding.finding.diagnostic.messages);
-            let candidate_trace_length = finding.finding.trace.len();
-            let representative_trace_length = representative.finding.trace.len();
-            if candidate_trace_length < representative_trace_length
-                || candidate_trace_length == representative_trace_length
-                    && compare_findings(&finding.finding, &representative.finding).is_lt()
-            {
-                *representative = finding.into_owned();
-            }
             representative.finding.diagnostic.messages = messages;
         } else {
             if let Some(candidates) = candidates {
                 candidates.push(groups.len());
             }
-            groups.push((finding.into_owned(), root_without_trace));
+            groups.push((finding.into_owned(), root_without_anchor));
         }
     }
 
     groups
         .into_iter()
-        .map(|(mut finding, root_without_trace)| {
+        .map(|(mut finding, root_without_anchor)| {
             if is_source_finding(&finding.finding.kind) {
                 let has_local_primary = place_source_diagnostic(&mut finding.finding);
                 let has_reachability_note = finding
@@ -497,7 +296,7 @@ fn aggregate_human_findings_iter_with<'a>(
                 compact_human_diagnostic_paths(&mut finding.finding);
                 if !has_local_primary
                     && !has_reachability_note
-                    && root_without_trace
+                    && root_without_anchor
                     && let Some(root) = &finding.finding.root
                 {
                     let note = DiagnosticMessage::Note(format!(
@@ -536,22 +335,6 @@ fn is_compact_reachability_note(message: &DiagnosticMessage) -> bool {
     matches!(message, DiagnosticMessage::Note(note) if note.starts_with("reachable from `"))
 }
 
-/// Removes per-finding stack trace hints so the caller can emit one footer after
-/// all human diagnostics.
-pub fn take_full_stack_trace_hint(findings: &mut [ResolvedFinding]) -> bool {
-    let mut removed = false;
-    for finding in findings {
-        finding.finding.diagnostic.messages.retain(|message| {
-            let is_hint =
-                matches!(message, DiagnosticMessage::FullStackTraceHint)
-                    || matches!(message, DiagnosticMessage::Note(note) if note == FULL_STACK_TRACE_HINT);
-            removed |= is_hint;
-            !is_hint
-        });
-    }
-    removed
-}
-
 /// Fields compared by `same_human_source`, all invariant when a group's
 /// representative is replaced. Collisions still undergo the full comparison.
 struct HumanSourceFingerprint<'a>(&'a ResolvedFinding);
@@ -569,7 +352,8 @@ impl Hash for HumanSourceFingerprint<'_> {
         finding.owner.hash(state);
         finding.source_evidence.hash(state);
         finding.reason.hash(state);
-        finding.trace_order.hash(state);
+        finding.anchor_span.hash(state);
+        finding.containment_span.hash(state);
         finding.missing_requirements.hash(state);
         finding.requirements.hash(state);
     }
@@ -589,7 +373,8 @@ fn same_human_source(left: &ResolvedFinding, right: &ResolvedFinding) -> bool {
         && left.finding.owner == right.finding.owner
         && left.finding.source_evidence == right.finding.source_evidence
         && left.finding.reason == right.finding.reason
-        && left.finding.trace_order == right.finding.trace_order
+        && left.finding.anchor_span == right.finding.anchor_span
+        && left.finding.containment_span == right.finding.containment_span
         && left.finding.missing_requirements == right.finding.missing_requirements
         && left.finding.requirements == right.finding.requirements
 }
@@ -634,7 +419,6 @@ fn compact_human_diagnostic_paths(finding: &mut Finding) {
     compact_quoted_paths(&mut finding.diagnostic.message, &paths);
     for message in &mut finding.diagnostic.messages {
         let text = match message {
-            DiagnosticMessage::FullStackTraceHint => continue,
             DiagnosticMessage::Note(text)
             | DiagnosticMessage::SpanNote(_, text)
             | DiagnosticMessage::SpanLabel(_, text)
@@ -642,9 +426,6 @@ fn compact_human_diagnostic_paths(finding: &mut Finding) {
             | DiagnosticMessage::AlternativeHelp(text)
             | DiagnosticMessage::SpanAlternativeHelp(_, text) => text,
         };
-        if text.starts_with("effect trace step ") {
-            continue;
-        }
         compact_quoted_paths(text, &paths);
     }
 }
@@ -723,7 +504,7 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         })
         .then_with(|| left.root_span.cmp(&right.root_span))
         .then_with(|| finding_domain_order(&left.kind).cmp(&finding_domain_order(&right.kind)))
-        .then_with(|| left.trace_order.cmp(&right.trace_order))
+        .then_with(|| left.anchor_span.cmp(&right.anchor_span))
         .then_with(|| left.source_order.cmp(&right.source_order))
         .then_with(|| left.kind.cmp(&right.kind))
         .then_with(|| left.function.cmp(&right.function))
@@ -733,7 +514,7 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         .then_with(|| left.source_evidence.cmp(&right.source_evidence))
         .then_with(|| left.unresolved_call.cmp(&right.unresolved_call))
         .then_with(|| left.reason.cmp(&right.reason))
-        .then_with(|| left.trace.cmp(&right.trace))
+        .then_with(|| left.containment_span.cmp(&right.containment_span))
         .then_with(|| left.missing_requirements.cmp(&right.missing_requirements))
         .then_with(|| left.requirements.cmp(&right.requirements))
 }
@@ -764,7 +545,6 @@ pub struct FindingDiagnostic {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiagnosticMessage {
     /// Request one shared footer without copying its text into every finding.
-    FullStackTraceHint,
     Note(String),
     SpanNote(Span, String),
     SpanLabel(Span, String),
@@ -905,10 +685,8 @@ pub fn collect_report_root_findings(
 #[cfg(test)]
 mod tests {
     use super::{
-        DiagnosticMessage, FULL_STACK_TRACE_HINT, Finding, FindingDiagnostic, FindingKind,
-        FindingOwner, FindingTraceStepOrder, OwnerScope, ResolvedFinding, SourceEvidence,
-        aggregate_human_findings, assign_finding_suffixes, assign_root_codes,
-        take_full_stack_trace_hint, trace_root_codes,
+        DiagnosticMessage, Finding, FindingDiagnostic, FindingKind, FindingOwner, OwnerScope,
+        ResolvedFinding, SourceEvidence, aggregate_human_findings,
     };
     use rustc_span::{BytePos, Span};
     use sniff_test_core::artifact::{SourceFileFact, SourceFileId, SourceRangeFact};
@@ -916,42 +694,6 @@ mod tests {
     use sniff_test_core::report_model::{
         EffectFindingClass, UnresolvedCallCoverage, UnresolvedCallMechanism, UnresolvedCallSite,
     };
-
-    #[test]
-    fn colliding_finding_codes_probe_the_next_free_code() {
-        let mut hashes = ["123456aaaa", "123456bbbb", "876543cccc"]
-            .into_iter()
-            .map(|hash| (hash.to_owned(), String::new()))
-            .collect();
-        assign_finding_suffixes(&mut hashes);
-        assert_eq!(hashes["123456aaaa"], "123456");
-        assert_eq!(hashes["123456bbbb"], "123457");
-        assert_eq!(hashes["876543cccc"], "876543");
-    }
-
-    #[test]
-    fn colliding_root_codes_remain_unique() {
-        let hashes = [
-            ("example::first".to_owned(), "12340000".to_owned()),
-            ("example::second".to_owned(), "1234ffff".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let codes = assign_root_codes(hashes).unwrap();
-        assert_eq!(codes["example::first"], "1234");
-        assert_eq!(codes["example::second"], "1235");
-    }
-
-    #[test]
-    fn root_code_uses_the_item_local_hash() {
-        let codes = trace_root_codes([
-            ("example::first".to_owned(), 0x1234_0000_0000_0001),
-            ("example::second".to_owned(), 0x5678_0000_0000_0002),
-        ])
-        .unwrap();
-        assert_eq!(codes["example::first"], "1234");
-        assert_eq!(codes["example::second"], "5678");
-    }
 
     fn test_config() -> SniffTestConfig {
         SniffTestConfig {
@@ -965,11 +707,10 @@ mod tests {
             &sniff_test_core::effects::EffectSelection::all(),
             config,
         );
-        super::resolve_findings_with_root_codes(
+        super::resolve_findings(
             findings,
             config,
             &effects,
-            &std::collections::BTreeMap::new(),
             &std::collections::BTreeMap::new(),
         )
     }
@@ -1009,22 +750,10 @@ mod tests {
     }
 
     #[test]
-    fn owned_human_aggregation_moves_trace_storage() {
-        let mut finding = indexed_human_finding(0);
-        finding.finding.trace = vec!["first".to_owned().into(), "second".to_owned().into()];
-        let storage = finding.finding.trace.as_ptr();
-        let output = super::aggregate_human_findings_owned(vec![finding]);
-        assert_eq!(output[0].finding.trace.as_ptr(), storage);
-        assert_eq!(output[0].finding.trace.len(), 2);
-    }
-
-    #[test]
     fn indexed_human_groups_preserve_collisions_replacement_and_messages() {
         let mut long = indexed_human_finding(0);
-        long.finding.trace = vec!["first".to_owned().into(), "second".to_owned().into()];
         long.finding.diagnostic.messages = vec![DiagnosticMessage::Note("long".into())];
         let mut short = long.clone();
-        short.finding.trace.clear();
         short.finding.diagnostic.message = "short representative".into();
         short.finding.diagnostic.messages = vec![DiagnosticMessage::Note("short".into())];
         let distinct = indexed_human_finding(1);
@@ -1038,8 +767,6 @@ mod tests {
             super::aggregate_human_findings_with(&input, |_| 0, super::same_human_source);
         assert_eq!(normal, collided);
         assert_eq!(normal.len(), 2);
-        assert_eq!(normal[0].finding.diagnostic.message, "short representative");
-        assert!(normal[0].finding.trace.is_empty());
         assert_eq!(
             normal[0].finding.diagnostic.messages,
             vec![
@@ -1261,14 +988,10 @@ mod tests {
         let effect_span = Span::with_root_ctxt(BytePos(40), BytePos(50));
         let first_root_span = Span::with_root_ctxt(BytePos(100), BytePos(120));
         let second_root_span = Span::with_root_ctxt(BytePos(130), BytePos(150));
-        let at_root = |root: &str, root_span: Span, trace: &[&str]| {
+        let at_root = |root: &str, root_span: Span| {
             let mut finding = finding(effect("panic", EffectFindingClass::ConcreteInvocation))
                 .with_source_order(Some(&source), Some(&range));
             finding.root = Some(root.to_owned());
-            finding.trace = trace
-                .iter()
-                .map(|step| std::sync::Arc::new((*step).to_owned()))
-                .collect();
             finding.diagnostic.message = format!("representative for {root}");
             finding.diagnostic.span = Some(root_span);
             finding
@@ -1294,10 +1017,10 @@ mod tests {
                 finding,
             }
         };
-        let long = at_root("sample::first", first_root_span, &["one", "two"]);
-        let short = at_root("sample::second", second_root_span, &["one"]);
+        let first = at_root("sample::first", first_root_span);
+        let second = at_root("sample::second", second_root_span);
 
-        let aggregated = aggregate_human_findings(&[long, short]);
+        let aggregated = aggregate_human_findings(&[first, second]);
 
         assert_eq!(aggregated.len(), 2);
         assert_eq!(
@@ -1421,7 +1144,7 @@ mod tests {
             byte_end: 50,
         };
         let effect_span = Span::with_root_ctxt(BytePos(40), BytePos(50));
-        let at_root = |root: &str, local_span: Span, trace: &[&str]| {
+        let at_root = |root: &str, local_span: Span| {
             let mut finding = finding(effect("panic", EffectFindingClass::DocumentedObligation))
                 .with_source_order(Some(&source), Some(&range));
             finding.owner = Some(FindingOwner {
@@ -1436,10 +1159,6 @@ mod tests {
             finding.diagnostic.span = Some(local_span);
             finding.source_evidence = Some(SourceEvidence::VerifiedAbsent);
             finding.justification_marker = Some(String::from("PANIC"));
-            finding.trace = trace
-                .iter()
-                .map(|step| std::sync::Arc::new((*step).to_owned()))
-                .collect();
             finding.diagnostic.messages = vec![
                 DiagnosticMessage::Note(format!("reachable from `{root}` to `push`")),
                 DiagnosticMessage::SpanAlternativeHelp(local_span, format!("guard `{root}`")),
@@ -1452,9 +1171,9 @@ mod tests {
         let first_span = Span::with_root_ctxt(BytePos(100), BytePos(120));
         let second_span = Span::with_root_ctxt(BytePos(130), BytePos(150));
         let diagnostics = aggregate_human_findings(&[
-            at_root("sample::ensure", first_span, &["long", "path"]),
-            at_root("sample::insert", second_span, &["short"]),
-            at_root("sample::ensure", first_span, &["short"]),
+            at_root("sample::ensure", first_span),
+            at_root("sample::insert", second_span),
+            at_root("sample::ensure", first_span),
         ]);
 
         assert_eq!(diagnostics.len(), 2);
@@ -1511,14 +1230,8 @@ mod tests {
         let effect_span = Span::with_root_ctxt(BytePos(40), BytePos(50));
         let at_call = |call: u32, local_span: Span, label: &str| {
             let mut finding = finding(effect("panic", EffectFindingClass::DocumentedObligation))
-                .with_source_order(Some(&source), Some(&range))
-                .with_trace_order(vec![std::sync::Arc::new(FindingTraceStepOrder::new(
-                    None,
-                    None,
-                    call,
-                    (0, 0),
-                    "sample::root",
-                ))]);
+                .with_source_order(Some(&source), Some(&range));
+            finding.anchor_span = Some(call.to_string());
             finding.owner = Some(FindingOwner {
                 scope: OwnerScope::Dependency,
                 crate_name: Some(String::from("dependency")),
@@ -1581,11 +1294,6 @@ mod tests {
         finding.diagnostic.message =
             String::from("function `sample::api` has an undocumented panic path");
         finding.diagnostic.span = Some(root_span);
-        finding.trace = vec![
-            "sample::api --direct-call-> core::panicking::panic_fmt"
-                .to_owned()
-                .into(),
-        ];
         finding
             .diagnostic
             .messages
@@ -1719,7 +1427,6 @@ mod tests {
             "indexical::bitset::bitvec::<impl indexical::bitset::BitSet for bitvec::vec::BitVec>::intersect",
         ));
         finding.target = Some(target.clone());
-        finding.trace = vec!["canonical trace".to_owned().into()];
         finding.reason = format!(
             "dependency crate `bitvec` has no recorded `// PANIC:` justification for call to `{target}` with a `# Panics` obligation"
         );
@@ -1762,43 +1469,6 @@ mod tests {
     }
 
     #[test]
-    fn full_trace_steps_keep_canonical_paths() {
-        let mut finding = finding(effect("panic", EffectFindingClass::ConcreteInvocation));
-        finding.root = Some(String::from("sample::api"));
-        finding.target = Some(String::from("core::panicking::panic_fmt"));
-        finding.trace = vec!["canonical trace".to_owned().into()];
-        finding.reason = String::from(
-            "panic invocation to `core::panicking::panic_fmt` has no recorded evidence",
-        );
-        let trace_span = Span::with_root_ctxt(BytePos(20), BytePos(30));
-        finding
-            .diagnostic
-            .messages
-            .push(DiagnosticMessage::SpanNote(
-                trace_span,
-                String::from(
-                    "effect trace step 1/1 (public root -> effect source): sample::api --direct-call-> core::panicking::panic_fmt",
-                ),
-            ));
-        let resolved = ResolvedFinding {
-            level: LintLevel::Deny,
-            finding,
-        };
-
-        let aggregated = aggregate_human_findings(&[resolved]);
-
-        assert_eq!(
-            aggregated[0].finding.diagnostic.messages,
-            [DiagnosticMessage::SpanNote(
-                trace_span,
-                String::from(
-                    "effect trace step 1/1 (public root -> effect source): sample::api --direct-call-> core::panicking::panic_fmt"
-                )
-            )]
-        );
-    }
-
-    #[test]
     fn human_findings_leave_non_source_diagnostics_unchanged() {
         let root_span = Span::with_root_ctxt(BytePos(100), BytePos(120));
         let at_root = |kind| {
@@ -1820,37 +1490,6 @@ mod tests {
         let aggregated = aggregate_human_findings(&resolved);
 
         assert_eq!(aggregated, resolved);
-    }
-
-    #[test]
-    fn full_stack_trace_hint_is_removed_from_every_human_finding() {
-        let hint = DiagnosticMessage::Note(String::from(FULL_STACK_TRACE_HINT));
-        let other = DiagnosticMessage::Note(String::from("other note"));
-        let resolved = |messages| ResolvedFinding {
-            level: LintLevel::Warn,
-            finding: Finding {
-                diagnostic: FindingDiagnostic {
-                    span: None,
-                    second_primary_span: None,
-                    message: String::from("test finding"),
-                    messages,
-                },
-                ..finding(effect("panic", EffectFindingClass::ConcreteInvocation))
-            },
-        };
-        let mut findings = [
-            resolved(vec![
-                hint,
-                DiagnosticMessage::FullStackTraceHint,
-                other.clone(),
-            ]),
-            resolved(vec![DiagnosticMessage::FullStackTraceHint]),
-        ];
-
-        assert!(take_full_stack_trace_hint(&mut findings));
-        assert_eq!(findings[0].finding.diagnostic.messages, [other]);
-        assert!(findings[1].finding.diagnostic.messages.is_empty());
-        assert!(!take_full_stack_trace_hint(&mut findings));
     }
 
     #[test]
@@ -1897,7 +1536,7 @@ mod tests {
     }
 
     #[test]
-    fn human_findings_do_not_merge_distinct_obligation_states_or_limit_reports() {
+    fn human_findings_do_not_merge_distinct_obligation_states_or_incomplete_reports() {
         let source = SourceFileFact {
             logical_path: None,
             id: SourceFileId::new("source-id"),

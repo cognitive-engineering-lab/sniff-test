@@ -4,6 +4,7 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:6:5: 6:18",
     "effect": "panic",
     "finding": "concrete-operation",
     "function": "suppression::reported_index",
@@ -21,10 +22,6 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:6:5: 6:18",
-    "trace": [
-      "src/lib.rs:6:5: 6:18: suppression::reported_index --effect-operation-> bounds check"
-    ],
-    "trace-id": "000025178c"
+    "span": "src/lib.rs:6:5: 6:18"
   }
 ]

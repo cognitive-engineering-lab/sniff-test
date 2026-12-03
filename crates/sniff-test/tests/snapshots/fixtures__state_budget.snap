@@ -4,20 +4,26 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:13:5: 13:19",
+    "containment-span": "src/lib.rs:13:5: 13:19",
     "effect": "panic",
-    "finding": "analysis-incomplete",
+    "finding": "concrete-invocation",
+    "function": "state_budget::step_two",
     "kind": "effect",
-    "level": "deny",
-    "reason": "panic effect tracing exhausted the per-seed `[analysis].trace-state-budget` (2) at frontier `state_budget::step_one`",
+    "level": "warn",
+    "operation": "configured-invocation",
+    "owner": {
+      "crate": "state_budget",
+      "scope": "workspace"
+    },
+    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
     "root": "state_budget::deep_chain",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:12:1: 12:30",
-    "span": "src/lib.rs:4:1: 4:24",
-    "target": "state_budget::step_one",
-    "trace": [
-      "src/lib.rs:13:5: 13:19: state_budget::deep_chain --direct-call-> state_budget::step_one",
-      "src/lib.rs:5:5: 5:19: state_budget::step_one --direct-call-> state_budget::step_two"
-    ],
-    "trace-id": "0000aef9dd"
+    "source-evidence": {
+      "status": "verified-absent"
+    },
+    "span": "src/lib.rs:9:5: 9:38",
+    "target": "core::panicking::panic_fmt"
   }
 ]

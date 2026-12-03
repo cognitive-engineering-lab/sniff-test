@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:22:20: 22:41",
+    "containment-span": "src/lib.rs:22:20: 22:41",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "chain_markers::marked_and_unmarked_chain_links",
@@ -21,13 +23,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:22:20: 22:41",
-    "target": "chain_markers::Widget::risky",
-    "trace": [
-      "src/lib.rs:22:20: 22:41: chain_markers::marked_and_unmarked_chain_links --direct-call-> chain_markers::Widget::risky"
-    ],
-    "trace-id": "000031899d"
+    "target": "chain_markers::Widget::risky"
   },
   {
+    "anchor-span": "src/lib.rs:28:20: 28:34",
+    "containment-span": "src/lib.rs:28:20: 28:34",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "chain_markers::whole_statement_marker_is_ambiguous",
@@ -41,10 +41,6 @@ expression: "report[\"findings\"]"
     "root": "chain_markers::whole_statement_marker_is_ambiguous",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:26:1: 26:68",
-    "span": "src/lib.rs:27:1: 28:1",
-    "trace": [
-      "src/lib.rs:28:20: 28:34: chain_markers::whole_statement_marker_is_ambiguous --direct-call-> chain_markers::Widget::risky"
-    ],
-    "trace-id": "0001c0b689"
+    "span": "src/lib.rs:27:1: 28:1"
   }
 ]

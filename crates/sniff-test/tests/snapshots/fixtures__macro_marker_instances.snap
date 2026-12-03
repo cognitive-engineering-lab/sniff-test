@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:19:14: 19:23",
+    "containment-span": "src/lib.rs:19:14: 19:23",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "macro_marker_instances::direct_call_requires_justification",
@@ -21,10 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:19:14: 19:23",
-    "target": "macro_marker_instances::perform",
-    "trace": [
-      "src/lib.rs:19:14: 19:23: macro_marker_instances::direct_call_requires_justification --direct-call-> macro_marker_instances::perform"
-    ],
-    "trace-id": "0000dcbf22"
+    "target": "macro_marker_instances::perform"
   }
 ]

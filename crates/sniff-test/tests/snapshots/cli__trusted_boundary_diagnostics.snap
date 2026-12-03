@@ -7,7 +7,7 @@ stdout:
 <empty>
 stderr:
     Checking trusted-boundaries v0.1.0 ([FIXTURE])
-warning: [0000814a0f] [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_through_fn_pointer` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_through_fn_pointer` has incomplete panic coverage
   --> src/lib.rs:24:5
    |
 24 |     helper(flag);
@@ -19,10 +19,9 @@ note: panic coverage is incomplete here: unresolved function-pointer call target
 24 |     helper(flag);
    |     ^^^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `trusted_through_fn_pointer` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [00001afd5e] [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_through_fn_pointer` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_through_fn_pointer` has incomplete safety coverage
   --> src/lib.rs:24:5
    |
 24 |     helper(flag);
@@ -34,10 +33,9 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
 24 |     helper(flag);
    |     ^^^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `trusted_through_fn_pointer` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [00019c92e6] [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_unresolved_wrapper` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_unresolved_wrapper` has incomplete panic coverage
   --> src/lib.rs:77:5
    |
 77 |     callback();
@@ -49,10 +47,9 @@ note: panic coverage is incomplete here: unresolved function-pointer call target
 77 |     callback();
    |     ^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `trusted_unresolved_wrapper` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [0001aa1718] [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_unresolved_wrapper` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_unresolved_wrapper` has incomplete safety coverage
   --> src/lib.rs:77:5
    |
 77 |     callback();
@@ -64,10 +61,9 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
 77 |     callback();
    |     ^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `trusted_unresolved_wrapper` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [0002e513b7] [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_unsafe_through_fn_pointer` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_unsafe_through_fn_pointer` has incomplete panic coverage
   --> src/lib.rs:33:14
    |
 33 |     unsafe { helper() }
@@ -79,10 +75,9 @@ note: panic coverage is incomplete here: unresolved function-pointer call target
 33 |     unsafe { helper() }
    |              ^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `trusted_unsafe_through_fn_pointer` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [00028b97c8] function `trusted_unsafe_through_fn_pointer` may have safety effect
+warning: function `trusted_unsafe_through_fn_pointer` may have safety effect
   --> src/lib.rs:31:1
    |
 31 | pub fn trusted_unsafe_through_fn_pointer(use_trusted: bool, unknown: unsafe fn()) {
@@ -99,7 +94,7 @@ note: `trusted_unsafe_through_fn_pointer` reaches `opaque function pointer` here
    = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `trusted_unsafe_through_fn_pointer` can have safety effect, add a `# Safety` section
 
-warning: [0002cdc908] [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_unsafe_through_fn_pointer` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_unsafe_through_fn_pointer` has incomplete safety coverage
   --> src/lib.rs:33:14
    |
 33 |     unsafe { helper() }
@@ -111,10 +106,9 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
 33 |     unsafe { helper() }
    |              ^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `trusted_unsafe_through_fn_pointer` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [0003f2fde4] [sniff-test::safety::undocumented-invocation] call to `unsafe_helper` may produce the safety effect, but `unsafe_helper` has no documented `# Safety` obligation
+warning: [sniff-test::safety::undocumented-invocation] call to `unsafe_helper` may produce the safety effect, but `unsafe_helper` has no documented `# Safety` obligation
   --> src/lib.rs:28:14
    |
 28 |     unsafe { unsafe_helper() }
@@ -122,7 +116,7 @@ warning: [0003f2fde4] [sniff-test::safety::undocumented-invocation] call to `uns
    |
    = help: document the callee's caller obligations under a `# Safety` section
 
-warning: [00043cfe72] function `trusted_with_docs` may have panic effect
+warning: function `trusted_with_docs` may have panic effect
   --> src/lib.rs:5:1
    |
  5 | pub fn trusted_with_docs(flag: bool) {
@@ -146,7 +140,7 @@ note: `trusted_doc_helper` has documented `# Panics` obligation
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `trusted_with_docs` can have panic effect, add a `# Panics` section
 
-warning: [0005cdbe72] [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::untrusted_unresolved_wrapper` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::untrusted_unresolved_wrapper` has incomplete panic coverage
   --> src/lib.rs:81:5
    |
 81 |     callback();
@@ -158,10 +152,9 @@ note: panic coverage is incomplete here: unresolved function-pointer call target
 81 |     callback();
    |     ^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `untrusted_unresolved_wrapper` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [0005c6c289] [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::untrusted_unresolved_wrapper` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::untrusted_unresolved_wrapper` has incomplete safety coverage
   --> src/lib.rs:81:5
    |
 81 |     callback();
@@ -173,10 +166,7 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
 81 |     callback();
    |     ^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `untrusted_unresolved_wrapper` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-note: run `cargo sniff-test --explain <trace-id>` to see more details
-note: set `show-full-stack-trace = true` under `[analysis]` in sniff-test.toml to show every reachability step
 warning: `trusted-boundaries` (lib) generated 11 warnings
     Finished `release` profile [optimized] target(s) in [TIME]

@@ -118,21 +118,11 @@ unsafe-operation or unsafe-scope facts; the overlay only relays calls back into
 managed bodies. Broad trusted globs assume complete documentation and can hide
 undocumented effects.
 
-### Depth and state budgets bound workspace interpretation
+### Workspace propagation reaches a fixed point
 
-Each selected report root and effect is traced across the composed workspace.
-Each source path follows at most
-`[analysis] max-trace-depth`
-propagation edges from one source (default 256). A separate
-`trace-state-budget` bounds accepted trace states per concrete effect seed or
-documented contract (default 10,000). A concrete-to-contract handoff starts
-at depth zero with a fresh contract budget. Handoffs between documented
-obligations retain their depth and budget. One function can consume more than
-one state when different comment obligations remain. Dependency extraction is
-root-independent and has neither workspace-policy limit. Reaching either
-limit emits the corresponding
-`panic-analysis-incomplete` or `safety-analysis-incomplete` finding, denied by
-default; the unvisited region remains unknown.
+Propagation tracks each effect source, report root, and remaining obligations.
+It revisits a function when the effect state or a surviving diagnostic endpoint
+changes. Recursive calls terminate when they stop contributing new states.
 
 ### Missing managed bodies are incomplete analysis
 

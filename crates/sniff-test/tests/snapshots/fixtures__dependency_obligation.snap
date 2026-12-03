@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:2:5: 2:44",
+    "containment-span": "src/lib.rs:2:5: 2:44",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dependency_app::call_dependency",
@@ -21,10 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:44",
-    "target": "dependency_obligation::documented",
-    "trace": [
-      "src/lib.rs:2:5: 2:44: dependency_app::call_dependency --direct-call-> dependency_obligation::documented"
-    ],
-    "trace-id": "0000ee6508"
+    "target": "dependency_obligation::documented"
   }
 ]

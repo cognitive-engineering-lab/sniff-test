@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:3:5: 3:20",
+    "containment-span": "src/lib.rs:3:5: 3:20",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "closure_call_graph::basic_closure_panics::{closure#0}",
@@ -22,14 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:20: 2:44",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:3:5: 3:20: closure_call_graph::basic_closure_panics --direct-call-> closure_call_graph::calls_fn",
-      "src/lib.rs:12:5: 12:15: closure_call_graph::calls_fn --direct-call-> closure_call_graph::basic_closure_panics::{closure#0}",
-      "src/lib.rs:2:20: 2:44: closure_call_graph::basic_closure_panics::{closure#0} --macro-expansion-> macro std::macros::panic",
-      "src/lib.rs:2:20: 2:44: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "00005cc698"
+    "target": "core::panicking::panic_fmt"
   }
 ]

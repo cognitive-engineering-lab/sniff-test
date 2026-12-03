@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:12:5: 12:29",
+    "containment-span": "src/lib.rs:12:5: 12:29",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "effect_marker_paths::converging_panic_effect",
@@ -22,17 +24,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:19",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:12:5: 12:29: effect_marker_paths::converging_panic_paths_preserve_uncovered_route --direct-call-> effect_marker_paths::uncovered_panic_branch",
-      "src/lib.rs:6:5: 6:30: effect_marker_paths::uncovered_panic_branch --direct-call-> effect_marker_paths::converging_panic_effect",
-      "src/lib.rs:2:5: 2:19: effect_marker_paths::converging_panic_effect --macro-expansion-> macro std::macros::panic",
-      "src/lib.rs:2:5: 2:19: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "000050f7e4"
+    "target": "core::panicking::panic_fmt"
   },
   {
+    "anchor-span": "src/lib.rs:26:14: 26:46",
+    "containment-span": "src/lib.rs:26:14: 26:46",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "effect_marker_paths::converging_safety_effect",
@@ -50,15 +46,11 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:16:14: 16:22",
-    "trace": [
-      "src/lib.rs:26:14: 26:46: effect_marker_paths::converging_safety_paths_preserve_uncovered_route --direct-call-> effect_marker_paths::uncovered_safety_branch",
-      "src/lib.rs:20:5: 20:38: effect_marker_paths::uncovered_safety_branch --direct-call-> effect_marker_paths::converging_safety_effect",
-      "src/lib.rs:16:14: 16:22: effect_marker_paths::converging_safety_effect --effect-operation-> raw pointer dereference"
-    ],
-    "trace-id": "00013efd3b"
+    "span": "src/lib.rs:16:14: 16:22"
   },
   {
+    "anchor-span": "src/lib.rs:93:25: 93:49",
+    "containment-span": "src/lib.rs:93:25: 93:49",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "effect_marker_paths::let_else_marker_does_not_cover_the_else_body",
@@ -73,13 +65,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:90:1: 90:77",
     "span": "src/lib.rs:93:25: 93:49",
-    "target": "effect_marker_paths::multiline_unsafe_value",
-    "trace": [
-      "src/lib.rs:93:25: 93:49: effect_marker_paths::let_else_marker_does_not_cover_the_else_body --direct-call-> effect_marker_paths::multiline_unsafe_value"
-    ],
-    "trace-id": "0002ddf1af"
+    "target": "effect_marker_paths::multiline_unsafe_value"
   },
   {
+    "anchor-span": "src/lib.rs:83:19: 83:43",
+    "containment-span": "src/lib.rs:83:19: 83:43",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "effect_marker_paths::marker_does_not_cross_an_intervening_statement",
@@ -94,13 +84,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:79:1: 79:62",
     "span": "src/lib.rs:83:19: 83:43",
-    "target": "effect_marker_paths::multiline_unsafe_value",
-    "trace": [
-      "src/lib.rs:83:19: 83:43: effect_marker_paths::marker_does_not_cross_an_intervening_statement --direct-call-> effect_marker_paths::multiline_unsafe_value"
-    ],
-    "trace-id": "0003c28649"
+    "target": "effect_marker_paths::multiline_unsafe_value"
   },
   {
+    "anchor-span": "src/lib.rs:102:18: 102:42",
+    "containment-span": "src/lib.rs:102:18: 102:42",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "effect_marker_paths::marker_on_an_ordinary_enclosing_block_does_not_cover_its_tail",
@@ -115,13 +103,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:98:1: 98:85",
     "span": "src/lib.rs:102:18: 102:42",
-    "target": "effect_marker_paths::multiline_unsafe_value",
-    "trace": [
-      "src/lib.rs:102:18: 102:42: effect_marker_paths::marker_on_an_ordinary_enclosing_block_does_not_cover_its_tail --direct-call-> effect_marker_paths::multiline_unsafe_value"
-    ],
-    "trace-id": "0004130f8b"
+    "target": "effect_marker_paths::multiline_unsafe_value"
   },
   {
+    "anchor-span": "src/lib.rs:71:19: 71:43",
+    "containment-span": "src/lib.rs:71:19: 71:43",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "effect_marker_paths::multiline_let_else_marker_applies_to_containing_statement",
@@ -136,13 +122,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:68:1: 68:73",
     "span": "src/lib.rs:71:19: 71:43",
-    "target": "effect_marker_paths::multiline_unsafe_value",
-    "trace": [
-      "src/lib.rs:71:19: 71:43: effect_marker_paths::multiline_let_else_marker_applies_to_containing_statement --direct-call-> effect_marker_paths::multiline_unsafe_value"
-    ],
-    "trace-id": "0005db912d"
+    "target": "effect_marker_paths::multiline_unsafe_value"
   },
   {
+    "anchor-span": "src/lib.rs:43:5: 43:28",
+    "containment-span": "src/lib.rs:43:5: 43:28",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "effect_marker_paths::uncovered_panic_inner",
@@ -161,16 +145,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:39:5: 39:56",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:43:5: 43:28: effect_marker_paths::transitive_panic_path_exposes_uncovered_effect --direct-call-> effect_marker_paths::uncovered_panic_inner",
-      "src/lib.rs:39:5: 39:56: effect_marker_paths::uncovered_panic_inner --macro-expansion-> macro std::macros::panic",
-      "src/lib.rs:39:5: 39:56: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "00060b6ee2"
+    "target": "core::panicking::panic_fmt"
   },
   {
+    "anchor-span": "src/lib.rs:60:5: 60:36",
+    "containment-span": "src/lib.rs:60:5: 60:36",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "effect_marker_paths::uncovered_safety_inner",
@@ -188,11 +167,6 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:56:14: 56:22",
-    "trace": [
-      "src/lib.rs:60:5: 60:36: effect_marker_paths::transitive_safety_path_exposes_uncovered_effect --direct-call-> effect_marker_paths::uncovered_safety_inner",
-      "src/lib.rs:56:14: 56:22: effect_marker_paths::uncovered_safety_inner --effect-operation-> raw pointer dereference"
-    ],
-    "trace-id": "0007993c26"
+    "span": "src/lib.rs:56:14: 56:22"
   }
 ]

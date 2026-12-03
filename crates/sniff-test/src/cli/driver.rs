@@ -6,23 +6,21 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
-use sniff_test_core::artifact::{EffectKey, StableDefPathHash};
+use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::ArtifactScope;
 use sniff_test_core::config::SniffTestConfig;
 use sniff_test_core::effects::EffectSelection;
-use sniff_test_core::namespace::canonical_namespace;
-use sniff_test_core::report::TraceProjection;
 use sniff_test_core::report_roots::select_report_roots_with_items;
 use sniff_test_effects::selected_effect_objects;
 
 use super::args::{CrateOutputScope, MessageFormat, SniffTestArgs};
 use super::lints::{collect_item_lints, fulfill_item_expectations};
 use super::plugin::rustc_version;
-use sniff_test_diagnostics::findings::{collect_report_root_findings, trace_root_codes};
+use sniff_test_diagnostics::findings::collect_report_root_findings;
 use sniff_test_diagnostics::interpretation::interpret_workspace;
 use sniff_test_diagnostics::output::{
-    build_report_with_item_lints, emit_explanation, emit_human_diagnostics,
-    emit_human_diagnostics_owned, emit_json_report, emit_tool_error,
+    build_report_with_item_lints, emit_human_diagnostics, emit_human_diagnostics_owned,
+    emit_json_report, emit_tool_error,
 };
 
 #[allow(
@@ -92,58 +90,24 @@ pub(crate) fn analyze_crate(
             return;
         }
     };
-    let mut selection = early_selection.unwrap_or_else(|| {
+    let selection = early_selection.unwrap_or_else(|| {
         select_report_roots_with_items(tcx, &config.analysis, &item_lints.roots)
     });
-    let root_codes = match trace_root_codes(selection.roots.iter().map(|root| {
-        (
-            canonical_namespace(tcx, root.def_id()),
-            StableDefPathHash::from_def_id(tcx, root.def_id()).local_hash(),
-        )
-    })) {
-        Ok(codes) => codes,
-        Err(error) => {
-            emit_tool_error(tcx, error);
-            return;
-        }
-    };
-    if let Some(trace_id) = &args.explain {
-        let prefix = &trace_id[..4];
-        selection.roots.retain(|root| {
-            root_codes
-                .get(&canonical_namespace(tcx, root.def_id()))
-                .is_some_and(|code| code == prefix)
-        });
-        if selection.roots.is_empty() {
-            return;
-        }
-    }
     let crate_name = analysis.crate_name.clone();
     let emit_diagnostics = args.under_cargo || args.message_format == MessageFormat::Human;
-    let projection = if args.explain.is_some()
-        || (args.message_format == MessageFormat::Human && !config.analysis.show_full_stack_trace)
-    {
-        TraceProjection::Compact
-    } else {
-        TraceProjection::Full
-    };
-    let interpret = |projection| {
-        interpret_workspace(
-            tcx,
-            &analysis.facts,
-            analysis.local_stable_crate_id,
-            &analysis.dependencies,
-            metadata_loader,
-            &selection.roots,
-            config,
-            projection,
-            package.version.as_deref(),
-            &effects,
-            &cli_effects,
-            &item_effects,
-        )
-    };
-    let interpreted_findings = match interpret(projection) {
+    let interpreted_findings = match interpret_workspace(
+        tcx,
+        &analysis.facts,
+        analysis.local_stable_crate_id,
+        &analysis.dependencies,
+        metadata_loader,
+        &selection.roots,
+        config,
+        package.version.as_deref(),
+        &effects,
+        &cli_effects,
+        &item_effects,
+    ) {
         Ok(findings) => findings,
         Err(error) => {
             emit_tool_error(tcx, format!("failed to trace effects: {error}"));
@@ -160,64 +124,22 @@ pub(crate) fn analyze_crate(
         &crate_name,
     );
     findings.extend(interpreted_findings);
-    if args.explain.is_none() {
-        fulfill_item_expectations(tcx, &item_lints.expectations, &findings);
-    }
-    let mut report = build_report_with_item_lints(
+    fulfill_item_expectations(tcx, &item_lints.expectations, &findings);
+    let report = build_report_with_item_lints(
         crate_name,
         rustc_version,
         config,
         &effects,
         findings,
         &item_lints.levels,
-        &root_codes,
     );
-    if let Some(trace_id) = &args.explain {
-        if let Some(selected) = report
-            .findings
-            .iter_mut()
-            .find(|item| item.finding.trace_id.as_ref() == Some(trace_id))
-            && let Some(ticket) = selected.finding.witness
-        {
-            let replay = match interpret(TraceProjection::Replay(ticket)) {
-                Ok(findings) => findings,
-                Err(error) => {
-                    emit_tool_error(tcx, format!("failed to replay effect: {error}"));
-                    return;
-                }
-            };
-            let original = &selected.finding;
-            let Some(mut finding) = replay.into_iter().find(|candidate| {
-                candidate.witness == Some(ticket)
-                    && candidate.root == original.root
-                    && candidate.kind == original.kind
-                    && candidate.reason == original.reason
-                    && candidate.source_order == original.source_order
-                    && candidate.target == original.target
-                    && candidate.requirements == original.requirements
-                    && candidate.missing_requirements == original.missing_requirements
-            }) else {
-                emit_tool_error(tcx, "the selected diagnostic witness could not be replayed");
-                return;
-            };
-            finding.trace_id = selected.finding.trace_id.take();
-            selected.finding = finding;
-        }
-        if emit_explanation(tcx, &report, trace_id)
-            && let Some(marker) = &args.explain_match_marker
-            && let Err(error) = std::fs::write(marker, "matched")
-        {
-            emit_tool_error(tcx, format!("failed to record explained trace: {error}"));
-        }
-        return;
-    }
     if args.message_format == MessageFormat::Json {
         if emit_diagnostics {
-            emit_human_diagnostics(tcx, &report, &args.explicit_effects);
+            emit_human_diagnostics(tcx, &report);
         }
         emit_json_report(&report);
     } else if emit_diagnostics {
-        emit_human_diagnostics_owned(tcx, report, &args.explicit_effects);
+        emit_human_diagnostics_owned(tcx, report);
     }
 }
 

@@ -7,7 +7,7 @@ stdout:
 <empty>
 stderr:
     Checking indirect-calls v0.1.0 ([FIXTURE])
-warning: [0000800cd5] function `call_documented` may have panic effect
+warning: function `call_documented` may have panic effect
   --> src/lib.rs:10:1
    |
 10 | pub fn call_documented<T: Risky>(value: &T, flag: bool) {
@@ -32,7 +32,7 @@ note: `documented` has documented `# Panics` obligation
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `call_documented` can have panic effect, add a `# Panics` section
 
-warning: [0000af5646] [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_documented` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_documented` has incomplete safety coverage
   --> src/lib.rs:11:5
    |
 11 |     value.documented(flag);
@@ -44,10 +44,9 @@ note: safety coverage is incomplete here: unresolved generic-dispatch call targe
 11 |     value.documented(flag);
    |     ^^^^^^^^^^^^^^^^^^^^^^
    = note: the call to `indirect_calls::Risky::documented` uses generic dispatch
-   = note: reachable from `call_documented` to `documented`
    = help: document caller-visible `# Safety` obligations on the trait method declaration
 
-warning: [00014a0186] [sniff-test::panic::unresolved-call-target] function `indirect_calls::call_dyn` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `indirect_calls::call_dyn` has incomplete panic coverage
   --> src/lib.rs:19:5
    |
 19 |     value.undocumented(flag);
@@ -59,10 +58,9 @@ note: panic coverage is incomplete here: unresolved dynamic-dispatch call target
 19 |     value.undocumented(flag);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    = note: the call to `indirect_calls::Risky::undocumented` uses dynamic dispatch
-   = note: reachable from `call_dyn` to `undocumented`
    = help: document caller-visible `# Panics` obligations on the trait method declaration
 
-warning: [0001e30d3c] [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_dyn` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_dyn` has incomplete safety coverage
   --> src/lib.rs:19:5
    |
 19 |     value.undocumented(flag);
@@ -74,10 +72,9 @@ note: safety coverage is incomplete here: unresolved dynamic-dispatch call targe
 19 |     value.undocumented(flag);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    = note: the call to `indirect_calls::Risky::undocumented` uses dynamic dispatch
-   = note: reachable from `call_dyn` to `undocumented`
    = help: document caller-visible `# Safety` obligations on the trait method declaration
 
-warning: [00024bf037] [sniff-test::panic::unresolved-call-target] function `indirect_calls::call_pointer` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `indirect_calls::call_pointer` has incomplete panic coverage
   --> src/lib.rs:23:5
    |
 23 |     callee(flag);
@@ -89,10 +86,9 @@ note: panic coverage is incomplete here: unresolved function-pointer call target
 23 |     callee(flag);
    |     ^^^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `call_pointer` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [00027470ed] [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_pointer` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_pointer` has incomplete safety coverage
   --> src/lib.rs:23:5
    |
 23 |     callee(flag);
@@ -104,10 +100,9 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
 23 |     callee(flag);
    |     ^^^^^^^^^^^^
    = note: this call uses a function pointer
-   = note: reachable from `call_pointer` to `indirect call through a function pointer`
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [000348d900] [sniff-test::panic::unresolved-call-target] function `indirect_calls::call_undocumented` has incomplete panic coverage
+warning: [sniff-test::panic::unresolved-call-target] function `indirect_calls::call_undocumented` has incomplete panic coverage
   --> src/lib.rs:15:5
    |
 15 |     value.undocumented(flag);
@@ -119,10 +114,9 @@ note: panic coverage is incomplete here: unresolved generic-dispatch call target
 15 |     value.undocumented(flag);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    = note: the call to `indirect_calls::Risky::undocumented` uses generic dispatch
-   = note: reachable from `call_undocumented` to `undocumented`
    = help: document caller-visible `# Panics` obligations on the trait method declaration
 
-warning: [0003cffdae] [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_undocumented` has incomplete safety coverage
+warning: [sniff-test::safety::unresolved-call-target] function `indirect_calls::call_undocumented` has incomplete safety coverage
   --> src/lib.rs:15:5
    |
 15 |     value.undocumented(flag);
@@ -134,10 +128,7 @@ note: safety coverage is incomplete here: unresolved generic-dispatch call targe
 15 |     value.undocumented(flag);
    |     ^^^^^^^^^^^^^^^^^^^^^^^^
    = note: the call to `indirect_calls::Risky::undocumented` uses generic dispatch
-   = note: reachable from `call_undocumented` to `undocumented`
    = help: document caller-visible `# Safety` obligations on the trait method declaration
 
-note: run `cargo sniff-test --explain <trace-id>` to see more details
-note: set `show-full-stack-trace = true` under `[analysis]` in sniff-test.toml to show every reachability step
 warning: `indirect-calls` (lib) generated 8 warnings
     Finished `release` profile [optimized] target(s) in [TIME]

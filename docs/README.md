@@ -72,12 +72,9 @@ overflow-checks = "profile" # profile | on | off
 inline-mir = "off"          # profile | on | off
 
 [analysis]
-show-full-stack-trace = false
 report-roots = "public"     # public | all | ["crate::path"]
 marker-probing = "macro-definition-first" # macro-definition-first | source-callsite
 effect-doc-matching = "any-justification" # any-justification | exact
-max-trace-depth = 256
-trace-state-budget = 10000 # states per concrete source or contract seed
 
 [contracts]
 override-files = [] # TOML files relative to sniff-test.toml
@@ -236,9 +233,10 @@ invocation-local resolution behavior.
 
 The `analysis-incomplete` key under each effect's `.coverage` section controls
 incomplete traversals and defaults to `allow`.
-These findings distinguish paths truncated by `max-trace-depth`, individual effect
-seeds that exhaust `trace-state-budget`, and reachable managed bodies that are absent from
-the linked artifact graph.
+These findings identify reachable managed bodies missing from the linked artifact graph.
+When upgrading an existing manifest to report format 23, remove
+`max-trace-depth`, `trace-state-budget`, and `show-full-stack-trace` from
+`[analysis]`. Propagation now runs to a fixed point and reports endpoint spans.
 
 Exact keys under `[panic.lints.operations]` override `[panic.lints].operation`
 for their assertion subtypes. Exact keys under `[safety.lints.operations]`
@@ -574,19 +572,19 @@ diagnostics stay on stderr. Only workspace rustc units emit sniff-test messages;
 dependency units cache facts silently. Each workspace unit emits at most one
 message with `"reason":"sniff-test-artifact"`. Reports have no dependency
 `scope`, cache identity, or dependency list because every public report is a
-workspace report. Reports use format version 17. A finding includes
-`root-span` alongside `root` when the selected function's source location is
-available and verified; `span` is the finding's effect location, and every
-`trace` entry is a call or effect edge. Source findings also include an `owner`
-with a conservative `workspace`, `dependency`, `toolchain`, or `unknown` scope,
-plus `source-evidence` that distinguishes `present`, `verified-absent`, and
-`unverified` marker evidence at the exact effect-source site. Markers encountered
-later in a trace are represented by the effect's remaining requirements; they
-do not change the source site's evidence status. Human diagnostics keep the
-effect source as the primary location; for external sources, a reachable
-workspace call may be shown separately as a place to contain that path. A
-matched API's surface contract uses the ordinary `documented-obligation`
-finding; the boundary does not create a separate finding class.
+workspace report. Reports use format version 23. When verified source locations are
+available, `root-span` identifies the report root and `span` identifies the
+effect source. The optional `anchor-span` identifies the outer call site,
+and `containment-span` identifies the workspace call where the caller can
+address the finding. Distinct actionable sites can share an effect source.
+
+Source findings include an `owner` with a `workspace`, `dependency`,
+`toolchain`, or `unknown` scope. The `source-evidence` field records
+whether marker evidence at the source was present, verified absent, or
+unverified. Markers encountered during propagation can discharge remaining
+requirements. The `documented-obligation` finding describes a matched API's
+surface contract.
+
 sniff-test records an invocation token only in workspace dep-info, so Cargo
 reruns report-producing workspace units on every invocation to reinterpret and
 validate cached facts while leaving otherwise-fresh dependency units untouched.
@@ -773,7 +771,7 @@ just cli
 ```
 
 They snapshot normalized rustc-style output, including compact traces,
-full-stack traces, verified cached-source snippets and fallback notes, SAFETY
+root call sites, verified cached-source snippets and fallback notes, SAFETY
 diagnostics, Cargo argument forwarding, and flat effect findings.
 
 Run all snapshot tests with stale-snapshot rejection via:

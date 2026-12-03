@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:4:5: 4:60",
+    "containment-span": "src/lib.rs:4:5: 4:60",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "partial_effect_requirements::misses_both_requirements",
@@ -28,11 +30,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:9:5: 9:43",
-    "target": "partial_effect_requirements::requires_initialized_exclusive_state",
-    "trace": [
-      "src/lib.rs:4:5: 4:60: partial_effect_requirements_app::partially_satisfies_requirements --direct-call-> partial_effect_requirements::misses_both_requirements",
-      "[FIXTURE]/dep/src/lib.rs:9:5: 9:43: partial_effect_requirements::misses_both_requirements --direct-call-> partial_effect_requirements::requires_initialized_exclusive_state"
-    ],
-    "trace-id": "000059d101"
+    "target": "partial_effect_requirements::requires_initialized_exclusive_state"
   }
 ]

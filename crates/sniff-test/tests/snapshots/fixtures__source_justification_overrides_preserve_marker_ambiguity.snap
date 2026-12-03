@@ -4,6 +4,7 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:27:13: 27:23",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "source_justification_overrides::ambiguous",

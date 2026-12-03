@@ -4,6 +4,7 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:2:6: 2:19",
     "effect": "panic",
     "finding": "concrete-operation",
     "function": "generic_roots::generic_index",
@@ -21,10 +22,6 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:2:6: 2:19",
-    "trace": [
-      "src/lib.rs:2:6: 2:19: generic_roots::generic_index --effect-operation-> bounds check"
-    ],
-    "trace-id": "0000a03b0e"
+    "span": "src/lib.rs:2:6: 2:19"
   }
 ]

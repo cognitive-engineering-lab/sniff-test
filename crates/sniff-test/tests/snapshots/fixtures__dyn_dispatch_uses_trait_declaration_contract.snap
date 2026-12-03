@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:24:5: 24:17",
+    "containment-span": "src/lib.rs:24:5: 24:17",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract",
@@ -21,13 +23,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:24:5: 24:17",
-    "target": "<dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run",
-    "trace": [
-      "src/lib.rs:24:5: 24:17: dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract --indirect-call-> <dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run"
-    ],
-    "trace-id": "00005a2a8e"
+    "target": "<dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run"
   },
   {
+    "anchor-span": "src/lib.rs:24:5: 24:17",
+    "containment-span": "src/lib.rs:24:5: 24:17",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract",
@@ -45,13 +45,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:24:5: 24:17",
-    "target": "<dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run",
-    "trace": [
-      "src/lib.rs:24:5: 24:17: dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract --indirect-call-> <dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run"
-    ],
-    "trace-id": "00004c0f88"
+    "target": "<dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run"
   },
   {
+    "anchor-span": "src/lib.rs:33:5: 33:17",
+    "containment-span": "src/lib.rs:33:5: 33:17",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations",
@@ -69,13 +67,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:33:5: 33:17",
-    "target": "<dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run",
-    "trace": [
-      "src/lib.rs:33:5: 33:17: dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations --indirect-call-> <dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run"
-    ],
-    "trace-id": "0001187ec3"
+    "target": "<dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run"
   },
   {
+    "anchor-span": "src/lib.rs:33:5: 33:17",
+    "containment-span": "src/lib.rs:33:5: 33:17",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations",
@@ -93,10 +89,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:33:5: 33:17",
-    "target": "<dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run",
-    "trace": [
-      "src/lib.rs:33:5: 33:17: dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations --indirect-call-> <dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run"
-    ],
-    "trace-id": "000180bb19"
+    "target": "<dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run"
   }
 ]

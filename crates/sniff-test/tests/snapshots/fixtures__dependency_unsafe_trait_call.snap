@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:18:5: 18:61",
+    "containment-span": "src/lib.rs:18:5: 18:61",
     "effect": "safety",
     "finding": "ambiguous-requirement",
     "function": "dependency_unsafe_trait_call_dep::ambiguous_obligation",
@@ -18,13 +20,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:17:1: 17:39",
     "span": "[FIXTURE]/dep/src/lib.rs:12:1: 12:55",
-    "target": "dependency_unsafe_trait_call_dep::ambiguous_obligation",
-    "trace": [
-      "src/lib.rs:18:5: 18:61: dependency_unsafe_trait_call_app::ambiguous_dependency_contract --direct-call-> dependency_unsafe_trait_call_dep::ambiguous_obligation"
-    ],
-    "trace-id": "00004fb4b4"
+    "target": "dependency_unsafe_trait_call_dep::ambiguous_obligation"
   },
   {
+    "anchor-span": "src/lib.rs:14:5: 14:68",
+    "containment-span": "src/lib.rs:14:5: 14:68",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_unsafe_trait_call_dep::invoke_unjustified",
@@ -42,11 +42,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:28:9: 28:19",
-    "target": "<dependency_unsafe_trait_call_app::Local as dependency_unsafe_trait_call_dep::Action>::apply",
-    "trace": [
-      "src/lib.rs:14:5: 14:68: dependency_unsafe_trait_call_app::unjustified_caller --direct-call-> dependency_unsafe_trait_call_dep::invoke_unjustified",
-      "[FIXTURE]/dep/src/lib.rs:28:9: 28:19: dependency_unsafe_trait_call_dep::invoke_unjustified --direct-call-> <dependency_unsafe_trait_call_app::Local as dependency_unsafe_trait_call_dep::Action>::apply"
-    ],
-    "trace-id": "00012adece"
+    "target": "<dependency_unsafe_trait_call_app::Local as dependency_unsafe_trait_call_dep::Action>::apply"
   }
 ]

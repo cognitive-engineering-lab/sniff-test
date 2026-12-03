@@ -4,30 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
-    "effect": "panic",
-    "finding": "documented-obligation",
-    "function": "app::higher_order_closure_effect",
-    "kind": "effect",
-    "level": "deny",
-    "owner": {
-      "crate": "app",
-      "scope": "workspace"
-    },
-    "reason": "call to `trusted::consume_maybe_untrusted_closure` with a documented `# Panics` obligation has no recorded `// PANIC:` justification",
-    "root": "app::higher_order_closure_effect",
-    "root-kind": "concrete",
-    "root-span": "src/lib.rs:12:1: 12:37",
-    "source-evidence": {
-      "status": "verified-absent"
-    },
-    "span": "src/lib.rs:14:5: 14:42",
-    "target": "trusted::consume_maybe_untrusted_closure",
-    "trace": [
-      "src/lib.rs:14:5: 14:42: app::higher_order_closure_effect --direct-call-> trusted::consume_maybe_untrusted_closure"
-    ],
-    "trace-id": "00004ef68a"
-  },
-  {
+    "anchor-span": "src/lib.rs:14:5: 14:42",
+    "containment-span": "src/lib.rs:14:5: 14:42",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "app::higher_order_closure_effect::{closure#0}",
@@ -46,17 +24,33 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:13:21: 13:35",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:14:5: 14:42: app::higher_order_closure_effect --direct-call-> trusted::consume_maybe_untrusted_closure",
-      "[FIXTURE]/trusted/src/lib.rs:6:5: 6:14: trusted::consume_maybe_untrusted_closure --direct-call-> app::higher_order_closure_effect::{closure#0}",
-      "src/lib.rs:13:21: 13:35: app::higher_order_closure_effect::{closure#0} --macro-expansion-> macro std::macros::panic",
-      "src/lib.rs:13:21: 13:35: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "00009b5acb"
+    "target": "core::panicking::panic_fmt"
   },
   {
+    "anchor-span": "src/lib.rs:14:5: 14:42",
+    "containment-span": "src/lib.rs:14:5: 14:42",
+    "effect": "panic",
+    "finding": "documented-obligation",
+    "function": "app::higher_order_closure_effect",
+    "kind": "effect",
+    "level": "deny",
+    "owner": {
+      "crate": "app",
+      "scope": "workspace"
+    },
+    "reason": "call to `trusted::consume_maybe_untrusted_closure` with a documented `# Panics` obligation has no recorded `// PANIC:` justification",
+    "root": "app::higher_order_closure_effect",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:12:1: 12:37",
+    "source-evidence": {
+      "status": "verified-absent"
+    },
+    "span": "src/lib.rs:14:5: 14:42",
+    "target": "trusted::consume_maybe_untrusted_closure"
+  },
+  {
+    "anchor-span": "src/lib.rs:19:5: 19:42",
+    "containment-span": "src/lib.rs:19:5: 19:42",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "app::higher_order_function_impl_effect",
@@ -74,13 +68,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:19:5: 19:42",
-    "target": "trusted::BlanketFromUntrustedParty::boom",
-    "trace": [
-      "src/lib.rs:19:5: 19:42: app::higher_order_function_impl_effect --direct-call-> trusted::BlanketFromUntrustedParty::boom"
-    ],
-    "trace-id": "00010a5e47"
+    "target": "trusted::BlanketFromUntrustedParty::boom"
   },
   {
+    "anchor-span": "src/lib.rs:43:5: 43:80",
+    "containment-span": "src/lib.rs:43:5: 43:80",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "app::option_and_then_callback_effect::{closure#0}",
@@ -99,17 +91,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:43:42: 43:77",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:43:5: 43:80: app::option_and_then_callback_effect --direct-call-> core::option::Option::<T>::and_then",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/option.rs:1543:24: 1543:28: core::option::Option::<T>::and_then --direct-call-> app::option_and_then_callback_effect::{closure#0}",
-      "src/lib.rs:43:42: 43:77: app::option_and_then_callback_effect::{closure#0} --macro-expansion-> macro std::macros::panic",
-      "src/lib.rs:43:42: 43:77: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "0002d28c31"
+    "target": "core::panicking::panic_fmt"
   },
   {
+    "anchor-span": "src/lib.rs:39:5: 39:52",
+    "containment-span": "src/lib.rs:39:5: 39:52",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "app::option_map_callback_effect::{closure#0}",
@@ -128,14 +114,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:39:21: 39:51",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:39:5: 39:52: app::option_map_callback_effect --direct-call-> core::option::Option::<T>::map",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/option.rs:1162:29: 1162:33: core::option::Option::<T>::map --direct-call-> app::option_map_callback_effect::{closure#0}",
-      "src/lib.rs:39:21: 39:51: app::option_map_callback_effect::{closure#0} --macro-expansion-> macro std::macros::panic",
-      "src/lib.rs:39:21: 39:51: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "000317d0c1"
+    "target": "core::panicking::panic_fmt"
   }
 ]

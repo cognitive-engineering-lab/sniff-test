@@ -22,7 +22,6 @@ inline-mir = "off"
 # Analysis settings are workspace interpretation policy. Dependency rustc units
 # ignore report roots and lints while silently caching artifact facts for every
 # analyzable body.
-show-full-stack-trace = false
 report-roots = "public"
 
 # Marker lookup checks comments in macro definitions before walking outward to
@@ -36,15 +35,6 @@ marker-probing = "macro-definition-first"
 effect-doc-matching = "any-justification"
 
 # Ambiguous requirement names and shared proof markers default to failing closed.
-#
-# Maximum propagation depth from one effect source, plus a separate state budget
-# for each concrete source or documented contract. A concrete-to-contract
-# handoff starts at depth zero with a contract budget. A handoff between
-# documented obligations retains its depth and budget. Dependency facts are
-# extracted independently of these limits. Traversals that halt are reported
-# through the corresponding analysis-incomplete lint instead of passing.
-max-trace-depth = 256
-trace-state-budget = 10000
 
 [contracts]
 # Synthetic rustdoc markdown by namespace glob, loaded from TOML files relative

@@ -1,4 +1,4 @@
-//! Direct, path-specific propagation over the root-reachable invocation graph.
+//! Fixed-point propagation over the root-reachable invocation graph.
 //!
 //! Tracing runs in two passes. The concrete pass walks compiler-discovered
 //! sources backward along body edges until each is handled, escapes, or
@@ -7,7 +7,7 @@
 //! along signature edges. Handed-off and independently documented contracts
 //! are seeded through the same entry point, [`Tracer::seed_documentation`].
 
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -23,11 +23,11 @@ use crate::effects::obligation::{
 };
 use crate::effects::provenance::EvidenceContext;
 
-use super::routes::{EdgeScope, RootRoutes};
+use super::routes::{EdgeScope, RootRoutes, SiteRoutes};
 use super::{
-    EffectTrace, FunctionId, HandledTrace, InvocationId, Propagation, PropagationEdge,
-    TerminationSite, TraceEdge, TraceEdgeId, TraceNode, TraceNodeId, TraceOutcome, TraceSite,
-    UnknownBoundary, UnknownBoundaryKind, UnknownTrace,
+    EffectTrace, FunctionId, HandledTrace, InvocationId, PropagatedSite, Propagation,
+    PropagationEdge, PropagationSites, TerminationSite, TraceNode, TraceNodeId, TraceOutcome,
+    TraceSite, UnknownBoundary, UnknownTrace,
 };
 
 pub type DomainTrace = EffectTrace<
@@ -40,38 +40,12 @@ type Origin = TrackedOrigin<ConcreteSource>;
 type State = TrackedState<ConcreteEffectState>;
 type Termination = TrackedTermination<ConcreteTermination>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TraceOptions {
-    pub max_depth: usize,
-    pub state_budget: usize,
-}
-
-impl Default for TraceOptions {
-    fn default() -> Self {
-        Self {
-            max_depth: 256,
-            state_budget: 10_000,
-        }
-    }
-}
-
-/// Trace one effect along the routes discovered from the report roots.
+/// Propagate one effect along the routes discovered from the report roots.
 #[must_use]
 pub fn trace_effect(
     graph: &InvocationGraph,
     tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
     effect: &EffectKey,
-    options: TraceOptions,
-    routes: &RootRoutes<'_>,
-) -> DomainTrace {
-    trace_with_projection(graph, tracked, effect, options, routes, None)
-}
-
-pub(crate) fn trace_with_projection(
-    graph: &InvocationGraph,
-    tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
-    effect: &EffectKey,
-    options: TraceOptions,
     routes: &RootRoutes<'_>,
     can_contain: Option<&super::ContainmentCheck<'_>>,
 ) -> DomainTrace {
@@ -80,25 +54,15 @@ pub(crate) fn trace_with_projection(
     let mut tracer = Tracer {
         expanded: 0,
         can_contain,
-        actionable_parents: FxHashMap::default(),
         graph,
         tracked,
         effect,
-        options,
         routes,
-        trace: DomainTrace {
-            compact_sources: can_contain.map(|_| Vec::new()),
-            ..DomainTrace::default()
-        },
-        compact_seen: FxHashMap::default(),
-        budget_safe: FxHashMap::default(),
-        root_calls: FxHashMap::default(),
-        node_lineage: Vec::new(),
-        budgets: Vec::new(),
+        site_routes: routes.site_routes(can_contain),
+        trace: DomainTrace::default(),
         concrete_queue: VecDeque::new(),
         documentation_queue: VecDeque::new(),
-        seen: HashSet::new(),
-        documentation_seen: HashSet::new(),
+        seen: FxHashSet::default(),
         obligations: ObligationCache::default(),
         reached: BTreeSet::new(),
     };
@@ -120,21 +84,32 @@ pub(crate) fn trace_with_projection(
 struct DocumentationSeed {
     contract: ContractId,
     function: FunctionId,
-    /// Diagnostic witness for the handoff. Obligation witnesses also carry
-    /// their provenance, depth, and budget into the next contract.
+    /// An obligation handoff retains its provenance and report root.
     handoff_from: Option<TraceNodeId>,
 }
 
-type Position = (Origin, FunctionId, usize, State, usize);
-
-struct SeedBudget {
-    origin: FunctionId,
-    used: usize,
+#[derive(PartialEq, Eq, Hash)]
+struct Position {
+    origin: Origin,
+    function: FunctionId,
+    root: usize,
+    state: StateIdentity,
+    sites: PropagationSites,
 }
 
-struct NodeLineage {
-    root: usize,
-    seed: usize,
+#[derive(PartialEq, Eq, Hash)]
+enum StateIdentity {
+    Concrete(ConcreteEffectState),
+    Obligation(*const ObligationState),
+}
+
+impl From<&State> for StateIdentity {
+    fn from(state: &State) -> Self {
+        match state {
+            TrackedState::Concrete(state) => Self::Concrete(state.clone()),
+            TrackedState::Obligation(state) => Self::Obligation(Arc::as_ptr(state)),
+        }
+    }
 }
 
 /// Scoped to one graph and effect policy. An interned allocation's address
@@ -157,37 +132,18 @@ impl ObligationCache {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Arrival {
-    seed: usize,
-    root: usize,
-    function: FunctionId,
-    source: TraceNodeId,
-    state: *const ObligationState,
-    depth: usize,
-}
-
 struct Tracer<'t, 'e, 'a, 'c> {
     expanded: usize,
-    compact_seen: FxHashMap<Arrival, TraceNodeId>,
     can_contain: Option<&'t super::ContainmentCheck<'t>>,
-    actionable_parents: FxHashMap<(FunctionId, usize), bool>,
-    budget_safe: FxHashMap<FunctionId, bool>,
-    root_calls: FxHashMap<Position, FxHashSet<PropagationEdge>>,
     graph: &'t InvocationGraph,
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
-    options: TraceOptions,
     routes: &'t RootRoutes<'t>,
+    site_routes: SiteRoutes<'t, 't>,
     trace: DomainTrace,
-    /// Report root and original source budget for each trace node.
-    node_lineage: Vec<NodeLineage>,
-    /// Accepted node count for each independently started seed.
-    budgets: Vec<SeedBudget>,
     concrete_queue: VecDeque<TraceNodeId>,
     documentation_queue: VecDeque<TraceNodeId>,
-    seen: HashSet<Position>,
-    documentation_seen: HashSet<(ContractId, FunctionId, usize, Arc<ObligationState>)>,
+    seen: FxHashSet<Position>,
     obligations: ObligationCache,
     reached: BTreeSet<(ContractId, FunctionId, usize)>,
 }
@@ -211,16 +167,12 @@ impl Tracer<'_, '_, '_, '_> {
                     TrackedTermination::Concrete(termination),
                 );
             } else {
-                let budget = self.new_budget(seed.owner);
                 for root in routes.roots_for(seed.owner, EdgeScope::Body) {
                     if let Some(node) = self.add_node(
                         origin,
                         (seed.owner, root),
                         TrackedState::Concrete(seed.state.clone()),
-                        0,
-                        None,
-                        true,
-                        Some(budget),
+                        PropagationSites::default(),
                     ) {
                         self.concrete_queue.push_back(node);
                     }
@@ -289,61 +241,36 @@ impl Tracer<'_, '_, '_, '_> {
             return;
         }
         let inherited = handoff_from.and_then(|parent| {
-            let node = &self.trace.nodes[parent.index()];
-            node.state()
+            self.trace.nodes[parent.index()]
+                .state()
                 .obligation()
-                .map(|state| (state.provenance().clone(), node.depth()))
+                .map(|state| state.provenance().clone())
         });
-        let starts_contract = inherited.is_none();
-        let routes = self.routes;
-        let inherited_root = handoff_from.map(|node| self.node_lineage[node.index()].root);
-        let mut roots = routes
+        let independent = handoff_from.is_none();
+        let inherited_root = handoff_from.map(|node| self.trace.nodes[node.index()].root);
+        let roots = self
+            .routes
             .roots_for(function, EdgeScope::Signature)
-            .filter(|root| inherited_root.is_none_or(|inherited| inherited == *root))
-            .peekable();
-        if starts_contract {
-            while roots
-                .peek()
-                .is_some_and(|root| self.reached.contains(&(contract, function, *root)))
-            {
-                roots.next();
-            }
-        }
-        if roots.peek().is_none() {
-            return;
-        }
-        let (provenance, depth) =
-            inherited.map_or((None, 0), |(state, depth)| (Some(state), depth));
-        let predecessor = handoff_from.map(|parent| (parent, PropagationEdge::Handoff));
+            .filter(|root| inherited_root.is_none_or(|inherited| inherited == *root));
         let Some(seed) = self
             .tracked
             .obligations()
-            .seed_at(contract, function, provenance)
+            .seed_at(contract, function, inherited)
         else {
             return;
         };
         let state = self.obligations.intern(seed.state);
-        let budget = starts_contract.then(|| self.new_budget(function));
         for root in roots {
-            if starts_contract && self.reached.contains(&(contract, function, root)) {
+            if independent && self.reached.contains(&(contract, function, root)) {
                 continue;
             }
-            let key = (contract, function, root, Arc::clone(&state));
-            if self.documentation_seen.contains(&key) {
-                self.reached.insert((contract, function, root));
-                continue;
-            }
+            self.reached.insert((contract, function, root));
             if let Some(node) = self.add_node(
                 TrackedOrigin::Contract(contract),
                 (function, root),
                 TrackedState::Obligation(Arc::clone(&state)),
-                depth,
-                predecessor,
-                false,
-                budget,
+                PropagationSites::default(),
             ) {
-                self.documentation_seen.insert(key);
-                self.reached.insert((contract, function, root));
                 self.documentation_queue.push_back(node);
             }
         }
@@ -422,12 +349,16 @@ impl Tracer<'_, '_, '_, '_> {
     fn step_to_callers(&mut self, node: TraceNodeId) {
         let routes = self.routes;
         let current = &self.trace.nodes[node.index()];
-        let (origin, function, depth) = (*current.origin(), current.function(), current.depth());
+        let (origin, function, root, sites) = (
+            *current.origin(),
+            current.function(),
+            current.root,
+            current.sites,
+        );
         let scope = match current.state() {
             TrackedState::Concrete(_) => EdgeScope::Body,
             TrackedState::Obligation(_) => EdgeScope::Signature,
         };
-        let root = self.node_lineage[node.index()].root;
         if routes.is_root(function, root) {
             self.escaped(origin, node);
             return;
@@ -437,15 +368,21 @@ impl Tracer<'_, '_, '_, '_> {
             self.escaped(origin, node);
             return;
         }
-        let mut siblings = FxHashMap::default();
         for (edge, parent) in parents {
             self.expanded += 1;
-            if depth >= self.options.max_depth {
-                self.unknown_at(origin, node, UnknownBoundaryKind::TraceDepth);
-                continue;
-            }
             match self.propagate(node, edge) {
                 Propagation::Follow(next) => {
+                    if let PropagationEdge::Invocation(invocation) = edge
+                        && let (Some(prior), Some(next)) = (
+                            self.trace.nodes[node.index()].state().obligation(),
+                            next.obligation(),
+                        )
+                        && next.remaining().len() < prior.remaining().len()
+                    {
+                        // Record evidence even if an equal destination state
+                        // is already present in the fixed point.
+                        self.trace.obligation_invocations.push((node, invocation));
+                    }
                     if let Some((invocation, termination)) =
                         self.invocation_termination(&next, edge)
                     {
@@ -457,69 +394,55 @@ impl Tracer<'_, '_, '_, '_> {
                         );
                         continue;
                     }
-                    // Interned states include provenance and all remaining requirements.
-                    // The local map fixes the predecessor, root, depth, and seed budget.
-                    let group = match (&next, edge) {
-                        (TrackedState::Obligation(state), PropagationEdge::Invocation(_)) => {
-                            Some((parent, Arc::as_ptr(state)))
-                        }
-                        _ => None,
-                    };
-                    if let Some(child) = group.and_then(|key| siblings.get(&key).copied()) {
-                        let id = TraceEdgeId(self.trace.edges.len());
-                        self.trace.edges.push(TraceEdge {
-                            from: node,
-                            to: child,
-                            propagation: edge,
-                        });
-                        self.trace.siblings.entry(child).or_default().push(id);
-                        if let Some(sources) = &mut self.trace.compact_sources
-                            && let PropagationEdge::Invocation(invocation) = edge
-                            && self
-                                .graph
-                                .source_edge(invocation, function)
-                                .is_none_or(|call| {
-                                    call.source_range.is_none() || !call.macro_expansions.is_empty()
-                                })
-                        {
-                            sources[child.index()] = None;
-                        }
-                        continue;
-                    }
-                    // Concrete paths entering a contract stay distinct, since
-                    // each one hands off with its own effect provenance.
-                    let dedup = matches!(next, TrackedState::Concrete(_))
-                        && self
-                            .tracked
-                            .obligations()
-                            .boundary_contract(parent, self.effect)
-                            .is_none();
-                    if let Some(child) = self.add_node(
-                        origin,
-                        (parent, root),
-                        next,
-                        depth + 1,
-                        Some((node, edge)),
-                        dedup,
-                        None,
-                    ) {
-                        if let Some(key) = group {
-                            siblings.insert(key, child);
-                        }
+                    let next_sites = self.propagate_sites(sites, edge, function, scope);
+                    if let Some(child) = self.add_node(origin, (parent, root), next, next_sites) {
                         match self.trace.nodes[child.index()].state() {
                             TrackedState::Concrete(_) => self.concrete_queue.push_back(child),
                             TrackedState::Obligation(_) => {
-                                self.documentation_queue.push_back(child);
+                                self.documentation_queue.push_back(child)
                             }
                         }
                     }
                 }
                 Propagation::Ignore => {}
-                Propagation::Unknown(boundary) => {
-                    self.unknown_boundary(origin, node, boundary);
-                }
+                Propagation::Unknown(boundary) => self.unknown_boundary(origin, node, boundary),
             }
         }
+    }
+
+    fn propagate_sites(
+        &self,
+        mut sites: PropagationSites,
+        edge: PropagationEdge,
+        target: FunctionId,
+        scope: EdgeScope,
+    ) -> PropagationSites {
+        let site = PropagatedSite { edge, target };
+        if let PropagationEdge::Invocation(invocation) = edge {
+            if scope == EdgeScope::Signature {
+                sites.source.get_or_insert(site);
+            }
+            if let Some(call) = self.graph.source_edge(invocation, target) {
+                sites.anchor = Some(site);
+                if self.can_contain.is_some_and(|check| {
+                    check(
+                        self.graph.stable_function(self.graph.caller(invocation)),
+                        call.id,
+                    )
+                }) {
+                    sites.containment = Some(site);
+                }
+                if scope == EdgeScope::Signature {
+                    sites.diagnostic_source.get_or_insert(site);
+                }
+            }
+        } else {
+            sites.anchor = Some(site);
+            if scope == EdgeScope::Signature {
+                sites.diagnostic_source.get_or_insert(site);
+            }
+        }
+        sites
     }
 
     /// A trusted function exports its own public contract.
@@ -559,15 +482,6 @@ impl Tracer<'_, '_, '_, '_> {
             TerminationSite::Function(current.function()),
             termination,
         );
-    }
-
-    fn new_budget(&mut self, function: FunctionId) -> usize {
-        let seed = self.budgets.len();
-        self.budgets.push(SeedBudget {
-            origin: function,
-            used: 0,
-        });
-        seed
     }
 
     fn propagate(&mut self, node: TraceNodeId, edge: PropagationEdge) -> Propagation<State> {
@@ -616,238 +530,32 @@ impl Tracer<'_, '_, '_, '_> {
         Some((invocation, termination))
     }
 
-    fn plain_source(
-        &self,
-        function: FunctionId,
-        predecessor: Option<(TraceNodeId, PropagationEdge)>,
-    ) -> Option<TraceNodeId> {
-        let (parent, PropagationEdge::Invocation(invocation)) = predecessor? else {
-            return None;
-        };
-        let from = &self.trace.nodes[parent.index()];
-        let target = from.function();
-        let call = self.graph.source_edge(invocation, target)?;
-        if !call.macro_expansions.is_empty()
-            || call.source_range.is_none()
-            || self
-                .graph
-                .stable_function(target)
-                .def_path_hash
-                .stable_crate_id()
-                != self
-                    .graph
-                    .stable_function(function)
-                    .def_path_hash
-                    .stable_crate_id()
-        {
-            return None;
-        }
-        if let Some(source) = self.trace.compact_sources.as_ref()?[parent.index()] {
-            return Some(source);
-        }
-        let at_seed = from
-            .predecessor()
-            .is_none_or(|id| self.trace.edges[id.index()].propagation == PropagationEdge::Handoff);
-        at_seed.then_some(TraceNodeId(self.trace.nodes.len()))
-    }
-
-    fn merge_arrival(
-        &mut self,
-        arrival: Arrival,
-        parent: TraceNodeId,
-        propagation: PropagationEdge,
-    ) -> bool {
-        let Some(&existing) = self.compact_seen.get(&arrival) else {
-            self.compact_seen
-                .insert(arrival, TraceNodeId(self.trace.nodes.len()));
-            return false;
-        };
-        let start = self.budgets[arrival.seed].origin;
-        if !*self.budget_safe.entry(start).or_insert_with(|| {
-            self.routes
-                .within_seed_budget(start, self.options.state_budget)
-        }) {
-            return false;
-        }
-        // A later actionable call must supersede the incoming branch as the
-        // containment site, including when the report root is a closure.
-        let actionable = self
-            .actionable_parents
-            .entry((arrival.function, arrival.root))
-            .or_insert_with(|| {
-                self.routes
-                    .parents_for(arrival.function, EdgeScope::Signature, arrival.root)
-                    .all(|(edge, caller)| {
-                        let PropagationEdge::Invocation(invocation) = edge else {
-                            return false;
-                        };
-                        self.graph
-                            .source_edge(invocation, arrival.function)
-                            .is_some_and(|call| {
-                                self.can_contain.is_some_and(|check| {
-                                    check(self.graph.stable_function(caller), call.id)
-                                })
-                            })
-                    })
-            });
-        if !*actionable {
-            return false;
-        }
-        // Marker attribution still visits the incoming transition.
-        self.trace.edges.push(TraceEdge {
-            from: parent,
-            to: existing,
-            propagation,
-        });
-        true
-    }
-
-    /// Appends a node unless it would repeat an ancestor, or, with `dedup`,
-    /// repeat an already explored position.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "context branches and handoffs preserve the diagnostic predecessor and originating seed budget"
-    )]
     fn add_node(
         &mut self,
         origin: Origin,
         (function, root): (FunctionId, usize),
         state: State,
-        depth: usize,
-        predecessor: Option<(TraceNodeId, PropagationEdge)>,
-        dedup: bool,
-        seed_override: Option<usize>,
+        mut sites: PropagationSites,
     ) -> Option<TraceNodeId> {
-        if let Some((parent, propagation)) = predecessor
-            && propagation != PropagationEdge::Handoff
-            && self.same_ancestor(parent, origin, function, &state)
-        {
-            self.unknown_at(origin, parent, UnknownBoundaryKind::Cycle);
-            return None;
-        }
-        let mut extra_root_call = false;
-        let mut first_root_call = None;
-        if dedup {
-            let position = (origin, function, root, state.clone(), depth);
-            let root_call = predecessor.and_then(|(_, edge)| {
-                (self.routes.is_root(function, root)
-                    && matches!(edge, PropagationEdge::Invocation(_)))
-                .then_some(edge)
-            });
-            if let Some(call) = root_call {
-                if let Some(calls) = self.root_calls.get_mut(&position) {
-                    if !calls.insert(call) {
-                        return None;
-                    }
-                    // The state was already charged. The new edge identifies
-                    // another terminal warning at a different root call site.
-                    extra_root_call = true;
-                } else if self.seen.insert(position.clone()) {
-                    first_root_call = Some((position, call));
-                } else {
-                    return None;
-                }
-            } else if !self.seen.insert(position) {
-                return None;
-            }
-        }
-        let seed = if let Some(seed) = seed_override {
-            seed
-        } else if let Some((parent, _)) = predecessor {
-            self.node_lineage[parent.index()].seed
-        } else {
-            self.new_budget(function)
-        };
-        let plain = self
-            .trace
-            .compact_sources
-            .as_ref()
-            .and_then(|_| self.plain_source(function, predecessor));
-        if let (Some(source), Some((parent, propagation)), TrackedState::Obligation(obligation)) =
-            (plain, predecessor, &state)
-            && source.index() < self.trace.nodes.len()
-            && !self.routes.is_report_root(function)
-            && self.budgets[seed].used < self.options.state_budget
-        {
-            let arrival = Arrival {
-                seed,
-                root,
-                function,
-                source,
-                state: Arc::as_ptr(obligation),
-                depth,
-            };
-            if self.merge_arrival(arrival, parent, propagation) {
-                return None;
-            }
-        }
-        if !extra_root_call && self.budgets[seed].used >= self.options.state_budget {
-            let kind = UnknownBoundaryKind::TraceStateBudget;
-            match predecessor {
-                Some((parent, _)) => self.unknown_at(origin, parent, kind),
-                None => self.detached_unknown(origin, function, state, kind),
-            }
+        self.site_routes.retain(root, function, &mut sites);
+        if !self.seen.insert(Position {
+            origin,
+            function,
+            root,
+            state: StateIdentity::from(&state),
+            sites,
+        }) {
             return None;
         }
         let id = TraceNodeId(self.trace.nodes.len());
-        if let Some(sources) = &mut self.trace.compact_sources {
-            sources.push(plain);
-        }
-        if !extra_root_call {
-            self.budgets[seed].used += 1;
-        }
-        if let Some((position, call)) = first_root_call {
-            self.root_calls.entry(position).or_default().insert(call);
-        }
-        self.node_lineage.push(NodeLineage { root, seed });
         self.trace.nodes.push(TraceNode {
             origin,
             function,
+            root,
             state,
-            depth,
-            predecessor: None,
+            sites,
         });
-        if let Some((from, propagation)) = predecessor {
-            let edge_id = TraceEdgeId(self.trace.edges.len());
-            self.trace.edges.push(TraceEdge {
-                from,
-                to: id,
-                propagation,
-            });
-            self.trace.nodes[id.index()].predecessor = Some(edge_id);
-        }
         Some(id)
-    }
-
-    fn same_ancestor(
-        &self,
-        mut node: TraceNodeId,
-        origin: Origin,
-        function: FunctionId,
-        state: &State,
-    ) -> bool {
-        // A path cannot return to a component after leaving it.
-        let component = self.routes.component(function);
-        loop {
-            let ancestor = &self.trace.nodes[node.index()];
-            if self.routes.component(ancestor.function()) != component {
-                return false;
-            }
-            if ancestor.function() == function
-                && *ancestor.origin() == origin
-                && ancestor.state() == state
-            {
-                return true;
-            }
-            let Some(edge) = ancestor.predecessor() else {
-                return false;
-            };
-            let edge = &self.trace.edges[edge.index()];
-            if edge.propagation == PropagationEdge::Handoff {
-                return false;
-            }
-            node = edge.from;
-        }
     }
 
     fn handled(
@@ -871,10 +579,6 @@ impl Tracer<'_, '_, '_, '_> {
         self.trace.outcomes.push(TraceOutcome::Escaped(origin));
     }
 
-    fn unknown_at(&mut self, origin: Origin, node: TraceNodeId, kind: UnknownBoundaryKind) {
-        self.unknown_boundary(origin, node, UnknownBoundary::new(kind));
-    }
-
     fn unknown_boundary(&mut self, origin: Origin, node: TraceNodeId, boundary: UnknownBoundary) {
         let current = &self.trace.nodes[node.index()];
         self.trace.unknown.push(UnknownTrace {
@@ -888,31 +592,9 @@ impl Tracer<'_, '_, '_, '_> {
             .outcomes
             .push(TraceOutcome::Unknown { origin, boundary });
     }
-
-    fn detached_unknown(
-        &mut self,
-        origin: Origin,
-        function: FunctionId,
-        state: State,
-        kind: UnknownBoundaryKind,
-    ) {
-        let boundary = UnknownBoundary::new(kind);
-        self.trace.unknown.push(UnknownTrace {
-            origin,
-            node: None,
-            function,
-            state,
-            boundary: boundary.clone(),
-        });
-        self.trace
-            .outcomes
-            .push(TraceOutcome::Unknown { origin, boundary });
-    }
 }
 
 /// Scratch storage and owner counts for one effect's independent-seed ordering.
-/// Candidate membership is fixed for the entire sort, including unreachable
-/// seeds. Changing that set or tie order can change trace-budget outcomes.
 struct UpstreamCounts {
     candidates: Vec<bool>,
     counts: Vec<Option<usize>>,

@@ -14,12 +14,11 @@ use crate::effects::obligation::{
     ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
 };
 use crate::effects::provenance::{EffectProvenance, EvidenceContext};
-use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedTrace};
+use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedSites};
 
 use super::{
-    ConcreteTrace, PathDetail, RouteAttribution, TraceStepCache, append_call_trace,
-    append_effect_provenance, audited_path_from_root, display_path, effect_fact,
-    path_from_root_until, project_suffix,
+    AuditedRoute, ConcreteTrace, RouteAttribution, SiteRenderer, audited_path_from_root,
+    display_path, effect_fact, path_from_root_until, set_effect_source,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -85,7 +84,7 @@ pub(super) type MarkerClaims =
 struct MarkerProjection {
     function: StableFunctionId,
     function_path: String,
-    trace: InterpretedTrace,
+    route: AuditedRoute,
 }
 
 #[allow(clippy::too_many_arguments, reason = "report inputs remain explicit")]
@@ -102,7 +101,7 @@ pub(super) fn marker_ambiguities(
     claims: &MarkerClaims,
     metadata: &[EffectMetadata],
     root_function: FunctionId,
-    cache: &mut TraceStepCache<'_>,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Vec<InterpretedFinding> {
     claims
         .iter()
@@ -125,7 +124,7 @@ pub(super) fn marker_ambiguities(
                                 traces,
                                 root_function,
                                 witness,
-                                cache.path_detail(),
+                                renderer,
                             )
                         })
                         .min_by(marker_projection_order)
@@ -156,7 +155,7 @@ pub(super) fn marker_ambiguities(
                 source_range: comment.source_range().cloned(),
                 contract_source_range: None,
                 marker_evidence: None,
-                trace: representative.trace,
+                sites: representative.route.sites,
                 missing_requirements: Vec::new(),
                 requirements: Vec::new(),
             })
@@ -270,15 +269,15 @@ fn marker_projection_order(
     left: &MarkerProjection,
     right: &MarkerProjection,
 ) -> std::cmp::Ordering {
-    left.trace
-        .full_len()
-        .cmp(&right.trace.full_len())
+    left.route
+        .distance
+        .cmp(&right.route.distance)
         .then_with(|| left.function_path.cmp(&right.function_path))
 }
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "the same witness can be projected compactly or replayed"
+    reason = "marker audit joins effect and graph policy"
 )]
 fn marker_projection(
     artifact: &ArtifactFacts,
@@ -291,9 +290,9 @@ fn marker_projection(
     traces: &BTreeMap<EffectKey, ConcreteTrace>,
     root_function: FunctionId,
     witness: MarkerWitness,
-    detail: PathDetail<'_>,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Option<MarkerProjection> {
-    let (function, mut trace) = match &witness {
+    let (function, mut route) = match &witness {
         MarkerWitness::Concrete {
             effect,
             origin,
@@ -302,7 +301,7 @@ fn marker_projection(
             MarkerTraceSite::Source => {
                 let concrete = concrete_effects.get(effect)?;
                 let endpoint = concrete_source_owner(graph, *origin)?;
-                let trace = audited_path_from_root(
+                let route = audited_path_from_root(
                     artifact,
                     graph,
                     root_function,
@@ -310,9 +309,9 @@ fn marker_projection(
                     |function, path: &EffectProvenance| concrete.is_opaque_on_path(function, path),
                     RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
                     |invocation| concrete.is_ignored_invocation(invocation),
-                    detail,
+                    renderer,
                 )?;
-                (graph.stable_function(endpoint), trace)
+                (graph.stable_function(endpoint), route)
             }
             MarkerTraceSite::Invocation { invocation, node } => {
                 let concrete = concrete_effects.get(effect)?;
@@ -324,8 +323,7 @@ fn marker_projection(
                     root_function,
                     *invocation,
                     *node,
-                    None,
-                    detail,
+                    renderer,
                     MarkerTraversalPolicy {
                         provenance: match effect_trace.node(*node)?.state() {
                             TrackedState::Concrete(state) => state.provenance().clone(),
@@ -343,7 +341,7 @@ fn marker_projection(
             }
         },
         MarkerWitness::Obligation {
-            source,
+            source: _,
             effect,
             invocation,
             node,
@@ -357,21 +355,27 @@ fn marker_projection(
                 root_function,
                 *invocation,
                 *node,
-                *source,
                 effect,
-                detail,
+                renderer,
             )?
         }
     };
     if let MarkerWitness::Concrete { effect, origin, .. } = witness
         && let Some(concrete) = concrete_effects.get(&effect)
     {
-        append_concrete_origin(artifact, graph, concrete, origin, &mut trace);
+        set_concrete_source(
+            artifact,
+            graph,
+            concrete,
+            origin,
+            &mut route.sites,
+            renderer,
+        );
     }
     Some(MarkerProjection {
         function,
         function_path: display_path(artifact, function),
-        trace,
+        route,
     })
 }
 
@@ -401,10 +405,9 @@ fn obligation_marker_projection<O: Clone, S, T>(
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
-    source: crate::trace::InvocationId,
     effect: &EffectKey,
-    detail: PathDetail<'_>,
-) -> Option<(StableFunctionId, InterpretedTrace)> {
+    renderer: &mut SiteRenderer<'_>,
+) -> Option<(StableFunctionId, AuditedRoute)> {
     let state = trace.node(node)?.state().obligation()?;
     marker_invocation_projection(
         artifact,
@@ -413,8 +416,7 @@ fn obligation_marker_projection<O: Clone, S, T>(
         root_function,
         invocation,
         node,
-        state.crossed_invocation().then_some(source),
-        detail,
+        renderer,
         MarkerTraversalPolicy {
             provenance: state.provenance().clone(),
             is_opaque: |function, path: &EffectProvenance| {
@@ -438,14 +440,13 @@ fn marker_invocation_projection<O: Clone, S, T>(
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
-    source: Option<crate::trace::InvocationId>,
-    detail: PathDetail<'_>,
+    renderer: &mut SiteRenderer<'_>,
     policy: MarkerTraversalPolicy<
         impl Fn(FunctionId, &EffectProvenance) -> bool,
         impl Fn(crate::trace::InvocationId) -> bool,
         impl Fn(FunctionId) -> bool,
     >,
-) -> Option<(StableFunctionId, InterpretedTrace)> {
+) -> Option<(StableFunctionId, AuditedRoute)> {
     let function = graph.invocation(invocation).caller();
     let mut provenance = policy.provenance;
     provenance.enter_caller(
@@ -454,7 +455,7 @@ fn marker_invocation_projection<O: Clone, S, T>(
         crate::trace::PropagationEdge::Invocation(invocation),
         (policy.is_trusted_definition)(function),
     );
-    let mut trace = path_from_root_until(
+    let mut route = path_from_root_until(
         artifact,
         graph,
         root_function,
@@ -463,20 +464,22 @@ fn marker_invocation_projection<O: Clone, S, T>(
         policy.is_opaque,
         RouteAttribution::Definition(policy.is_trusted_definition),
         policy.is_ignored_invocation,
-        detail,
+        renderer,
     )?;
     let target = effect_trace.node(node)?.function();
     let edge = graph.source_edge(invocation, target)?;
-    append_call_trace(artifact, graph.stable_function(function), edge, &mut trace);
-    if let Some(last) = trace.steps.last_mut() {
-        let last = std::sync::Arc::make_mut(last);
-        last.target = Some(graph.stable_function(target));
-        last.target_path = Some(display_path(artifact, graph.stable_function(target)));
+    let caller = graph.stable_function(function);
+    renderer.set_call_source(artifact, caller, edge, &mut route.sites);
+    route.distance += edge.macro_expansions.len() + 1;
+    if let Some(source) = route.sites.source.as_mut() {
+        let source = std::sync::Arc::make_mut(source);
+        source.target = Some(graph.stable_function(target));
+        source.target_path = Some(display_path(artifact, graph.stable_function(target)));
     }
-    let mut suffix = project_suffix(artifact, graph, effect_trace, node, source, detail);
-    trace.omitted_steps += suffix.omitted_steps;
-    trace.steps.append(&mut suffix.steps);
-    Some((graph.stable_function(function), trace))
+    let propagated = renderer.project(artifact, graph, effect_trace.node(node)?.sites);
+    route.sites.containment = route.sites.containment.or(propagated.containment);
+    route.sites.source = propagated.source.or(route.sites.source);
+    Some((caller, route))
 }
 
 struct MarkerTraversalPolicy<Opaque, Ignored, Trusted> {
@@ -627,41 +630,43 @@ fn concrete_source_owner(graph: &InvocationGraph, origin: ConcreteSource) -> Opt
     }
 }
 
-fn append_concrete_origin(
+fn set_concrete_source(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
     origin: ConcreteSource,
-    trace: &mut InterpretedTrace,
+    sites: &mut InterpretedSites,
+    renderer: &SiteRenderer<'_>,
 ) {
     match origin {
         ConcreteSource::Invocation { invocation, call } => {
             if let Some(source) = concrete.invocation_source(invocation, call) {
-                append_invocation_source(artifact, graph, invocation, source, trace);
+                set_invocation_source(artifact, graph, invocation, source, sites, renderer);
             }
         }
         ConcreteSource::Effect { owner, effect } => {
             if let Some((body, fact)) = effect_fact(artifact, owner, effect) {
-                append_effect_provenance(body, fact, trace);
+                set_effect_source(body, fact, sites);
             }
         }
     }
 }
 
-fn append_invocation_source(
+fn set_invocation_source(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     invocation: crate::trace::InvocationId,
     source: &InvocationSourceBranch,
-    trace: &mut InterpretedTrace,
+    sites: &mut InterpretedSites,
+    renderer: &SiteRenderer<'_>,
 ) {
-    append_call_trace(
+    renderer.set_call_source(
         artifact,
         graph.stable_function(graph.invocation(invocation).caller()),
         source.edge(),
-        trace,
+        sites,
     );
-    if let Some((step, target)) = trace.steps.last_mut().zip(source.target()) {
+    if let Some((step, target)) = sites.source.as_mut().zip(source.target()) {
         let step = std::sync::Arc::make_mut(step);
         step.target = Some(target.function);
         step.target_path = Some(target.display_path.clone());

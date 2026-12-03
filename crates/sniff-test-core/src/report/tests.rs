@@ -1,8 +1,7 @@
 use super::ReportEffect;
 use super::{
-    Panic, Safety, annotation_probing_fact, append_call_trace, effect_marker_evidence,
-    invocation_source_has_contract, obligation_marker_evidence, raw_call_marker_evidence,
-    same_source_finding, trace_workspace,
+    Panic, Safety, annotation_probing_fact, effect_marker_evidence, invocation_source_has_contract,
+    obligation_marker_evidence, raw_call_marker_evidence, same_source_finding, trace_workspace,
 };
 use crate::annotations::AnnotationIndex;
 use crate::artifact::{
@@ -24,7 +23,7 @@ use crate::effects::concrete::{probe_concrete_effect, probe_concrete_effect_for}
 use crate::effects::{EffectMetadata, EffectSpec, annotation_kind, effect};
 use crate::report_model::{
     DomainCompleteness, IncompleteReason, InterpretationRoot, InterpretedFinding,
-    InterpretedFindingKind, InterpretedTrace, InterpretedTraceStep, InterpretedTraceStepKind,
+    InterpretedFindingKind, InterpretedSite, InterpretedSiteKind, InterpretedSites,
     RootInterpretation,
 };
 use crate::report_roots::ReportRootKind;
@@ -97,7 +96,6 @@ fn graph_for_all_bodies(
 enum ContractBoundaryScenario {
     Operation,
     JustifiedOperation,
-    NestedOperation,
     DocumentationOnly,
     CallerContract,
     DocumentationChain,
@@ -105,11 +103,8 @@ enum ContractBoundaryScenario {
     ManyOperations,
     EqualTrust,
     DistinctTrust,
-    DistinctContractBudgets,
-    BudgetDistinctOperations,
     ContractCycle,
     RecursiveCallers,
-    BudgetAcrossHandoff,
 }
 
 #[allow(
@@ -121,10 +116,7 @@ fn contract_boundary_trace(
 ) -> (super::ConcreteTrace, ArtifactFacts) {
     let source_in_callee = matches!(
         scenario,
-        ContractBoundaryScenario::NestedOperation
-            | ContractBoundaryScenario::BudgetAcrossHandoff
-            | ContractBoundaryScenario::EqualTrust
-            | ContractBoundaryScenario::DistinctTrust
+        ContractBoundaryScenario::EqualTrust | ContractBoundaryScenario::DistinctTrust
     );
     let include_operation = !matches!(
         scenario,
@@ -136,15 +128,7 @@ fn contract_boundary_trace(
         ContractBoundaryScenario::CallerContract
             | ContractBoundaryScenario::DocumentationChain
             | ContractBoundaryScenario::ContractCycle
-            | ContractBoundaryScenario::DistinctContractBudgets
     );
-    let max_depth = if matches!(scenario, ContractBoundaryScenario::NestedOperation) {
-        1
-    } else if matches!(scenario, ContractBoundaryScenario::RecursiveCallers) {
-        8
-    } else {
-        3
-    };
     let shared_crate = matches!(
         scenario,
         ContractBoundaryScenario::EqualTrust | ContractBoundaryScenario::DistinctTrust
@@ -228,11 +212,7 @@ fn contract_boundary_trace(
                     operation
                 })
                 .collect()
-        } else if matches!(
-            scenario,
-            ContractBoundaryScenario::DistinctOperations
-                | ContractBoundaryScenario::BudgetDistinctOperations
-        ) {
+        } else if matches!(scenario, ContractBoundaryScenario::DistinctOperations) {
             let mut second = operation.clone();
             second.id = EffectId::new(1);
             vec![operation.clone(), second]
@@ -367,21 +347,8 @@ fn contract_boundary_trace(
             &graph,
             &tracked,
             &ReportEffect::Safety.key(),
-            crate::trace::TraceOptions {
-                max_depth,
-                state_budget: if matches!(
-                    scenario,
-                    ContractBoundaryScenario::BudgetDistinctOperations
-                        | ContractBoundaryScenario::DistinctContractBudgets
-                ) {
-                    1
-                } else if matches!(scenario, ContractBoundaryScenario::BudgetAcrossHandoff) {
-                    2
-                } else {
-                    100
-                },
-            },
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
+            None,
         ),
         artifact,
     )
@@ -492,25 +459,12 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
         );
         let tracked =
             super::TrackedEffect::new(&concrete, &obligations, ReportEffect::Safety.key());
-        let trace = crate::trace::trace_effect(
-            &graph,
-            &tracked,
-            &ReportEffect::Safety.key(),
-            crate::trace::TraceOptions::default(),
-            routes,
-        );
+        let trace =
+            crate::trace::trace_effect(&graph, &tracked, &ReportEffect::Safety.key(), routes, None);
         let callers = trace
-            .edges()
-            .filter(|edge| {
-                trace
-                    .node(edge.from())
-                    .unwrap()
-                    .state()
-                    .obligation()
-                    .is_some_and(|state| !state.crossed_invocation())
-            })
-            .filter_map(|edge| match edge.propagation() {
-                crate::trace::PropagationEdge::Invocation(id) => Some(id),
+            .nodes()
+            .filter_map(|node| match node.sites.source?.edge {
+                crate::trace::PropagationEdge::Invocation(invocation) => Some(invocation),
                 _ => None,
             })
             .map(|invocation| graph.stable_function(graph.invocation(invocation).caller()))
@@ -623,82 +577,6 @@ fn locally_justified_operation_still_exposes_documented_contract() {
 }
 
 #[test]
-fn handoff_starts_with_fresh_depth_when_operation_is_nested() {
-    let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::NestedOperation);
-    assert!(trace.handled().any(|handled| matches!(
-        handled.termination(),
-        super::TrackedTermination::ContractBoundary
-    )));
-    assert_eq!(
-        trace
-            .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
-            .count(),
-        2
-    );
-    assert!(
-        !trace
-            .unknown()
-            .any(|unknown| unknown.boundary().kind()
-                == crate::trace::UnknownBoundaryKind::TraceDepth)
-    );
-}
-
-#[test]
-fn handoff_starts_with_fresh_budget_and_suppresses_independent_seed() {
-    let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::BudgetAcrossHandoff);
-    let concrete_nodes = trace
-        .nodes()
-        .filter(|node| matches!(node.origin(), super::TrackedOrigin::Concrete(_)))
-        .count();
-    let documentation = trace
-        .nodes()
-        .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        concrete_nodes, 2,
-        "the concrete source used both of its states"
-    );
-    assert_eq!(documentation.len(), 2);
-    assert_eq!(documentation[0].depth(), 0);
-    let edge = trace.edge(documentation[0].predecessor().unwrap()).unwrap();
-    assert_eq!(edge.propagation(), crate::trace::PropagationEdge::Handoff);
-    assert_eq!(trace.node(edge.from()).unwrap().depth(), 1);
-    assert_eq!(trace.escaped().count(), 1);
-    assert_eq!(trace.unknown().count(), 0);
-}
-
-#[test]
-fn equivalent_handoffs_share_one_fresh_documentation_budget() {
-    let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::BudgetDistinctOperations);
-    assert_eq!(
-        trace
-            .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Concrete(_)))
-            .count(),
-        2
-    );
-    assert_eq!(
-        trace
-            .handled()
-            .filter(|handled| matches!(
-                handled.termination(),
-                super::TrackedTermination::ContractBoundary
-            ))
-            .count(),
-        2
-    );
-    assert_eq!(
-        trace
-            .unknown()
-            .filter(|unknown| unknown.boundary().kind()
-                == crate::trace::UnknownBoundaryKind::TraceStateBudget)
-            .count(),
-        1
-    );
-}
-
-#[test]
 fn documented_contract_without_an_operation_still_gets_a_seed() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::DocumentationOnly);
     assert_eq!(
@@ -764,12 +642,7 @@ fn distinct_operations_share_equivalent_contract_handoff() {
             .nodes()
             .filter(
                 |node| matches!(node.origin(), super::TrackedOrigin::Contract(_))
-                    && node.predecessor().is_some_and(|edge| trace
-                        .edges()
-                        .nth(edge.index())
-                        .is_some_and(
-                            |edge| edge.propagation() == crate::trace::PropagationEdge::Handoff
-                        ))
+                    && node.sites == crate::trace::PropagationSites::default()
             )
             .count(),
         1
@@ -842,49 +715,22 @@ fn concrete_handoffs_share_the_contract_owners_state() {
 
         let starts = trace
             .nodes()
-            .filter(|node| node.depth() == 0 && node.state().obligation().is_some())
+            .filter(|node| {
+                node.sites == crate::trace::PropagationSites::default()
+                    && node.state().obligation().is_some()
+            })
             .collect::<Vec<_>>();
         assert_eq!(starts.len(), 1);
         let start = starts[0];
         let provenance = start.state().obligation().unwrap().provenance();
         assert_eq!(provenance.effective_crate(), 9_970);
         assert_eq!(provenance.origin, start.function());
-        let predecessor = trace.edge(start.predecessor().unwrap()).unwrap();
-        assert_eq!(
-            predecessor.propagation(),
-            crate::trace::PropagationEdge::Handoff
-        );
-        assert_eq!(predecessor.from(), handoffs[0]);
     }
 }
 
 #[test]
-fn distinct_contracts_keep_their_identity_and_own_budget() {
-    let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::DistinctContractBudgets);
-    let starts = trace
-        .nodes()
-        .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
-        .collect::<Vec<_>>();
-    assert_eq!(starts.len(), 2);
-    assert_ne!(starts[0].origin(), starts[1].origin());
-    assert!(starts.iter().all(|node| node.depth() == 0));
-    assert_eq!(trace.escaped().count(), 1);
-    assert_eq!(
-        trace
-            .unknown()
-            .filter(|unknown| unknown.boundary().kind()
-                == crate::trace::UnknownBoundaryKind::TraceStateBudget)
-            .count(),
-        1
-    );
-}
-
-#[test]
 fn recursive_obligation_callers_only_stop_on_repeated_state() {
-    let (trace, artifact) = contract_boundary_trace(ContractBoundaryScenario::RecursiveCallers);
-    let graph = graph_for_all_bodies(&artifact).unwrap();
-    let wrapper = graph.function(stable_function(9_973)).unwrap();
-    let peer = graph.function(stable_function(9_974)).unwrap();
+    let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::RecursiveCallers);
 
     // The first self-call changes callback provenance. Both versions of
     // the obligation must reach the root via wrapper.
@@ -903,15 +749,7 @@ fn recursive_obligation_callers_only_stop_on_repeated_state() {
     assert_eq!(escaped.len(), 2);
     assert_ne!(escaped[0], escaped[1]);
 
-    let mut stopped = std::collections::BTreeSet::new();
-    for unknown in trace.unknown() {
-        assert_eq!(
-            unknown.boundary().kind(),
-            crate::trace::UnknownBoundaryKind::Cycle
-        );
-        stopped.insert(unknown.function());
-    }
-    assert_eq!(stopped, [wrapper, peer].into_iter().collect());
+    assert_eq!(trace.unknown().count(), 0);
 }
 
 #[test]
@@ -924,36 +762,29 @@ fn contract_cycle_keeps_stage_two_handoff_lineage() {
         )
     )));
     assert!(trace.nodes().count() < 100);
-    assert_eq!(
-        trace
-            .nodes()
-            .filter(
-                |node| matches!(node.origin(), super::TrackedOrigin::Contract(_))
-                    && node.depth() == 0
-            )
-            .count(),
-        1,
-    );
-    let mut inherited_handoffs = 0;
-    for node in trace
+    let starts: Vec<_> = trace
         .nodes()
-        .filter(|node| node.state().obligation().is_some())
-    {
-        let Some(edge) = node.predecessor().and_then(|id| trace.edge(id)) else {
-            continue;
-        };
-        if edge.propagation() != crate::trace::PropagationEdge::Handoff {
-            continue;
-        }
-        let parent = trace.node(edge.from()).unwrap();
-        if let Some(prior) = parent.state().obligation() {
-            let obligation = node.state().obligation().unwrap();
-            assert_eq!(obligation.provenance(), prior.provenance());
-            assert_eq!(node.depth(), parent.depth());
-            inherited_handoffs += 1;
-        }
-    }
-    assert_eq!(inherited_handoffs, 1);
+        .filter(|node| node.sites == crate::trace::PropagationSites::default())
+        .filter_map(|node| node.state().obligation())
+        .collect();
+    let inherited = trace
+        .handled()
+        .find_map(|handled| {
+            matches!(
+                handled.termination(),
+                super::TrackedTermination::Obligation(
+                    crate::effects::obligation::ObligationTermination::ContractBoundary
+                )
+            )
+            .then_some(handled.node().unwrap())
+        })
+        .unwrap();
+    let prior = trace.node(inherited).unwrap().state().obligation().unwrap();
+    assert!(
+        starts
+            .iter()
+            .any(|state| state.provenance() == prior.provenance())
+    );
     assert_eq!(trace.unknown().count(), 0);
 }
 
@@ -1014,8 +845,8 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         &graph,
         &tracked,
         &EffectKey::new(Allocation::EFFECT_NAME),
-        crate::trace::TraceOptions::default(),
         &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
+        None,
     );
     let findings = super::active_node_findings(
         &artifact,
@@ -1025,15 +856,19 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         &tracked,
         &trace,
         graph.function(root).expect("root function"),
-        super::ActiveRootNodeIndex::new(&trace, graph.function_count())
-            .nodes(graph.function(root).expect("root function")),
+        super::ActiveRootNodeIndex::new(
+            &trace,
+            &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
+            graph.function_count(),
+        )
+        .nodes(graph.function(root).expect("root function")),
         &InterpretationRoot {
             function: root,
             path: String::from("sample::root"),
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
-        &mut super::TraceStepCache::default(),
+        &mut super::SiteRenderer::new(None),
     )
     .concrete;
 
@@ -1046,9 +881,9 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         }] if effect.key.as_str() == "allocation" && operation.as_str() == "heap-allocation"
     ));
     assert!(matches!(
-        findings[0].trace.steps.last().map(AsRef::as_ref),
-        Some(InterpretedTraceStep {
-            kind: InterpretedTraceStepKind::EffectOperation,
+        findings[0].sites.source.as_deref(),
+        Some(InterpretedSite {
+            kind: InterpretedSiteKind::EffectOperation,
             target_path: Some(target),
             ..
         }) if target == "heap allocation"
@@ -1126,8 +961,8 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
             &graph,
             &tracked,
             &EffectKey::new(Allocation::EFFECT_NAME),
-            crate::trace::TraceOptions::default(),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
+            None,
         );
         super::active_node_findings(
             &artifact,
@@ -1137,15 +972,22 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
             &tracked,
             &trace,
             graph.function(root).expect("root function"),
-            super::ActiveRootNodeIndex::new(&trace, graph.function_count())
-                .nodes(graph.function(root).expect("root function")),
+            super::ActiveRootNodeIndex::new(
+                &trace,
+                &crate::trace::RootRoutes::new(
+                    &graph,
+                    &[graph.function(root).expect("root function")],
+                ),
+                graph.function_count(),
+            )
+            .nodes(graph.function(root).expect("root function")),
             &InterpretationRoot {
                 function: root,
                 path: String::from("sample::root"),
                 kind: ReportRootKind::Concrete,
             },
             AnnotationProbingFact::SourceCallsite,
-            &mut super::TraceStepCache::default(),
+            &mut super::SiteRenderer::new(None),
         )
         .concrete
     }
@@ -1250,15 +1092,13 @@ fn source_finding_with_trace_call(caller: FunctionId, call: u32) -> InterpretedF
         source_range: None,
         contract_source_range: None,
         marker_evidence: None,
-        trace: InterpretedTrace {
-            omitted_steps: 0,
-            witness: None,
-            steps: vec![std::sync::Arc::new(InterpretedTraceStep {
+        sites: InterpretedSites {
+            source: Some(std::sync::Arc::new(InterpretedSite {
                 caller,
                 caller_path: String::from("sample::caller"),
                 call: CallId::new(call),
                 marker_call: None,
-                kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
+                kind: InterpretedSiteKind::Reachability(CallKindFact::DirectCall),
                 source_range: Some(SourceRangeFact {
                     file: SourceFileId::new("normalized-source"),
                     byte_start: 10,
@@ -1266,7 +1106,8 @@ fn source_finding_with_trace_call(caller: FunctionId, call: u32) -> InterpretedF
                 }),
                 target: Some(stable_function(90)),
                 target_path: Some(String::from("sample::panic_source")),
-            })],
+            })),
+            ..InterpretedSites::default()
         },
         missing_requirements: Vec::new(),
         requirements: Vec::new(),
@@ -1322,20 +1163,20 @@ fn source_deduplication_retains_distinct_states_even_with_hash_collisions() {
         |f| f.marker_evidence = Some(MarkerEvidenceState::VerifiedAbsent),
         |f| f.function_path.push_str("::other"),
         |f| {
-            std::sync::Arc::make_mut(&mut f.trace.steps[0])
+            std::sync::Arc::make_mut(f.sites.source.as_mut().unwrap())
                 .source_range
                 .as_mut()
                 .unwrap()
                 .byte_end += 1;
         },
-        |f| std::sync::Arc::make_mut(&mut f.trace.steps[0]).target_path = None,
+        |f| std::sync::Arc::make_mut(f.sites.source.as_mut().unwrap()).target_path = None,
         |f| {
-            std::sync::Arc::make_mut(&mut f.trace.steps[0])
+            std::sync::Arc::make_mut(f.sites.source.as_mut().unwrap())
                 .caller_path
                 .push_str("::alias");
         },
-        |f| std::sync::Arc::make_mut(&mut f.trace.steps[0]).call = CallId::new(2),
-        |f| f.trace.steps.clear(),
+        |f| std::sync::Arc::make_mut(f.sites.source.as_mut().unwrap()).call = CallId::new(2),
+        |f| f.sites.source = None,
         |f| {
             f.requirements
                 .push(crate::artifact::ContractRequirementFact {
@@ -1376,9 +1217,8 @@ fn source_deduplication_ignores_non_identity_fields() {
     let first = source_finding_with_trace_call(stable_function(91), 1);
     let mut alias = first.clone();
     alias.function = stable_function(100);
-    alias.contract_source_range = first.trace.steps[0].source_range.clone();
-    std::sync::Arc::make_mut(&mut alias.trace.steps[0]).marker_call = Some(CallId::new(55));
-    std::sync::Arc::make_mut(&mut alias.trace.steps[0]).target = None;
+    std::sync::Arc::make_mut(alias.sites.source.as_mut().unwrap()).marker_call =
+        Some(CallId::new(55));
     assert_eq!(
         super::deduplicate_source_findings(vec![first.clone(), alias]),
         vec![first]
@@ -1715,7 +1555,6 @@ fn missing_body_targets(completeness: &DomainCompleteness) -> Vec<FunctionId> {
         .iter()
         .filter_map(|reason| match reason {
             IncompleteReason::MissingBody { function, .. } => Some(*function),
-            IncompleteReason::TraceDepth { .. } | IncompleteReason::TraceStateBudget { .. } => None,
         })
         .collect()
 }
@@ -1873,7 +1712,7 @@ fn active_marker_probing_maps_to_the_persisted_probe_mode() {
 }
 
 #[test]
-fn only_real_invocation_trace_steps_retain_the_marker_call() {
+fn only_the_real_invocation_site_retains_the_marker_call() {
     let owner = stable_function(0);
     let invoked = stable_function(1);
     let mut edge = call(7, target(invoked, "sample::invoked"));
@@ -1904,17 +1743,10 @@ fn only_real_invocation_trace_steps_retain_the_marker_call() {
         Vec::new(),
     )
     .expect("valid trace fixture");
-    let mut trace = crate::report_model::InterpretedTrace {
-        omitted_steps: 0,
-        witness: None,
-        steps: Vec::new(),
-    };
-
-    append_call_trace(&artifact, owner, &edge, &mut trace);
-
-    assert_eq!(trace.steps.len(), 2);
-    assert_eq!(trace.steps[0].marker_call, None);
-    assert_eq!(trace.steps[1].marker_call, Some(CallId::new(7)));
+    let mut sites = InterpretedSites::default();
+    super::SiteRenderer::new(None).set_call_source(&artifact, owner, &edge, &mut sites);
+    assert_eq!(sites.anchor.unwrap().marker_call, None);
+    assert_eq!(sites.source.unwrap().marker_call, Some(CallId::new(7)));
 }
 
 #[test]
@@ -2409,7 +2241,7 @@ fn grouped_panic_marker_ambiguity_uses_the_actual_sink_branch() {
             effect_count: 2
         }
     ));
-    let source = ambiguity.trace.steps.last().expect("source trace step");
+    let source = ambiguity.sites.source.as_ref().expect("source trace step");
 
     assert_eq!(source.call, CallId::new(1));
     assert_eq!(source.target_path.as_deref(), Some("sink::panic"));
@@ -2501,7 +2333,7 @@ fn grouped_safety_marker_uses_actual_branch_group_and_source_trace() {
             effect_count: 2
         }
     ));
-    let source = ambiguity.trace.steps.last().expect("source trace step");
+    let source = ambiguity.sites.source.as_ref().expect("source trace step");
 
     assert_eq!(source.call, CallId::new(1));
     assert_eq!(source.target_path.as_deref(), Some("sample::unsafe_target"));
@@ -2600,8 +2432,8 @@ fn sibling_obligation_artifact(root: FunctionId, wrapper: FunctionId) -> Artifac
 }
 
 #[test]
-fn sibling_obligations_share_work_and_retain_each_call_path() {
-    use crate::trace::{RootRoutes, TraceOptions};
+fn sibling_obligations_retain_each_reportable_call_pair() {
+    use crate::trace::RootRoutes;
 
     let root = stable_function(601);
     let wrapper = stable_function(602);
@@ -2631,40 +2463,9 @@ fn sibling_obligations_share_work_and_retain_each_call_path() {
     let tracked = super::TrackedEffect::new(&concrete, &obligations, key.clone());
     let root_id = graph.function(root).unwrap();
     let routes = RootRoutes::new(&graph, &[root_id]);
-    let run = |state_budget| {
-        crate::trace::trace_effect(
-            &graph,
-            &tracked,
-            &key,
-            TraceOptions {
-                state_budget,
-                max_depth: 2,
-            },
-            &routes,
-        )
-    };
-    let trace = run(7);
+    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
     assert_eq!(trace.unknown().count(), 0);
-    assert_eq!(trace.nodes().len(), 7); // Seed, two wrapper groups, four root groups.
-    assert!(
-        run(6)
-            .unknown()
-            .any(|u| u.boundary().kind() == crate::trace::UnknownBoundaryKind::TraceStateBudget)
-    );
-    let wrapper_id = graph.function(wrapper).unwrap();
-    let outer_edges = trace
-        .edges()
-        .filter(|edge| trace.node(edge.from()).unwrap().function() == wrapper_id)
-        .count();
-    let outer_stops = trace
-        .handled()
-        .filter(|stop| {
-            stop.node()
-                .is_some_and(|n| trace.node(n).unwrap().function() == wrapper_id)
-        })
-        .count();
-    assert_eq!(outer_edges + outer_stops, 8); // Four upstream calls per group.
-
+    assert_eq!(trace.nodes().len(), 14); // Seed, three source call sites, ten findings.
     let uses = tracked.obligation_marker_uses(&trace);
     let upstream = graph.invocation_for_raw_call(root, CallId::new(2)).unwrap();
     let sources: Vec<_> = uses
@@ -2682,14 +2483,14 @@ fn sibling_obligations_share_work_and_retain_each_call_path() {
         &tracked,
         &trace,
         root_id,
-        super::ActiveRootNodeIndex::new(&trace, graph.function_count()).nodes(root_id),
+        super::ActiveRootNodeIndex::new(&trace, &routes, graph.function_count()).nodes(root_id),
         &InterpretationRoot {
             function: root,
             path: "sample::root".into(),
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
-        &mut super::TraceStepCache::default(),
+        &mut super::SiteRenderer::new(None),
     )
     .obligations;
     check_sibling_finding_paths(findings);
@@ -2698,9 +2499,8 @@ fn sibling_obligations_share_work_and_retain_each_call_path() {
 fn check_sibling_finding_paths(findings: Vec<InterpretedFinding>) {
     let mut paths = Vec::new();
     for finding in findings {
-        let [outer, inner] = finding.trace.steps.as_slice() else {
-            panic!("expected two invocation steps")
-        };
+        let outer = finding.sites.anchor.as_ref().expect("root invocation");
+        let inner = finding.sites.source.as_ref().expect("contract invocation");
         assert_eq!(
             finding.source_range.as_ref().unwrap().byte_start,
             u64::from(inner.call.index()) * 10
@@ -2863,11 +2663,11 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
                     &graph,
                     tracked,
                     effect,
-                    crate::trace::TraceOptions::default(),
                     &crate::trace::RootRoutes::new(
                         &graph,
                         &[graph.function(root).expect("root function")],
                     ),
+                    None,
                 ),
             )
         })
@@ -2921,7 +2721,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         &claims,
         &[EffectMetadata::of::<Safety>()],
         root_function,
-        &mut super::TraceStepCache::default(),
+        &mut super::SiteRenderer::new(None),
     );
 
     assert!(matches!(
@@ -3213,13 +3013,10 @@ fn managed_missing_bodies_are_report_root_scoped() {
         .chain(&completeness_for(root_report, ReportEffect::Safety).reasons)
     {
         let IncompleteReason::MissingBody {
-            function, trace, ..
-        } = reason
-        else {
-            continue;
-        };
+            function, sites, ..
+        } = reason;
         assert_eq!(
-            trace.steps.last().and_then(|step| step.target),
+            sites.source.as_ref().and_then(|site| site.target),
             Some(*function)
         );
     }
@@ -3358,7 +3155,6 @@ fn registered_passes_determine_missing_body_completeness_for_new_effects() {
         &cli_effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
-        super::TraceProjection::Full,
         None,
     )
     .expect("effect report");
@@ -3678,9 +3474,9 @@ fn every_desugared_declaration_requires_contract_or_boundary_coverage() {
     );
     assert_eq!(
         uncovered
-            .trace
-            .steps
-            .last()
+            .sites
+            .source
+            .as_ref()
             .and_then(|step| step.target_path.as_deref()),
         Some("other::IntoIterator::into_iter")
     );
@@ -3747,14 +3543,14 @@ fn covered_declaration_does_not_hide_targetless_unknown_sibling() {
     for finding in unresolved {
         assert_eq!(finding.callee, None);
         assert_eq!(
-            finding.trace.steps.last().map(|step| step.call),
+            finding.sites.source.as_ref().map(|step| step.call),
             Some(CallId::new(1))
         );
         assert_eq!(
             finding
-                .trace
-                .steps
-                .last()
+                .sites
+                .source
+                .as_ref()
                 .and_then(|step| step.target_path.as_deref()),
             Some("indirect call through a function pointer")
         );
@@ -4084,11 +3880,11 @@ fn ignored_macro_invocation_is_local_to_the_caller_report_root() {
         &graph,
         &tracked,
         &ReportEffect::Panic.key(),
-        crate::trace::TraceOptions::default(),
         &crate::trace::RootRoutes::new(
             &graph,
             &[graph.function(boundary_root).expect("root function")],
         ),
+        None,
     );
 
     assert_eq!(trace.handled().count(), 1);
@@ -4357,246 +4153,6 @@ fn allowed_marker_ambiguity_preserves_other_effects_and_obligations() {
 }
 
 #[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "verify the selected path and handoff projection together"
-)]
-fn trace_projection_walks_selected_path_and_stops_at_handoff() {
-    use crate::trace::{
-        EffectTrace, PropagationEdge, TraceEdge, TraceEdgeId, TraceNode, TraceNodeId,
-    };
-
-    let root = stable_function(0);
-    let child = stable_function(1);
-    let sink = stable_function(2);
-    let mut transparent = call(0, target(child, "sample::child"));
-    transparent.kind = CallKindFact::ConstBody;
-    let artifact = ArtifactFacts::new(
-        vec![
-            body(
-                root,
-                "sample::root",
-                vec![transparent, call(1, target(sink, "sample::sink"))],
-                vec![],
-                vec![],
-                vec![],
-            ),
-            body(
-                child,
-                "sample::child",
-                vec![call(0, target(sink, "sample::sink"))],
-                vec![],
-                vec![],
-                vec![],
-            ),
-            body(sink, "sample::sink", vec![], vec![], vec![], vec![]),
-        ],
-        vec![],
-    )
-    .unwrap();
-    let graph = graph_for_all_bodies(&artifact).unwrap();
-    let root_id = graph.function(root).unwrap();
-    let child_id = graph.function(child).unwrap();
-    let sink_id = graph.function(sink).unwrap();
-    let invocation = graph
-        .invocation_for_raw_call(child, CallId::new(0))
-        .unwrap();
-    let transparent = graph.transparent_parents(child_id)[0];
-    // Unrelated nodes must not affect this three-node diagnostic path.
-    let nodes = vec![
-        TraceNode {
-            origin: (),
-            function: sink_id,
-            state: (),
-            depth: 0,
-            predecessor: None,
-        };
-        10_000
-    ];
-    let edges = vec![
-        TraceEdge {
-            from: TraceNodeId(3),
-            to: TraceNodeId(0),
-            propagation: PropagationEdge::Handoff,
-        },
-        TraceEdge {
-            from: TraceNodeId(0),
-            to: TraceNodeId(1),
-            propagation: PropagationEdge::Invocation(invocation),
-        },
-        TraceEdge {
-            from: TraceNodeId(1),
-            to: TraceNodeId(2),
-            propagation: PropagationEdge::TransparentBody(transparent),
-        },
-    ];
-    let mut trace = EffectTrace::<(), (), ()> {
-        nodes,
-        edges,
-        ..EffectTrace::default()
-    };
-    for (index, function) in [sink_id, child_id, root_id].into_iter().enumerate() {
-        trace.nodes[index].function = function;
-        trace.nodes[index].predecessor = Some(TraceEdgeId(index));
-    }
-    let projected = super::project_suffix(
-        &artifact,
-        &graph,
-        &trace,
-        TraceNodeId(2),
-        None,
-        super::PathDetail::default(),
-    );
-    assert_eq!(projected.steps.len(), 2);
-    assert_eq!(projected.steps[0].caller, root);
-    assert_eq!(projected.steps[0].target, Some(child));
-    assert_eq!(
-        projected.steps[0].kind,
-        InterpretedTraceStepKind::Reachability(CallKindFact::ConstBody)
-    );
-    assert_eq!(projected.steps[1].caller, child);
-    assert_eq!(projected.steps[1].target, Some(sink));
-    let mut cache = super::TraceStepCache::default();
-    let first = super::trace_path_cached(&artifact, &graph, &trace, TraceNodeId(2), &mut cache);
-    let second = super::trace_path_cached(&artifact, &graph, &trace, TraceNodeId(2), &mut cache);
-    assert_eq!(first, projected);
-    assert_eq!(second, projected);
-    assert_eq!(cache.edges.len(), 2);
-    assert!(
-        first
-            .steps
-            .iter()
-            .zip(&second.steps)
-            .all(|(a, b)| std::sync::Arc::ptr_eq(a, b))
-    );
-    let mut adjusted = first.clone();
-    std::sync::Arc::make_mut(&mut adjusted.steps[1]).target_path = Some(String::from("adjusted"));
-    assert_eq!(
-        second, projected,
-        "a presentation override must not alter cached paths"
-    );
-    // Graph-local invocation IDs differ between roots; the stable source
-    // projection must still reuse the same rendered edge.
-    let subgraph = InvocationGraph::from_artifact_roots(&artifact, &[child]).unwrap();
-    let subinvocation = subgraph
-        .invocation_for_raw_call(child, CallId::new(0))
-        .unwrap();
-    assert_ne!(invocation, subinvocation);
-    let mut subtrace = trace.clone();
-    subtrace.edges[1].propagation = PropagationEdge::Invocation(subinvocation);
-    let subpath =
-        super::trace_path_cached(&artifact, &subgraph, &subtrace, TraceNodeId(1), &mut cache);
-    assert_eq!(subpath.steps.as_slice(), &first.steps[1..]);
-    assert!(std::sync::Arc::ptr_eq(&subpath.steps[0], &first.steps[1]));
-    // A malformed cyclic predecessor still terminates after visiting each node once.
-    trace.edges[0] = TraceEdge {
-        from: TraceNodeId(2),
-        to: TraceNodeId(0),
-        propagation: PropagationEdge::TransparentBody(transparent),
-    };
-    assert_eq!(
-        super::project_suffix(
-            &artifact,
-            &graph,
-            &trace,
-            TraceNodeId(2),
-            None,
-            super::PathDetail::default()
-        )
-        .steps
-        .len(),
-        3
-    );
-}
-
-#[test]
-fn active_node_index_preserves_function_order_and_termination_semantics() {
-    use crate::trace::{
-        EffectTrace, FunctionId, HandledTrace, InvocationId, TerminationSite, TraceNode,
-        TraceNodeId,
-    };
-
-    let first = FunctionId::from_index(0);
-    let second = FunctionId::from_index(1);
-    let empty = FunctionId::from_index(2);
-    let nodes = [first, second, first, second, first, second, first]
-        .into_iter()
-        .map(|function| TraceNode {
-            origin: (),
-            function,
-            state: (),
-            depth: 0,
-            predecessor: None,
-        })
-        .collect();
-    let handled = [
-        (Some(0), TerminationSite::Function(first)),
-        (Some(0), TerminationSite::Function(first)),
-        (Some(1), TerminationSite::Function(first)),
-        (Some(2), TerminationSite::Source(())),
-        (
-            Some(3),
-            TerminationSite::Invocation(InvocationId::from_index(0)),
-        ),
-        (None, TerminationSite::Function(first)),
-        (Some(4), TerminationSite::Function(first)),
-    ]
-    .into_iter()
-    .map(|(node, site)| HandledTrace {
-        origin: (),
-        node: node.map(TraceNodeId),
-        site,
-        termination: (),
-    })
-    .collect();
-    let trace = EffectTrace {
-        nodes,
-        handled,
-        ..EffectTrace::default()
-    };
-    let index = super::ActiveRootNodeIndex::new(&trace, 3);
-    assert_eq!(index.nodes(first), &[TraceNodeId(2), TraceNodeId(6)]);
-    assert_eq!(
-        index.nodes(second),
-        &[TraceNodeId(1), TraceNodeId(3), TraceNodeId(5)]
-    );
-    assert!(index.nodes(empty).is_empty());
-}
-
-#[test]
-fn active_node_index_accepts_empty_and_fully_handled_traces() {
-    use crate::trace::{
-        EffectTrace, FunctionId, HandledTrace, TerminationSite, TraceNode, TraceNodeId,
-    };
-
-    let root = FunctionId::from_index(0);
-    let mut trace = EffectTrace::<(), (), ()>::default();
-    assert!(
-        super::ActiveRootNodeIndex::new(&trace, 1)
-            .nodes(root)
-            .is_empty()
-    );
-    trace.nodes.push(TraceNode {
-        origin: (),
-        function: root,
-        state: (),
-        depth: 0,
-        predecessor: None,
-    });
-    trace.handled.push(HandledTrace {
-        origin: (),
-        node: Some(TraceNodeId(0)),
-        site: TerminationSite::Function(root),
-        termination: (),
-    });
-    assert!(
-        super::ActiveRootNodeIndex::new(&trace, 1)
-            .nodes(root)
-            .is_empty()
-    );
-}
-
-#[test]
 fn mixed_active_states_preserve_concrete_then_obligation_finding_order() {
     let (_, mut artifact) = contract_boundary_trace(ContractBoundaryScenario::Operation);
     let root = stable_function(9_970);
@@ -4646,216 +4202,6 @@ fn mixed_active_states_preserve_concrete_then_obligation_finding_order() {
         ),
         "findings: {:#?}",
         reports[0].findings
-    );
-}
-
-#[test]
-fn trace_limit_selection_preserves_rendered_frontier_order() {
-    use crate::trace::{TraceOptions, UnknownBoundary, UnknownBoundaryKind};
-    for scenario in [
-        ContractBoundaryScenario::NestedOperation,
-        ContractBoundaryScenario::ContractCycle,
-        ContractBoundaryScenario::BudgetAcrossHandoff,
-    ] {
-        let (mut trace, mut artifact) = contract_boundary_trace(scenario);
-        for body in &mut artifact.functions {
-            for call in &mut body.calls {
-                call.macro_expansions.push(MacroExpansionFact {
-                    macro_def: stable_function(99_000).def_path_hash,
-                    display_path: String::from("sample::macro"),
-                    source_range: None,
-                });
-            }
-        }
-        let graph = graph_for_all_bodies(&artifact).expect("graph");
-        // Include competing frontiers, repeated functions, absent nodes, and
-        // both limit kinds. The reference orders fully rendered diagnostics.
-        trace.unknown.clear();
-        for (index, node) in trace.nodes.iter().enumerate() {
-            for kind in [
-                UnknownBoundaryKind::TraceDepth,
-                UnknownBoundaryKind::TraceStateBudget,
-            ] {
-                for id in [Some(crate::trace::TraceNodeId(index)), None] {
-                    trace.unknown.push(crate::trace::UnknownTrace {
-                        origin: *node.origin(),
-                        node: id,
-                        function: node.function(),
-                        state: node.state().clone(),
-                        boundary: UnknownBoundary::new(kind),
-                    });
-                }
-            }
-        }
-        assert!(!trace.unknown.is_empty());
-        let options = TraceOptions {
-            max_depth: 1,
-            state_budget: 1,
-        };
-        for root in (0..graph.function_count()).map(crate::trace::FunctionId::from_index) {
-            let actual = super::trace_limit_reasons(
-                &artifact,
-                &trace,
-                &graph,
-                &[root],
-                options,
-                |_| true,
-                &mut super::TraceStepCache::default(),
-            );
-            let expected = [
-                UnknownBoundaryKind::TraceDepth,
-                UnknownBoundaryKind::TraceStateBudget,
-            ]
-            .into_iter()
-            .filter_map(|kind| {
-                trace
-                    .unknown()
-                    .filter(|unknown| unknown.boundary().kind() == kind)
-                    .filter_map(|unknown| {
-                        let mut path = super::path_from_root(
-                            &artifact,
-                            &graph,
-                            root,
-                            unknown.function(),
-                            super::PathDetail::default(),
-                        )?;
-                        if let Some(node) = unknown.node() {
-                            path.steps.extend(
-                                super::project_suffix(
-                                    &artifact,
-                                    &graph,
-                                    &trace,
-                                    node,
-                                    None,
-                                    super::PathDetail::default(),
-                                )
-                                .steps,
-                            );
-                        }
-                        let function = graph.stable_function(unknown.function());
-                        Some(crate::report_model::TraceFrontier {
-                            function,
-                            path: super::display_path(&artifact, function),
-                            source_range: artifact
-                                .function_body(function)
-                                .and_then(|body| body.source_range.clone()),
-                            trace: path,
-                        })
-                    })
-                    .min_by(|left, right| {
-                        left.trace
-                            .steps
-                            .len()
-                            .cmp(&right.trace.steps.len())
-                            .then_with(|| left.path.cmp(&right.path))
-                    })
-                    .map(|frontier| match kind {
-                        UnknownBoundaryKind::TraceDepth => IncompleteReason::TraceDepth {
-                            max_depth: 1,
-                            frontier,
-                        },
-                        _ => IncompleteReason::TraceStateBudget {
-                            budget: 1,
-                            frontier,
-                        },
-                    })
-            })
-            .collect::<Vec<_>>();
-            assert_eq!(actual, expected);
-        }
-    }
-}
-
-#[test]
-fn unrestricted_paths_preserve_policy_search_ties_across_crates_and_cycles() {
-    let functions = [
-        function_in_crate(1, 0),
-        function_in_crate(2, 0),
-        function_in_crate(3, 0),
-        function_in_crate(1, 1),
-        function_in_crate(4, 0),
-        function_in_crate(5, 0),
-        function_in_crate(1, 2),
-    ];
-    let mut calls = vec![Vec::new(); functions.len()];
-    for (from, to, kind) in [
-        (0, 1, CallKindFact::DirectCall),
-        (0, 2, CallKindFact::DirectCall),
-        (0, 6, CallKindFact::ConstBody),
-        (1, 3, CallKindFact::DirectCall),
-        (2, 3, CallKindFact::DirectCall),
-        (3, 1, CallKindFact::DirectCall),
-        (3, 4, CallKindFact::DirectCall),
-        (6, 3, CallKindFact::DirectCall),
-    ] {
-        let id = u32::try_from(calls[from].len()).unwrap();
-        let mut edge = call(id, target(functions[to], &format!("fixture::f{to}")));
-        edge.call_site = CallSiteId::new(id);
-        edge.kind = kind;
-        calls[from].push(edge);
-    }
-    let bodies = functions
-        .iter()
-        .zip(calls)
-        .enumerate()
-        .map(|(index, (&function, calls))| {
-            body(
-                function,
-                &format!("fixture::f{index}"),
-                calls,
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            )
-        })
-        .collect();
-    let artifact = ArtifactFacts::new(bodies, Vec::new()).unwrap();
-    let graph = graph_for_all_bodies(&artifact).unwrap();
-    for root in functions {
-        for target in functions {
-            let root = graph.function(root).unwrap();
-            let target = graph.function(target).unwrap();
-            let expected = super::path_from_root_until(
-                &artifact,
-                &graph,
-                root,
-                target,
-                crate::effects::provenance::EffectProvenance::new(&graph, target),
-                |_, _| false,
-                super::RouteAttribution::Definition(|_| false),
-                |_| false,
-                super::PathDetail::default(),
-            );
-            assert_eq!(
-                super::path_from_root(
-                    &artifact,
-                    &graph,
-                    root,
-                    target,
-                    super::PathDetail::default()
-                ),
-                expected
-            );
-        }
-    }
-    let path = super::path_from_root(
-        &artifact,
-        &graph,
-        graph.function(functions[0]).unwrap(),
-        graph.function(functions[4]).unwrap(),
-        super::PathDetail::default(),
-    )
-    .unwrap();
-    assert_eq!(
-        path.steps
-            .iter()
-            .map(|step| (step.caller, step.call))
-            .collect::<Vec<_>>(),
-        [
-            (functions[0], CallId::new(2)),
-            (functions[6], CallId::new(0)),
-            (functions[3], CallId::new(1))
-        ]
     );
 }
 
@@ -4945,8 +4291,8 @@ fn const_boundary_policy_preserves_runtime_paths_and_safety() {
                     &graph,
                     &tracked,
                     &effect.key(),
-                    crate::trace::TraceOptions::default(),
                     &crate::trace::RootRoutes::new(&graph, &[root_id]),
+                    None,
                 );
                 assert_eq!(
                     trace.nodes().any(|node| node.function() == root_id),
@@ -5129,7 +4475,7 @@ fn marker_ambiguity_compares_header_count_with_distinct_groups() {
 #[test]
 fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
     use crate::effects::obligation::{TrackedEffect, TrackedState};
-    use crate::trace::{RootRoutes, TraceOptions};
+    use crate::trace::RootRoutes;
 
     for documented in [false, true] {
         let root = stable_function(31_001);
@@ -5225,8 +4571,8 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             &graph,
             &tracked,
             &EffectKey::new("panic"),
-            TraceOptions::default(),
             &RootRoutes::new(&graph, &[root_id]),
+            None,
         );
         let expected_origin = if documented {
             graph.function(intermediate).unwrap()
@@ -5244,13 +4590,18 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
         }
         if documented {
             let handoff = trace
-                .nodes()
-                .find(|node| node.depth() == 0 && node.state().obligation().is_some())
+                .handled()
+                .find(|handled| {
+                    matches!(
+                        handled.termination(),
+                        super::TrackedTermination::ContractBoundary
+                    )
+                })
                 .unwrap();
-            let predecessor = trace.edge(handoff.predecessor().unwrap()).unwrap();
-            let TrackedState::Concrete(source) = trace.node(predecessor.from()).unwrap().state()
+            let TrackedState::Concrete(source) =
+                trace.node(handoff.node().unwrap()).unwrap().state()
             else {
-                panic!("expected concrete handoff witness");
+                panic!("expected concrete handoff");
             };
             assert_eq!(source.provenance().origin, origin_id);
         }
@@ -5263,7 +4614,7 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             |function, provenance| concrete.is_opaque_on_path(function, provenance),
             super::RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
             |_| false,
-            super::PathDetail::default(),
+            &mut super::SiteRenderer::new(None),
         );
         assert!(
             path.is_some(),
@@ -5313,7 +4664,7 @@ fn callable_shim_replaces_provenance_even_when_trusted() {
 fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
     use crate::effects::obligation::{TrackedEffect, TrackedState};
     use crate::effects::provenance::{EffectProvenance, EvidenceContext};
-    use crate::trace::{RootRoutes, TraceOptions, UnknownBoundaryKind};
+    use crate::trace::RootRoutes;
 
     for crate_wide in [false, true] {
         for consumer in [101, 102] {
@@ -5464,18 +4815,14 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         &graph,
                         &tracked,
                         &EffectKey::new(effect_name),
-                        TraceOptions::default(),
                         &routes,
+                        None,
                     );
                     let escaped_entry = trace.nodes().any(|node| {
                         node.function() == root_id
-                            && node
-                                .predecessor()
-                                .and_then(|id| trace.edge(id))
-                                .is_some_and(|edge| {
-                                    edge.propagation()
-                                        == crate::trace::PropagationEdge::Invocation(ingress)
-                                })
+                            && node.sites.anchor.is_some_and(|site| {
+                                site.edge == crate::trace::PropagationEdge::Invocation(ingress)
+                            })
                     });
                     assert!(
                         escaped_entry,
@@ -5496,21 +4843,9 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         |f, p| concrete.is_opaque_on_path(f, p),
                         super::RouteAttribution::Definition(|f| concrete.is_trusted_function(f)),
                         |_| false,
-                        super::PathDetail::default(),
+                        &mut super::SiteRenderer::new(None),
                     );
                     assert!(path.is_some());
-                    let bounded = crate::trace::trace_effect(
-                        &graph,
-                        &tracked,
-                        &EffectKey::new(effect_name),
-                        TraceOptions {
-                            state_budget: 1,
-                            ..TraceOptions::default()
-                        },
-                        &routes,
-                    );
-                    assert!(bounded.unknown().any(|unknown| unknown.boundary().kind()
-                        == UnknownBoundaryKind::TraceStateBudget));
                     let mut provenance = EffectProvenance::new(&graph, source_id);
                     provenance.enter(
                         &graph,
@@ -5544,7 +4879,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
     use std::collections::BTreeSet;
 
     use crate::effects::obligation::TrackedEffect;
-    use crate::trace::{EdgeScope, PropagationEdge, RootRoutes, TraceOptions};
+    use crate::trace::{EdgeScope, PropagationEdge, RootRoutes};
     let root = function_in_crate(401, 1);
     let roots = [root, exact_function(root, 2)];
     let entry = function_in_crate(402, 3);
@@ -5673,12 +5008,12 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
         )],
     );
     let tracked = TrackedEffect::new(&concrete, &obligations, key.clone());
-    let trace =
-        crate::trace::trace_effect(&graph, &tracked, &key, TraceOptions::default(), &routes);
+    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| node.predecessor().is_none())
+            .filter(|node| node.function() == shared
+                && node.sites == crate::trace::PropagationSites::default())
             .count(),
         2,
         "each root alias starts one state for the shared panic",
@@ -5695,7 +5030,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
 #[test]
 fn trusted_report_roots_discharge_implementation_and_export_their_own_contracts() {
     use crate::effects::obligation::TrackedEffect;
-    use crate::trace::{RootRoutes, TraceOptions};
+    use crate::trace::RootRoutes;
     for documented in [false, true] {
         let root = function_in_crate(501, 1);
         let mut function = body(root, "trusted::root", vec![], vec![], vec![], vec![]);
@@ -5745,11 +5080,153 @@ fn trusted_report_roots_discharge_implementation_and_export_their_own_contracts(
             &graph,
             &tracked,
             &EffectKey::new("panic"),
-            TraceOptions::default(),
             &RootRoutes::new(&graph, &[root]),
+            None,
         );
         assert_eq!(trace.escaped().count(), usize::from(documented));
         assert!(trace.unknown().next().is_none());
         assert!(trace.handled().next().is_some());
     }
+}
+
+#[test]
+fn deep_contract_propagation_keeps_both_root_call_sites() {
+    const DEPTH: u64 = 10_001;
+    let source = function_in_crate(1, DEPTH);
+    let root = function_in_crate(1, 0);
+    let artifact = ArtifactFacts::new(
+        (0..=DEPTH)
+            .map(|index| {
+                let function = function_in_crate(1, index);
+                let path = format!("app::f{index}");
+                let mut calls = Vec::new();
+                let mut markers = Vec::new();
+                if function == source {
+                    markers.push(marker(
+                        0,
+                        annotation_kind::<Safety>(AnnotationRole::Contract),
+                        AnnotationTargetFact::Function(source),
+                    ));
+                } else {
+                    let next_path = format!("app::f{}", index + 1);
+                    let next = function_in_crate(1, index + 1);
+                    calls.push(call(0, target(next, &next_path)));
+                    if function == root {
+                        let mut second = call(1, target(next, &next_path));
+                        second.call_site = CallSiteId::new(1);
+                        calls.push(second);
+                    }
+                }
+                body(function, &path, calls, vec![], markers, vec![])
+            })
+            .collect(),
+        vec![],
+    )
+    .unwrap();
+    let mut config = crate::config::test_config();
+    config.analysis.marker_probing = MarkerProbing::SourceCallsite;
+    let reports = trace_workspace(
+        &artifact,
+        1,
+        &ArtifactAnalysisGraph::default(),
+        &[InterpretationRoot {
+            function: root,
+            path: "app::f0".into(),
+            kind: ReportRootKind::Concrete,
+        }],
+        &config,
+    )
+    .unwrap();
+    let report = &reports[0];
+    assert!(completeness_for(report, ReportEffect::Safety).complete);
+    let root_calls = report
+        .findings
+        .iter()
+        .filter(|finding| matches!(finding.kind, InterpretedFindingKind::DocumentedObligation))
+        .map(|finding| {
+            assert_eq!(finding.sites.source.as_ref().unwrap().target, Some(source));
+            finding.sites.anchor.as_ref().unwrap().call
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(root_calls, [CallId::new(0), CallId::new(1)]);
+}
+
+#[test]
+fn unresolved_coverage_retains_each_actionable_site_below_a_shared_anchor() {
+    let root = function_in_crate(1, 0);
+    let wrapper = function_in_crate(1, 1);
+    let helper = function_in_crate(1, 2);
+    let mut second = call(1, target(helper, "app::helper"));
+    second.call_site = CallSiteId::new(1);
+    let artifact = ArtifactFacts::new(
+        vec![
+            body(
+                root,
+                "app::root",
+                vec![call(0, target(wrapper, "app::wrapper"))],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                wrapper,
+                "app::wrapper",
+                vec![call(0, target(helper, "app::helper")), second],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                helper,
+                "app::helper",
+                vec![targetless_call(0, 0, "function pointer")],
+                vec![],
+                vec![],
+                vec![],
+            ),
+        ],
+        vec![],
+    )
+    .unwrap();
+    let config = trusted_declaration_config();
+    let selected = super::selected_effect_objects(&super::EffectSelection::default(), &config);
+    let effects = selected.iter().map(|effect| effect.key().clone()).collect();
+    let reports = super::trace_selected_workspace(
+        &artifact,
+        1,
+        &ArtifactAnalysisGraph::default(),
+        &std::collections::BTreeMap::new(),
+        &[InterpretationRoot {
+            function: root,
+            path: "app::root".into(),
+            kind: ReportRootKind::Concrete,
+        }],
+        &config,
+        &super::ResolvedSourceOverrides::default(),
+        &selected,
+        &effects,
+        &std::collections::BTreeMap::new(),
+        &std::collections::BTreeMap::new(),
+        Some(&|caller, _| caller == wrapper),
+    )
+    .unwrap();
+    let calls = reports[0]
+        .findings
+        .iter()
+        .filter(|finding| {
+            finding.effect.key == ReportEffect::Safety.key()
+                && matches!(
+                    finding.kind,
+                    InterpretedFindingKind::UnresolvedCallTarget { .. }
+                )
+        })
+        .map(|finding| {
+            assert_eq!(finding.sites.anchor.as_ref().unwrap().caller, root);
+            assert_eq!(finding.sites.source.as_ref().unwrap().caller, helper);
+            let containment = finding.sites.containment.as_ref().unwrap();
+            assert_eq!(containment.caller, wrapper);
+            containment.call
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(calls, [CallId::new(0), CallId::new(1)]);
 }

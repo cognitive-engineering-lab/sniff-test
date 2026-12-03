@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:30:5: 30:45",
+    "containment-span": "src/lib.rs:30:5: 30:45",
     "effect": "panic",
     "finding": "ambiguous-requirement",
     "function": "ambiguous_markers::duplicate_name_ratio",
@@ -22,13 +24,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:27:1: 27:72",
     "span": "src/lib.rs:21:1: 21:45",
-    "target": "ambiguous_markers::duplicate_name_ratio",
-    "trace": [
-      "src/lib.rs:30:5: 30:45: ambiguous_markers::duplicate_name_marker --direct-call-> ambiguous_markers::duplicate_name_ratio"
-    ],
-    "trace-id": "0000917c8c"
+    "target": "ambiguous_markers::duplicate_name_ratio"
   },
   {
+    "anchor-span": "src/lib.rs:73:5: 73:32",
+    "containment-span": "src/lib.rs:73:5: 73:32",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "ambiguous_markers::marked_path_to_shared_sources",
@@ -42,14 +42,11 @@ expression: "report[\"findings\"]"
     "root": "ambiguous_markers::marked_path_to_shared_sources",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:71:1: 71:39",
-    "span": "src/lib.rs:72:1: 73:1",
-    "trace": [
-      "src/lib.rs:73:5: 73:32: ambiguous_markers::marked_path_to_shared_sources --direct-call-> ambiguous_markers::shared_documented_sources",
-      "src/lib.rs:67:5: 67:30: ambiguous_markers::shared_documented_sources --direct-call-> ambiguous_markers::first_documented_source"
-    ],
-    "trace-id": "0001dc313c"
+    "span": "src/lib.rs:72:1: 73:1"
   },
   {
+    "anchor-span": "src/lib.rs:53:5: 53:48",
+    "containment-span": "src/lib.rs:53:5: 53:48",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "ambiguous_markers::marker_covers_documented_call_and_sink",
@@ -63,15 +60,11 @@ expression: "report[\"findings\"]"
     "root": "ambiguous_markers::marker_covers_documented_call_and_sink",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:52:1: 52:48",
-    "span": "src/lib.rs:47:1: 48:1",
-    "trace": [
-      "src/lib.rs:53:5: 53:48: ambiguous_markers::marker_covers_documented_call_and_sink --macro-expansion-> macro ambiguous_markers::call_documented_and_sink_with_one_marker",
-      "src/lib.rs:48:9: 48:36: macro ambiguous_markers::call_documented_and_sink_with_one_marker --macro-expansion-> macro ambiguous_markers::call_documented_and_sink",
-      "src/lib.rs:40:17: 40:28: macro ambiguous_markers::call_documented_and_sink --direct-call-> ambiguous_markers::ratio"
-    ],
-    "trace-id": "00021c3779"
+    "span": "src/lib.rs:47:1: 48:1"
   },
   {
+    "anchor-span": "src/lib.rs:11:21: 11:42",
+    "containment-span": "src/lib.rs:11:21: 11:42",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_block_marker",
@@ -89,13 +82,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:11:21: 11:42",
-    "target": "ambiguous_markers::ratio",
-    "trace": [
-      "src/lib.rs:11:21: 11:42: ambiguous_markers::shared_block_marker --direct-call-> ambiguous_markers::ratio"
-    ],
-    "trace-id": "0003dc0668"
+    "target": "ambiguous_markers::ratio"
   },
   {
+    "anchor-span": "src/lib.rs:12:22: 12:43",
+    "containment-span": "src/lib.rs:12:22: 12:43",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_block_marker",
@@ -113,13 +104,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:12:22: 12:43",
-    "target": "ambiguous_markers::ratio",
-    "trace": [
-      "src/lib.rs:12:22: 12:43: ambiguous_markers::shared_block_marker --direct-call-> ambiguous_markers::ratio"
-    ],
-    "trace-id": "0003bdea78"
+    "target": "ambiguous_markers::ratio"
   },
   {
+    "anchor-span": "src/lib.rs:77:5: 77:32",
+    "containment-span": "src/lib.rs:77:5: 77:32",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_documented_sources",
@@ -137,14 +126,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:67:5: 67:30",
-    "target": "ambiguous_markers::first_documented_source",
-    "trace": [
-      "src/lib.rs:77:5: 77:32: ambiguous_markers::unmarked_path_to_shared_sources --direct-call-> ambiguous_markers::shared_documented_sources",
-      "src/lib.rs:67:5: 67:30: ambiguous_markers::shared_documented_sources --direct-call-> ambiguous_markers::first_documented_source"
-    ],
-    "trace-id": "000443e3f5"
+    "target": "ambiguous_markers::first_documented_source"
   },
   {
+    "anchor-span": "src/lib.rs:77:5: 77:32",
+    "containment-span": "src/lib.rs:77:5: 77:32",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_documented_sources",
@@ -162,11 +148,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:68:5: 68:31",
-    "target": "ambiguous_markers::second_documented_source",
-    "trace": [
-      "src/lib.rs:77:5: 77:32: ambiguous_markers::unmarked_path_to_shared_sources --direct-call-> ambiguous_markers::shared_documented_sources",
-      "src/lib.rs:68:5: 68:31: ambiguous_markers::shared_documented_sources --direct-call-> ambiguous_markers::second_documented_source"
-    ],
-    "trace-id": "00048c7f82"
+    "target": "ambiguous_markers::second_documented_source"
   }
 ]

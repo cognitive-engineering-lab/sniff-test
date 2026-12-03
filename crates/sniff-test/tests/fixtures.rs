@@ -1,6 +1,6 @@
 mod common;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -230,12 +230,10 @@ fixture_cases! {
         unsafe_closure_inherit => Case::new();
     }
     "trace_depth_limit" => {
-        trace_depth_limit => Case::new()
-            .denied();
+        trace_depth_limit => Case::new();
     }
     "state_budget" => {
-        state_budget => Case::new()
-            .denied();
+        state_budget => Case::new();
     }
     "source_aggregation" => {
         source_aggregation_json_retains_each_report_root => Case::new()
@@ -592,16 +590,9 @@ fn destructor_effects_propagate_through_drop_edges() {
             finding["root"] == "drop_edges::implicit_drop"
                 && finding["effect"] == "panic"
                 && finding["finding"] == "concrete-invocation"
-                && finding["trace"]
-                    .as_array()
-                    .expect("trace")
-                    .iter()
-                    .any(|step| {
-                        step.as_str().is_some_and(|step| {
-                            step.contains("implicit_drop --drop->")
-                                && step.starts_with("src/lib.rs:")
-                        })
-                    })
+                && finding["anchor-span"]
+                    .as_str()
+                    .is_some_and(|span| span.starts_with("src/lib.rs:"))
         }),
         "{findings:#?}"
     );
@@ -761,7 +752,6 @@ fn parse_messages(
             });
             normalize_json(&mut value, root, sysroot);
             assert_finding_discriminators(&value);
-            normalize_trace_ids_for_snapshot(&mut value);
             value
         })
         .collect::<Vec<_>>();
@@ -773,50 +763,6 @@ fn parse_messages(
     // Ordering is not the contract here; Cargo/rustc can interleave reports.
     messages.sort_by_key(message_sort_key);
     messages
-}
-
-fn normalize_trace_ids_for_snapshot(report: &mut Value) {
-    let Some(findings) = report.get_mut("findings").and_then(Value::as_array_mut) else {
-        return;
-    };
-    let roots = findings
-        .iter()
-        .filter_map(|finding| {
-            finding["trace-id"]
-                .as_str()
-                .and_then(|_| finding["root"].as_str())
-        })
-        .collect::<BTreeSet<_>>();
-    let labels = roots
-        .into_iter()
-        .enumerate()
-        .map(|(index, root)| (root.to_owned(), format!("{index:04x}")))
-        .collect::<BTreeMap<_, _>>();
-    let mut actual_prefixes = BTreeMap::<String, String>::new();
-    for finding in findings {
-        let Some(id) = finding["trace-id"].as_str() else {
-            continue;
-        };
-        assert_eq!(
-            id.len(),
-            10,
-            "trace ID should have 10 hexadecimal characters"
-        );
-        assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-        let root = finding["root"]
-            .as_str()
-            .expect("trace ID should name a report root");
-        let prefix = &id[..4];
-        if let Some(previous) = actual_prefixes.insert(root.to_owned(), prefix.to_owned()) {
-            assert_eq!(previous, prefix, "one root must keep one ID prefix");
-        }
-        finding["trace-id"] = Value::String(format!("{}{}", labels[root], &id[4..]));
-    }
-    assert_eq!(
-        actual_prefixes.values().collect::<BTreeSet<_>>().len(),
-        actual_prefixes.len(),
-        "different report roots must have distinct ID prefixes"
-    );
 }
 
 fn assert_finding_discriminators(report: &Value) {
@@ -1020,7 +966,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
                     && finding["target"]
                         .as_str()
                         .is_some_and(|target| target.contains(target_fragment))
-                    && finding["trace"].to_string().contains("modeled-invocation")
+                    && finding["anchor-span"].is_string()
             }),
             "missing payload effect {target_fragment} for {root}: {:?}",
             at(root)
@@ -1066,7 +1012,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
                 .iter()
                 .any(|f| f["finding"] == "concrete-invocation"
                     && f["effect"] == "panic"
-                    && f["trace"].to_string().contains("modeled-invocation")),
+                    && f["anchor-span"].is_string()),
             "missing payload panic for {root}: {:?}",
             at(root)
         );
@@ -1090,7 +1036,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
         assert!(
             at(root).iter().any(|f| f["effect"] == "safety"
                 && f["target"] == "runtime_spawn_models::dangerous"
-                && f["trace"].to_string().contains("modeled-invocation")),
+                && f["anchor-span"].is_string()),
             "missing modeled safety effect for {root}: {:?}",
             at(root)
         );
@@ -1126,11 +1072,9 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
             );
             for finding in matching {
                 assert!(
-                    finding["trace"].as_array().unwrap().iter().any(|step| {
-                        let step = step.as_str().unwrap();
-                        step.contains("modeled-invocation")
-                            && (root != "two_tasks" || step.contains(&location))
-                    }),
+                    finding["anchor-span"]
+                        .as_str()
+                        .is_some_and(|span| span.contains(&location)),
                     "incorrect spawn edge for {payload} in {root}: {finding:#?}"
                 );
             }
@@ -1146,8 +1090,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
         assert!(
             at(root)
                 .iter()
-                .any(|f| f["finding"] == "documented-obligation"
-                    && f["trace"].to_string().contains("modeled-invocation")),
+                .any(|f| f["finding"] == "documented-obligation" && f["anchor-span"].is_string()),
             "missing payload contract for {root}: {:?}",
             at(root)
         );
@@ -1164,9 +1107,11 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
         "thread spawn's own contract disappeared"
     );
     assert!(
-        at("thread_unknown").iter().any(|f| f
-            .to_string()
-            .contains("unresolved modeled invocation of submitted payload")),
+        at("thread_unknown")
+            .iter()
+            .any(|f| f["finding"] == "unresolved-call-target"
+                && f["unresolved-call"]["mechanism"] == "opaque"
+                && f["anchor-span"] == f["span"]),
         "missing unresolved thread payload coverage: {:?}",
         at("thread_unknown")
     );
@@ -1196,16 +1141,15 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
         assert!(!matching.is_empty(), "missing {payload} in two_threads");
         for finding in matching {
             assert!(
-                finding["trace"].as_array().unwrap().iter().any(|step| {
-                    let step = step.as_str().unwrap();
-                    step.contains("modeled-invocation") && step.contains(&location)
-                }),
+                finding["anchor-span"]
+                    .as_str()
+                    .is_some_and(|span| span.contains(&location)),
                 "incorrect thread spawn attribution: {finding:#?}"
             );
         }
     }
     assert!(
-        findings.iter().all(|f| !f["trace"]
+        findings.iter().all(|f| !f["function"]
             .to_string()
             .contains("runtime::task::raw::RawTask")),
         "modeled spawn traversed scheduler internals"
@@ -1213,7 +1157,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
     assert!(
         findings
             .iter()
-            .all(|f| !f["trace"].to_string().contains("thread::lifecycle")),
+            .all(|f| !f["function"].to_string().contains("thread::lifecycle")),
         "modeled spawn traversed thread implementation internals"
     );
 }
@@ -1375,7 +1319,9 @@ fn dyn_dispatch_consumer_resolves_library_calls_and_preserves_coverage() {
     assert!(
         findings
             .iter()
-            .any(|f| format!("{}", f["trace"]).contains("dyn_dispatch_dep::drive")),
+            .any(|f| f["root"] == "dyn_dispatch_app::main"
+                && f["function"] == "<dyn_dispatch_app::Risky as dyn_dispatch_dep::Runner>::run"
+                && f["anchor-span"].is_string()),
         "{findings:#?}"
     );
     let silent = run("unresolved.toml", true);

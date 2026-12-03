@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/generic_effects.rs:11:5: 11:26",
+    "containment-span": "src/generic_effects.rs:11:5: 11:26",
     "effect": "allocation",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::allocation_missing",
@@ -27,13 +29,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/generic_effects.rs:11:5: 11:26",
-    "target": "source_contract_overrides::generic_effects::allocation_contract",
-    "trace": [
-      "src/generic_effects.rs:11:5: 11:26: source_contract_overrides::generic_effects::allocation_missing --direct-call-> source_contract_overrides::generic_effects::allocation_contract"
-    ],
-    "trace-id": "0000a56505"
+    "target": "source_contract_overrides::generic_effects::allocation_contract"
   },
   {
+    "anchor-span": "src/generic_effects.rs:21:5: 21:20",
+    "containment-span": "src/generic_effects.rs:21:5: 21:20",
     "effect": "file",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::file_missing",
@@ -57,13 +57,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/generic_effects.rs:21:5: 21:20",
-    "target": "source_contract_overrides::generic_effects::file_contract",
-    "trace": [
-      "src/generic_effects.rs:21:5: 21:20: source_contract_overrides::generic_effects::file_missing --direct-call-> source_contract_overrides::generic_effects::file_contract"
-    ],
-    "trace-id": "0001351025"
+    "target": "source_contract_overrides::generic_effects::file_contract"
   },
   {
+    "anchor-span": "src/generic_effects.rs:33:14: 33:36",
+    "containment-span": "src/generic_effects.rs:33:14: 33:36",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::safety_missing",
@@ -87,10 +85,6 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/generic_effects.rs:33:14: 33:36",
-    "target": "source_contract_overrides::generic_effects::safety_contract",
-    "trace": [
-      "src/generic_effects.rs:33:14: 33:36: source_contract_overrides::generic_effects::safety_missing --direct-call-> source_contract_overrides::generic_effects::safety_contract"
-    ],
-    "trace-id": "0002f8b0f3"
+    "target": "source_contract_overrides::generic_effects::safety_contract"
   }
 ]

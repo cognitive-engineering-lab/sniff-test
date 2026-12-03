@@ -1,5 +1,4 @@
 [analysis]
-show-full-stack-trace = true
 report-roots = "public"
 
 [panic]

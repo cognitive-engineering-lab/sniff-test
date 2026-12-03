@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:6:9: 6:27",
+    "containment-span": "src/lib.rs:6:9: 6:27",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "unsafe_closure_inherit::justified_closure::{closure#0}",
@@ -18,14 +20,11 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:3:1: 3:27",
     "span": "src/lib.rs:6:13: 6:24",
-    "target": "unsafe_closure_inherit::dangerous",
-    "trace": [
-      "src/lib.rs:6:9: 6:27: unsafe_closure_inherit::justified_closure --direct-call-> unsafe_closure_inherit::justified_closure::{closure#0}",
-      "src/lib.rs:6:13: 6:24: unsafe_closure_inherit::justified_closure::{closure#0} --direct-call-> unsafe_closure_inherit::dangerous"
-    ],
-    "trace-id": "00005bccd4"
+    "target": "unsafe_closure_inherit::dangerous"
   },
   {
+    "anchor-span": "src/lib.rs:12:9: 12:27",
+    "containment-span": "src/lib.rs:12:9: 12:27",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "unsafe_closure_inherit::unjustified_closure::{closure#0}",
@@ -40,11 +39,6 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:10:1: 10:29",
     "span": "src/lib.rs:12:13: 12:24",
-    "target": "unsafe_closure_inherit::dangerous",
-    "trace": [
-      "src/lib.rs:12:9: 12:27: unsafe_closure_inherit::unjustified_closure --direct-call-> unsafe_closure_inherit::unjustified_closure::{closure#0}",
-      "src/lib.rs:12:13: 12:24: unsafe_closure_inherit::unjustified_closure::{closure#0} --direct-call-> unsafe_closure_inherit::dangerous"
-    ],
-    "trace-id": "0001d1f9cf"
+    "target": "unsafe_closure_inherit::dangerous"
   }
 ]

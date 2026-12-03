@@ -673,7 +673,6 @@ impl ConcreteEffect<'_> {
                 self.graph.invocation(invocation).caller()
             }
             PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),
-            PropagationEdge::Handoff => unreachable!("handoff edges are not propagated"),
         };
         next.provenance.enter_caller(
             self.graph,

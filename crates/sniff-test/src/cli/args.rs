@@ -41,10 +41,6 @@ struct CommonCliArgs {
     /// Diagnostic output format.
     #[arg(long, value_enum, default_value = "human")]
     message_format: MessageFormat,
-
-    /// Show the full trace identified by a diagnostic's trace ID.
-    #[arg(long, value_name = "TRACE-ID", value_parser = parse_trace_id)]
-    explain: Option<String>,
 }
 
 impl CommonCliArgs {
@@ -52,17 +48,15 @@ impl CommonCliArgs {
         let effects = if self.effects.is_empty() {
             EffectSelection::only([EffectKey::new("panic"), EffectKey::new("safety")])
         } else {
-            EffectSelection::from_keys(self.effects.clone())
+            EffectSelection::from_keys(self.effects)
         };
         SniffTestArgs {
             effects,
-            explicit_effects: self.effects,
             source_crates: self.source_crates,
             manifest_path: self.manifest,
             cache_dir: self.cache_dir,
             color: self.color,
             message_format: self.message_format,
-            explain: self.explain,
             ..SniffTestArgs::default()
         }
     }
@@ -82,16 +76,6 @@ fn parse_effect(value: &str) -> Result<EffectKey, String> {
             .collect::<Vec<_>>()
             .join(", ")
     ))
-}
-
-fn parse_trace_id(value: &str) -> Result<String, String> {
-    if value.len() == 10 && value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        Ok(value.to_ascii_lowercase())
-    } else {
-        Err(String::from(
-            "trace ID must be exactly 10 hexadecimal characters",
-        ))
-    }
 }
 
 #[derive(Debug, Parser)]
@@ -233,12 +217,9 @@ pub(crate) struct BuildScriptTarget {
 pub struct SniffTestArgs {
     pub(crate) effects: EffectSelection,
     /// Effect flags supplied by the user, retained for the explanation hint.
-    pub(crate) explicit_effects: Vec<EffectKey>,
     /// CLI source-crate selection; an empty list leaves the manifest in force.
     #[serde(default)]
     pub(crate) source_crates: Vec<String>,
-    pub(crate) explain: Option<String>,
-    pub(crate) explain_match_marker: Option<PathBuf>,
     pub(crate) manifest_path: Option<PathBuf>,
     pub(crate) cache_dir: Option<PathBuf>,
     pub(crate) color: ColorChoice,

@@ -9,7 +9,7 @@ use sniff_test_core::config::{LintLevel, ReportRootSet};
 use sniff_test_core::report_roots::MissingReportRoot;
 use toml::Spanned;
 
-use super::findings::{DiagnosticMessage, FULL_STACK_TRACE_HINT, FindingDiagnostic};
+use super::findings::{DiagnosticMessage, FindingDiagnostic};
 
 pub fn emit_finding_diagnostic(
     tcx: TyCtxt<'_>,
@@ -17,16 +17,12 @@ pub fn emit_finding_diagnostic(
     lint_code: &str,
     diagnostic: FindingDiagnostic,
     show_lint_code: bool,
-    trace_id: Option<&str>,
 ) {
-    let mut message = if show_lint_code {
+    let message = if show_lint_code {
         lint_coded_message(lint_code, &diagnostic.message)
     } else {
         diagnostic.message
     };
-    if let Some(id) = trace_id {
-        message = format!("[{id}] {message}");
-    }
     let spans = diagnostic.span.map(|primary| {
         let mut spans = MultiSpan::from_span(primary);
         if let Some(second) = diagnostic.second_primary_span {
@@ -95,9 +91,6 @@ fn decorate<G: EmissionGuarantee>(
     let mut alternative_index = 0;
     for message in messages {
         match message {
-            DiagnosticMessage::FullStackTraceHint => {
-                diagnostic.note(FULL_STACK_TRACE_HINT);
-            }
             DiagnosticMessage::Note(note) => {
                 diagnostic.note(note);
             }

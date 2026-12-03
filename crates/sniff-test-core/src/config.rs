@@ -215,8 +215,6 @@ impl Default for CompilerConfig {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 #[serde(default)]
 pub struct AnalysisConfig {
-    /// Whether detailed reports include every edge in the triggering trace.
-    pub show_full_stack_trace: bool,
     /// Current-crate functions selected as report roots.
     pub report_roots: Spanned<ReportRootSet>,
     /// Crates whose effect sources may start report traces. `crate` means the
@@ -230,11 +228,6 @@ pub struct AnalysisConfig {
     pub effect_doc_matching: EffectDocMatching,
     /// User-facing severity for analyzer-wide finding classes.
     pub lints: AnalysisLintConfig,
-    /// Maximum number of invocation or transparent-body edges followed from
-    /// one effect source.
-    pub max_trace_depth: usize,
-    /// Accepted trace nodes per concrete source or independent contract seed.
-    pub trace_state_budget: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -381,14 +374,11 @@ fn normalize_override_markdown(markdown: &str) -> String {
 impl Default for AnalysisConfig {
     fn default() -> Self {
         Self {
-            show_full_stack_trace: false,
             report_roots: Spanned::new(0..0, ReportRootSet::Public),
             source_crates: None,
             marker_probing: MarkerProbing::MacroDefinitionFirst,
             effect_doc_matching: EffectDocMatching::AnyJustification,
             lints: AnalysisLintConfig::default(),
-            max_trace_depth: 256,
-            trace_state_budget: 10_000,
         }
     }
 }
@@ -1207,7 +1197,6 @@ mod tests {
             inline-mir = "profile"
 
             [analysis]
-            show-full-stack-trace = true
             report-roots = "all"
             marker-probing = "source-callsite"
             effect-doc-matching = "exact"
@@ -1215,7 +1204,6 @@ mod tests {
 
         let parsed = crate::config::test_from_manifest_str(config).expect("manifest should parse");
 
-        assert!(parsed.analysis.show_full_stack_trace);
         assert_eq!(parsed.analysis.report_roots.get_ref(), &ReportRootSet::All);
         assert_eq!(parsed.compiler.overflow_checks, OverflowChecks::On);
         assert_eq!(parsed.compiler.inline_mir, MirInlining::Profile);

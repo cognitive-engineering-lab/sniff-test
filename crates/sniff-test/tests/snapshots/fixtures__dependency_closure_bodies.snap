@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:2:5: 2:47",
+    "containment-span": "src/lib.rs:2:5: 2:47",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dependency_closure_dep::check_value::{closure#0}",
@@ -22,17 +24,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:5:9: 5:55",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:2:5: 2:47: dependency_closure_app::root --direct-call-> dependency_closure_dep::check_value",
-      "[FIXTURE]/dep/src/lib.rs:8:5: 8:14: dependency_closure_dep::check_value --direct-call-> dependency_closure_dep::check_value::{closure#0}",
-      "[FIXTURE]/dep/src/lib.rs:5:9: 5:55: dependency_closure_dep::check_value::{closure#0} --macro-expansion-> macro core::macros::builtin::assert",
-      "[FIXTURE]/dep/src/lib.rs:5:9: 5:55: macro core::macros::builtin::assert --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "00000263cb"
+    "target": "core::panicking::panic_fmt"
   },
   {
+    "anchor-span": "src/lib.rs:10:5: 10:50",
+    "containment-span": "src/lib.rs:10:5: 10:50",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "dependency_closure_dep::read_pointer::{closure#0}",
@@ -50,12 +46,6 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "[FIXTURE]/dep/src/lib.rs:22:18: 22:26",
-    "trace": [
-      "src/lib.rs:10:5: 10:50: dependency_closure_app::unsafe_body --direct-call-> dependency_closure_dep::read_pointer",
-      "[FIXTURE]/dep/src/lib.rs:24:5: 24:14: dependency_closure_dep::read_pointer --direct-call-> dependency_closure_dep::read_pointer::{closure#0}",
-      "[FIXTURE]/dep/src/lib.rs:22:18: 22:26: dependency_closure_dep::read_pointer::{closure#0} --effect-operation-> raw pointer dereference"
-    ],
-    "trace-id": "00010d1eab"
+    "span": "[FIXTURE]/dep/src/lib.rs:22:18: 22:26"
   }
 ]

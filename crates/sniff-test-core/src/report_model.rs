@@ -37,28 +37,12 @@ pub struct DomainCompleteness {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TraceFrontier {
-    pub function: FunctionId,
-    pub path: String,
-    pub source_range: Option<SourceRangeFact>,
-    pub trace: InterpretedTrace,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IncompleteReason {
-    TraceDepth {
-        max_depth: usize,
-        frontier: TraceFrontier,
-    },
-    TraceStateBudget {
-        budget: usize,
-        frontier: TraceFrontier,
-    },
     MissingBody {
         function: FunctionId,
         path: String,
         source_range: Option<SourceRangeFact>,
-        trace: InterpretedTrace,
+        sites: InterpretedSites,
     },
 }
 
@@ -72,7 +56,7 @@ pub struct InterpretedFinding {
     pub source_range: Option<SourceRangeFact>,
     pub contract_source_range: Option<SourceRangeFact>,
     pub marker_evidence: Option<MarkerEvidenceState>,
-    pub trace: InterpretedTrace,
+    pub sites: InterpretedSites,
     pub missing_requirements: Vec<ContractRequirementFact>,
     pub requirements: Vec<ContractRequirementFact>,
 }
@@ -83,41 +67,33 @@ pub struct InterpretedCallee {
     pub path: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InterpretedTrace {
-    /// Number of internal steps omitted from a compact witness.
-    pub omitted_steps: usize,
-    /// Root-local projection ordinal for replay against the same compiler facts.
-    pub witness: Option<usize>,
-    /// A rendered call can appear in many paths and report roots. Sharing its
-    /// immutable presentation keeps findings from copying paths and source IDs.
-    pub steps: Vec<std::sync::Arc<InterpretedTraceStep>>,
-}
-
-impl InterpretedTrace {
-    #[must_use]
-    pub fn full_len(&self) -> usize {
-        self.steps.len() + self.omitted_steps
-    }
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InterpretedSites {
+    /// The first visible point where the report root reaches this finding.
+    pub anchor: Option<std::sync::Arc<InterpretedSite>>,
+    /// The nearest workspace call with a verified justification location.
+    pub containment: Option<std::sync::Arc<InterpretedSite>>,
+    /// The source operation or invocation that created this finding.
+    pub source: Option<std::sync::Arc<InterpretedSite>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InterpretedTraceStep {
+pub struct InterpretedSite {
     pub caller: FunctionId,
     pub caller_path: String,
     pub call: CallId,
-    /// The real source invocation whose marker may contain this trace.
-    /// Synthetic macro, transparent-body, assert, and unsafe-operation steps
+    /// The real source invocation that may carry a justification.
+    /// Synthetic macro, transparent-body, assert, and unsafe-operation sites
     /// deliberately leave this absent.
     pub marker_call: Option<CallId>,
-    pub kind: InterpretedTraceStepKind,
+    pub kind: InterpretedSiteKind,
     pub source_range: Option<SourceRangeFact>,
     pub target: Option<FunctionId>,
     pub target_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum InterpretedTraceStepKind {
+pub enum InterpretedSiteKind {
     Reachability(CallKindFact),
     EffectOperation,
 }

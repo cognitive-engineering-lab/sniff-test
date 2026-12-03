@@ -1,10 +1,5 @@
-# A traversal that halts at the trace depth limit must fail loudly instead of
-# reporting a false clean verdict.
-
-[analysis]
-max-trace-depth = 4
-
-[panic]
+[panic.lints]
+invocation = "warn"
 
 [panic.coverage]
 analysis-incomplete = "deny"

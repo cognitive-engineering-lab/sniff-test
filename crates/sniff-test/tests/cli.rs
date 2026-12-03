@@ -17,56 +17,11 @@ use common::{
 struct Case {
     denied: bool,
     app_crate: bool,
-    color: &'static str,
     working_dir: Option<&'static str>,
     config_append: &'static str,
     config_replacement: Option<(&'static str, &'static str)>,
     args: &'static [&'static str],
     rustflags: Option<&'static str>,
-}
-
-#[test]
-fn state_budget_diagnostic_has_a_visible_final_notice() {
-    let repo = repo_root();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    for (level, expected_exit) in [("warn", 0), ("deny", 101), ("allow", 0)] {
-        let case = Case::new().config_replace(
-            "analysis-incomplete = \"deny\"",
-            match level {
-                "warn" => "analysis-incomplete = \"warn\"",
-                "deny" => "analysis-incomplete = \"deny\"",
-                _ => "analysis-incomplete = \"allow\"",
-            },
-        );
-        let (output, _, _temp) = run_case(
-            &repo,
-            &binary,
-            &format!("state_budget_notice_{level}"),
-            "state_budget",
-            &case,
-        );
-        assert_eq!(
-            output.status.code(),
-            Some(expected_exit),
-            "{}",
-            output.stderr
-        );
-        let notice = "sniff-test analysis is incomplete for `state_budget::deep_chain` (panic)";
-        assert_eq!(
-            output.stderr.contains(notice),
-            level != "allow",
-            "{}",
-            output.stderr
-        );
-        assert_eq!(
-            output
-                .stderr
-                .contains("exhausted the per-seed state budget (2)"),
-            level != "allow",
-            "{}",
-            output.stderr
-        );
-    }
 }
 
 #[test]
@@ -274,7 +229,11 @@ fn item_panic_lint_respects_justification_and_contracts() {
             output.stderr
         );
     }
-    assert!(output.stderr.contains("warning: ["));
+    assert!(
+        output
+            .stderr
+            .contains("warning: function `warned` may have panic effect")
+    );
     assert!(
         output
             .stderr
@@ -395,260 +354,49 @@ fn item_lint_traces_unselected_effect_through_dependency() {
 }
 
 #[test]
-fn full_stack_trace_footer_uses_rustc_note_color_without_a_trailing_blank_line() {
-    const HINT: &str = "set `show-full-stack-trace = true` under `[analysis]` in sniff-test.toml to show every reachability step";
-    const EXPLAIN: &str = "run `cargo sniff-test --explain <trace-id>` to see more details";
-
-    let repo = repo_root();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let case = Case::new().in_app().color("always");
-    let (output, _, _temp) = run_case(
-        &repo,
-        &binary,
-        "full_stack_trace_footer_color",
-        "dependency_obligation",
-        &case,
-    );
-
-    assert_eq!(output.status.code(), Some(0), "stderr:\n{}", output.stderr);
-    let explain_line = output
-        .stderr
-        .lines()
-        .find(|line| line.contains(EXPLAIN))
-        .expect("explain note should be emitted");
-    assert!(explain_line.contains("\u{1b}[92mnote\u{1b}[0m"));
-    let hint_line = output
-        .stderr
-        .lines()
-        .find(|line| line.contains(HINT))
-        .expect("full-stack-trace hint should be emitted");
-    assert!(
-        hint_line.contains("\u{1b}[92mnote\u{1b}[0m"),
-        "the note label should use rustc's green diagnostic style:\n{}",
-        output.stderr,
-    );
-    assert!(output.stderr.find(EXPLAIN).unwrap() < output.stderr.find(HINT).unwrap());
-    let (_, after_explain) = output.stderr.split_once(EXPLAIN).unwrap();
-    assert!(after_explain.starts_with('\n') && !after_explain.starts_with("\n\n"));
-    let (_, after_hint) = output
-        .stderr
-        .split_once(HINT)
-        .expect("full-stack-trace hint should be emitted");
-    assert!(
-        after_hint.starts_with('\n') && !after_hint.starts_with("\n\n"),
-        "the Cargo warning footer should follow without a blank line:\n{}",
-        output.stderr,
-    );
-}
-
-#[test]
-fn trace_id_explains_only_one_warning_with_full_trace() {
-    let repo = repo_root();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let case = Case::new()
-        .args(&["-e", "panic"])
-        .config_replace("invocation = \"deny\"", "invocation = \"warn\"");
-    let (first, root, _temp) = run_case(
-        &repo,
-        &binary,
-        "trace_id_explains_only_one_warning_with_full_trace",
-        "source_aggregation",
-        &case,
-    );
-    assert!(first.status.success(), "{}", first.stderr);
-    let id = first
-        .stderr
-        .split_once("warning: [")
-        .expect("trace headline")
-        .1
-        .split_once(']')
-        .expect("trace ID delimiter")
-        .0;
-    assert_eq!(id.len(), 10);
-    assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let explain_note =
-        "note: run `cargo sniff-test -e panic --explain <trace-id>` to see more details";
-    assert_eq!(first.stderr.matches(explain_note).count(), 1);
-    assert!(
-        first.stderr.find(explain_note).unwrap()
-            < first
-                .stderr
-                .find("note: set `show-full-stack-trace")
-                .unwrap()
-    );
-
-    let run = |trace_id: &str| {
-        let mut command = Command::new(&binary);
-        clean_cargo_package_env(&mut command);
-        CommandOutput::from_output(
-            command
-                .args(["-e", "panic", "--explain", trace_id, "--color", "never"])
-                .current_dir(&root)
-                .output()
-                .expect("run focused explanation"),
-        )
-    };
-    let _cargo_guard = lock_nested_cargo();
-    let explained = run(id);
-    assert!(explained.status.success(), "{}", explained.stderr);
-    assert!(explained.stderr.contains("effect trace step 1/"));
-    assert!(explained.stderr.contains(&format!("warning: [{id}]")));
-    assert!(
-        !explained
-            .stderr
-            .contains("function `second_api` may have panic effect")
-    );
-    assert!(!explained.stderr.contains("--explain <trace-id>"));
-
-    let unknown = run("deadbeef00");
-    assert!(!unknown.status.success());
-    assert!(
-        unknown
-            .stderr
-            .contains("trace ID `deadbeef00` was not found")
-    );
-
-    let stale_finding = format!(
-        "{}{}",
-        &id[..4],
-        if &id[4..] == "ffffff" {
-            "000000"
-        } else {
-            "ffffff"
-        }
-    );
-    let missing = run(&stale_finding);
-    assert!(!missing.status.success());
-    assert!(
-        missing
-            .stderr
-            .contains(&format!("trace ID `{stale_finding}` was not found"))
-    );
-
-    let old_id = run(&id[..8]);
-    assert!(!old_id.status.success());
-    assert!(
-        old_id
-            .stderr
-            .contains("trace ID must be exactly 10 hexadecimal characters")
-    );
-
-    let second = run_cargo_sniff_test(&binary, &root, "repeat trace IDs", &case);
-    assert!(second.stderr.contains(&format!("warning: [{id}]")));
-}
-
-#[test]
-fn converging_obligation_paths_share_one_explanation() {
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let (output, root, _temp) = run_case(
-        &repo_root(),
-        &binary,
-        "converging_obligation_paths",
-        "obligation_diamond",
-        &Case::new().args(&["-e", "panic"]),
-    );
-    assert!(output.status.success(), "{}", output.stderr);
-    let ids: Vec<_> = output
-        .stderr
-        .lines()
-        .filter_map(|line| {
-            line.strip_prefix("warning: [")?
-                .split_once(']')
-                .map(|(id, _)| id)
-        })
-        .collect();
-    assert_eq!(ids.len(), 1, "{}", output.stderr);
-
+fn converging_obligation_expands_each_diamond_edge_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("diamond");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/obligation_diamond"),
+        &root,
+    )
+    .unwrap();
     let _guard = lock_nested_cargo();
-    let id = ids[0];
-    let mut command = Command::new(&binary);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     clean_cargo_package_env(&mut command);
-    let explained = CommandOutput::from_output(
+    let output = CommandOutput::from_output(
         command
-            .args(["-e", "panic", "--explain", id])
-            .current_dir(&root)
+            .current_dir(root)
+            .env("SNIFF_PROPAGATION_STATS", "1")
+            .args(["-e", "panic", "--message-format", "json"])
             .output()
             .unwrap(),
     );
-    assert!(explained.status.success(), "{}", explained.stderr);
-    let steps: Vec<_> = explained
+    assert!(output.status.success(), "{}", output.stderr);
+    let report: serde_json::Value = serde_json::from_str(output.stdout.trim()).unwrap();
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+    let stats = output
         .stderr
         .lines()
-        .filter(|line| line.starts_with("note: effect trace step"))
+        .find_map(|line| line.strip_prefix("sniff-propagation "))
+        .unwrap();
+    let counts: Vec<usize> = stats
+        .split_whitespace()
+        .skip(1)
+        .map(|n| n.parse().unwrap())
         .collect();
-    assert_eq!(steps.len(), 4, "{}", explained.stderr);
-    assert!(steps[0].ends_with("root --direct-call-> join"));
-    assert!(steps[3].ends_with("shared --direct-call-> documented"));
-    let branch = steps[1].split_once("join --direct-call-> ").unwrap().1;
-    assert!(steps[2].ends_with(&format!("{branch} --direct-call-> shared")));
-    assert!(matches!(branch, "left" | "right"));
-    let source = root.join("src/lib.rs");
-    let original = fs::read_to_string(&source).unwrap();
-    // Changing the interior of the diamond leaves both endpoints in place.
-    fs::write(
-        &source,
-        original.replace("left();\n    right();", "right();\n    left();"),
-    )
-    .unwrap();
-    let case = Case::new().args(&["-e", "panic"]);
-    let reordered = run_cargo_sniff_test(&binary, &root, "reordered diamond", &case);
-    assert!(reordered.status.success(), "{}", reordered.stderr);
-    assert!(reordered.stderr.contains(&format!("warning: [{id}]")));
-
-    fs::write(
-        &source,
-        original.replace("    join();", "    join();\n    join();"),
-    )
-    .unwrap();
-    let repeated = run_cargo_sniff_test(&binary, &root, "distinct root call sites", &case);
-    assert!(repeated.status.success(), "{}", repeated.stderr);
-    let ids: Vec<_> = repeated
-        .stderr
-        .lines()
-        .filter_map(|line| {
-            line.strip_prefix("warning: [")?
-                .split_once(']')
-                .map(|(id, _)| id)
-        })
-        .collect();
-    assert_eq!(ids.len(), 2, "{}", repeated.stderr);
-    assert_ne!(ids[0], ids[1]);
-    for (index, id) in ids.into_iter().enumerate() {
-        let mut command = Command::new(&binary);
-        clean_cargo_package_env(&mut command);
-        let replay = CommandOutput::from_output(
-            command
-                .args(["-e", "panic", "--explain", id])
-                .current_dir(&root)
-                .output()
-                .unwrap(),
-        );
-        assert!(replay.status.success(), "{}", replay.stderr);
-        let first_step = replay
-            .stderr
-            .split_once("note: effect trace step 1/4")
-            .unwrap()
-            .1;
-        let line = original
-            .lines()
-            .position(|line| line == "    join();")
-            .unwrap()
-            + 1
-            + index;
-        assert!(
-            first_step
-                .lines()
-                .nth(1)
-                .unwrap()
-                .contains(&format!("src/lib.rs:{line}:")),
-            "{}",
-            replay.stderr
-        );
-    }
+    // Six calls connect six functions. Both paths through join have the same
+    // remaining obligation and the root call will replace either incoming anchor.
+    assert_eq!(counts.len(), 2);
+    assert!(
+        counts[0] <= 6 && counts[1] <= 6,
+        "diamond expanded redundant states: {stats}"
+    );
 }
 
 #[test]
-fn distinct_concrete_root_calls_share_a_state_budget() {
+fn distinct_root_calls_keep_their_own_anchor() {
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("root_calls");
@@ -657,64 +405,56 @@ fn distinct_concrete_root_calls_share_a_state_budget() {
         &root,
     )
     .unwrap();
-    fs::write(root.join("src/lib.rs"),
-        "fn leaf(flag: bool) { assert!(flag); }\npub fn root(flag: bool) {\n    leaf(flag);\n    leaf(!flag);\n}\n"
-    ).unwrap();
-    fs::write(root.join("sniff-test.toml"),
-        "[analysis]\ntrace-state-budget = 2\n[panic.lints]\ninvocation = \"warn\"\n[panic.coverage]\nanalysis-incomplete = \"deny\"\n"
-    ).unwrap();
     let _guard = lock_nested_cargo();
-    let case = Case::new().args(&["-e", "panic"]);
-    let output = run_cargo_sniff_test(&binary, &root, "distinct concrete root calls", &case);
-    assert!(output.status.success(), "{}", output.stderr);
-    let ids = output
-        .stderr
-        .lines()
-        .filter_map(|line| {
-            line.strip_prefix("warning: [")?
-                .split_once(']')
-                .map(|(id, _)| id)
-        })
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(ids.len(), 2, "{}", output.stderr);
-}
-
-#[test]
-fn trace_id_explanation_preserves_denied_lint_level() {
-    let repo = repo_root();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let case = Case::new().args(&["-e", "panic"]).denied();
-    let (first, root, _temp) = run_case(
-        &repo,
-        &binary,
-        "trace_id_explanation_preserves_denied_lint_level",
-        "source_aggregation",
-        &case,
-    );
-    assert_eq!(first.status.code(), Some(101), "{}", first.stderr);
-    let id = first
-        .stderr
-        .split_once("error: [")
-        .expect("error trace headline")
-        .1
-        .split_once(']')
-        .expect("trace ID delimiter")
-        .0;
-
-    let _cargo_guard = lock_nested_cargo();
-    let mut command = Command::new(&binary);
-    clean_cargo_package_env(&mut command);
-    let explained = CommandOutput::from_output(
-        command
-            .args(["--explain", id, "--color", "never"])
-            .current_dir(&root)
-            .output()
-            .expect("run denied explanation"),
-    );
-    assert_eq!(explained.status.code(), Some(101), "{}", explained.stderr);
-    assert!(explained.stderr.contains(&format!("error: [{id}]")));
-    assert!(explained.stderr.contains("effect trace step 1/"));
-    assert!(!explained.stderr.contains("--explain <trace-id>"));
+    let case = Case::new().args(&["-e", "panic", "--message-format", "json"]);
+    for (leaf, helper, args, call, lint) in [
+        (
+            "",
+            "fn helper(x: bool) { assert!(x); }",
+            "x: bool",
+            "helper(x);",
+            "[panic.lints]\ninvocation = \"warn\"",
+        ),
+        (
+            "pub trait Work { fn run(&self); }",
+            "fn helper(x: &dyn Work) { x.run(); }",
+            "x: &dyn Work",
+            "helper(x);",
+            "[panic.coverage]\nunresolved-call-target = \"warn\"",
+        ),
+    ] {
+        fs::write(
+            root.join("src/lib.rs"),
+            format!("{leaf}\n{helper}\npub fn root({args}) {{\n    {call}\n    {call}\n}}\n"),
+        )
+        .unwrap();
+        fs::write(root.join("sniff-test.toml"), lint).unwrap();
+        let output = run_cargo_sniff_test(&binary, &root, "distinct root call sites", &case);
+        assert!(output.status.success(), "{}", output.stderr);
+        let report: serde_json::Value = serde_json::from_str(output.stdout.trim()).unwrap();
+        let findings = report["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), 2, "{report:#}");
+        let human = run_cargo_sniff_test(
+            &binary,
+            &root,
+            "distinct root diagnostics",
+            &Case::new().args(&["-e", "panic"]),
+        );
+        assert!(human.status.success(), "{}", human.stderr);
+        for line in [4, 5] {
+            assert!(
+                human.stderr.contains(&format!("{line} |     {call}")),
+                "{}",
+                human.stderr
+            );
+            assert!(
+                findings.iter().any(|f| f["anchor-span"]
+                    .as_str()
+                    .is_some_and(|span| span.starts_with(&format!("src/lib.rs:{line}:")))),
+                "{report:#}"
+            );
+        }
+    }
 }
 
 macro_rules! cli_cases {
@@ -740,12 +480,6 @@ cli_cases! {
             .denied();
         source_aggregation_emits_one_warning_per_root => Case::new()
             .config_replace("invocation = \"deny\"", "invocation = \"warn\"");
-    }
-    "safe_markers" => {
-        compact_stack_hint => Case::new().denied();
-        full_stack_trace => Case::new()
-            .denied()
-            .config_append("\n[analysis]\nshow-full-stack-trace = true\n");
     }
     "dependency_obligation" => {
         dependency_warning_footer => Case::new().in_app();
@@ -3013,12 +2747,9 @@ fn assert_denied_dependency_bounds_check(report: &serde_json::Value) {
                 && finding["effect"] == "panic"
                 && finding["finding"] == "concrete-operation"
                 && finding["operation"] == "bounds-check"
-                && finding["trace"].as_array().is_some_and(|trace| {
-                    trace.iter().any(|step| {
-                        step.as_str()
-                            .is_some_and(|step| step.contains("policy_dependency::indexed"))
-                    })
-                })
+                && finding["function"]
+                    .as_str()
+                    .is_some_and(|path| path.contains("policy_dependency::indexed"))
         }),
         "deny policy should reinterpret the cached dependency assertion:\n{report:#}"
     );
@@ -3029,7 +2760,6 @@ impl Case {
         Self {
             denied: false,
             app_crate: false,
-            color: "never",
             working_dir: None,
             config_append: "",
             config_replacement: None,
@@ -3045,11 +2775,6 @@ impl Case {
 
     fn in_app(mut self) -> Self {
         self.app_crate = true;
-        self
-    }
-
-    fn color(mut self, color: &'static str) -> Self {
-        self.color = color;
         self
     }
 
@@ -3110,11 +2835,7 @@ fn assert_panic_axiom_diagnostics(stderr: &str) {
 
     let headlines = stderr
         .lines()
-        .filter_map(|line| {
-            line.strip_prefix("error: [")?
-                .split_once("] ")
-                .map(|(_, message)| message)
-        })
+        .filter_map(|line| line.strip_prefix("error: "))
         .collect::<Vec<_>>();
     for headline in EXPECTED {
         assert_eq!(
@@ -3207,7 +2928,7 @@ fn run_cargo_sniff_test(
         command.env("RUSTFLAGS", rustflags);
     }
     let output = command
-        .args(["--color", case.color])
+        .args(["--color", "never"])
         .args(case.args)
         .current_dir(working_dir)
         .output()
@@ -3248,29 +2969,11 @@ fn snapshot_section(text: &str, fixture_root: &Path, sysroot: &str) -> String {
 }
 
 fn normalize_output(text: &str, fixture_root: &Path, sysroot: &str) -> String {
-    let mut lines = text
+    let lines = text
         .lines()
         .map(|line| normalize_line(line, fixture_root, sysroot))
         .filter(|line| !is_volatile_cargo_status(line))
         .collect::<Vec<_>>();
-    let mut root_codes = std::collections::BTreeMap::<String, String>::new();
-    for line in &mut lines {
-        let Some(start) = line.find(": [").map(|index| index + 3) else {
-            continue;
-        };
-        let Some(end) = line[start..].find(']').map(|offset| start + offset) else {
-            continue;
-        };
-        let id = &line[start..end];
-        if id.len() != 10 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            continue;
-        }
-        let next = root_codes.len();
-        let code = root_codes
-            .entry(id[..4].to_owned())
-            .or_insert_with(|| format!("{next:04x}"));
-        line.replace_range(start..start + 4, code);
-    }
     lines.join("\n")
 }
 

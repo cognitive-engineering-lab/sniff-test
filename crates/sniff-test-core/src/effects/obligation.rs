@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::trace::{
     EdgeScope, EffectSeed, EffectTrace, FunctionId, InvocationId, Propagation, PropagationEdge,
-    RootRoutes, TerminationSite, TraceNodeId, TraceSite,
+    RootRoutes, TraceNodeId, TraceSite,
 };
 
 use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
@@ -360,7 +360,6 @@ impl<'annotations> ObligationTracker<'annotations> {
                         }
                     }
                     PropagationEdge::TransparentBody(_) => pending.push(caller),
-                    PropagationEdge::Handoff => unreachable!("routes contain no handoff edges"),
                 }
             }
         }
@@ -625,7 +624,6 @@ impl ObligationTracker<'_> {
         let parent = match edge {
             PropagationEdge::Invocation(invocation) => self.graph.invocation(invocation).caller(),
             PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),
-            PropagationEdge::Handoff => unreachable!("handoff edges are not propagated"),
         };
         if self.policies[&state.effect]
             .ignored_functions
@@ -767,17 +765,7 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
             return Vec::new();
         }
         let mut uses = Vec::new();
-        let continuing = trace.edges().filter_map(|edge| match edge.propagation() {
-            PropagationEdge::Invocation(invocation) => Some((edge.from(), invocation)),
-            _ => None,
-        });
-        let handled = trace.handled().filter_map(|handled| {
-            let TerminationSite::Invocation(invocation) = handled.site() else {
-                return None;
-            };
-            Some((handled.node()?, *invocation))
-        });
-        for (node, invocation) in continuing.chain(handled) {
+        for &(node, invocation) in &trace.obligation_invocations {
             let Some(state) = trace.node(node).and_then(|node| node.state().obligation()) else {
                 continue;
             };
@@ -808,15 +796,15 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
                 }
             };
             if state.crossed_invocation {
-                let first = trace
-                    .source_hop(node)
-                    .expect("a crossed obligation retains its source invocation");
-                let target = trace.node(first.from()).unwrap().function();
-                for edge in trace.incoming_edges(first.to()) {
-                    if let PropagationEdge::Invocation(source) = edge.propagation() {
-                        record(source, target);
-                    }
-                }
+                let source = trace.node(node).unwrap().sites.source;
+                let Some(crate::trace::PropagatedSite {
+                    edge: PropagationEdge::Invocation(invocation),
+                    target,
+                }) = source
+                else {
+                    unreachable!("a crossed obligation retains its source invocation");
+                };
+                record(invocation, target);
             } else {
                 record(invocation, state.current_function);
             }

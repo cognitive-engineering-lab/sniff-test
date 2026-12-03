@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:10:5: 10:23",
+    "containment-span": "src/lib.rs:10:5: 10:23",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "std_trait_impl_glob::put",
@@ -21,10 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:10:5: 10:23",
-    "target": "alloc::vec::Vec::<T, A>::push",
-    "trace": [
-      "src/lib.rs:10:5: 10:23: std_trait_impl_glob::put --direct-call-> alloc::vec::Vec::<T, A>::push"
-    ],
-    "trace-id": "0000c104d2"
+    "target": "alloc::vec::Vec::<T, A>::push"
   }
 ]

@@ -3,37 +3,32 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{BytePos, Span};
 use sniff_test_core::artifact::{
-    ArtifactFacts, CallFact, CallId, CallKindFact, ContractRequirementFact, EffectKey,
-    FunctionFact, FunctionId, SourceFileFact, SourceRangeFact, StableDefPathHash,
-    StableInstanceHash,
+    ArtifactFacts, CallFact, CallId, ContractRequirementFact, EffectKey, FunctionFact, FunctionId,
+    SourceFileFact, SourceRangeFact, StableDefPathHash, StableInstanceHash,
 };
 use sniff_test_core::artifact_cache::ArtifactScope;
 use sniff_test_core::compiler::source::CachedSourceMap;
 use sniff_test_core::config::{EffectDocMatching, SniffTestConfig};
 use sniff_test_core::effects::{Effect, EffectMetadata};
 use sniff_test_core::namespace::canonical_namespace;
-use sniff_test_core::report::TraceProjection;
 use sniff_test_core::report::{EffectReportError, trace_selected_workspace};
 use sniff_test_core::report_model::{
     EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedFinding,
-    InterpretedFindingKind, InterpretedTrace, InterpretedTraceStep, InterpretedTraceStepKind,
-    RootInterpretation, TraceFrontier, UnresolvedCallCoverage, UnresolvedCallMechanism,
-    UnresolvedCallSite,
+    InterpretedFindingKind, InterpretedSites, RootInterpretation, UnresolvedCallCoverage,
+    UnresolvedCallMechanism, UnresolvedCallSite,
 };
 use sniff_test_core::report_roots::ReportRoot;
 use sniff_test_core::source_overrides::{ContractSourceArtifact, resolve_source_overrides};
 use sniff_test_core::workspace::ArtifactAnalysisGraph;
 
 use super::findings::{
-    DiagnosticMessage, Finding, FindingDiagnostic, FindingKind, FindingOwner,
-    FindingTraceStepOrder, OwnerScope, SourceEvidence, compact_function_name,
-    top_level_path_segments,
+    DiagnosticMessage, Finding, FindingDiagnostic, FindingKind, FindingOwner, OwnerScope,
+    SourceEvidence, compact_function_name,
 };
 use super::report::render_span;
 
@@ -54,7 +49,6 @@ pub fn interpret_workspace<'tcx>(
     metadata_loader: &dyn rustc_metadata::creader::MetadataLoader,
     report_roots: &[ReportRoot<'tcx>],
     config: &SniffTestConfig,
-    projection: TraceProjection,
     package_version: Option<&str>,
     effects: &[Box<dyn Effect + '_>],
     cli_effects: &BTreeSet<EffectKey>,
@@ -108,7 +102,6 @@ pub fn interpret_workspace<'tcx>(
     let sources = SourceResolver {
         tcx,
         cache: CachedSourceMap::new(tcx.sess.source_map()),
-        rendered_steps: RenderedTraceCache::default(),
         local,
         local_stable_crate_id,
         dependencies,
@@ -136,16 +129,12 @@ pub fn interpret_workspace<'tcx>(
         cli_effects,
         item_effects,
         &crate_names,
-        projection,
         Some(&can_contain),
     )?;
     Ok(adapt_result(
         &sources,
         result,
-        matches!(projection, TraceProjection::Replay(_))
-            || matches!(projection, TraceProjection::Full) && config.analysis.show_full_stack_trace,
         config.analysis.effect_doc_matching,
-        projection,
     ))
 }
 
@@ -168,32 +157,17 @@ fn interpretation_root<'tcx>(tcx: TyCtxt<'tcx>, root: ReportRoot<'tcx>) -> Inter
 fn adapt_result(
     sources: &SourceResolver<'_, '_>,
     result: Vec<RootInterpretation>,
-    show_full_stack_trace: bool,
     effect_doc_matching: EffectDocMatching,
-    projection: TraceProjection,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
     for root in result {
-        findings.extend(root.findings.into_iter().filter(|finding| !matches!(projection, TraceProjection::Replay(ticket) if finding.trace.witness != Some(ticket))).map(|finding| {
-            adapt_finding(
-                sources,
-                &root.root,
-                &finding,
-                show_full_stack_trace,
-                effect_doc_matching,
-            )
-        }));
+        findings.extend(
+            root.findings
+                .into_iter()
+                .map(|finding| adapt_finding(sources, &root.root, &finding, effect_doc_matching)),
+        );
         for (effect, completeness) in root.completeness.effects {
             for reason in completeness.reasons {
-                let trace = match &reason {
-                    IncompleteReason::TraceDepth { frontier, .. }
-                    | IncompleteReason::TraceStateBudget { frontier, .. } => &frontier.trace,
-                    IncompleteReason::MissingBody { trace, .. } => trace,
-                };
-                if matches!(projection, TraceProjection::Replay(ticket) if trace.witness != Some(ticket))
-                {
-                    continue;
-                }
                 findings.push(adapt_incomplete(
                     sources,
                     &root.root,
@@ -204,7 +178,6 @@ fn adapt_result(
                     },
                     effect.as_str(),
                     reason,
-                    show_full_stack_trace,
                 ));
             }
         }
@@ -216,7 +189,6 @@ fn adapt_finding(
     sources: &SourceResolver<'_, '_>,
     root: &InterpretationRoot,
     finding: &InterpretedFinding,
-    show_full_stack_trace: bool,
     effect_doc_matching: EffectDocMatching,
 ) -> Finding {
     let target = match (&finding.kind, finding.callee.as_ref()) {
@@ -253,7 +225,6 @@ fn adapt_finding(
     } else {
         diagnostic_primary_span(root_span, effect_span)
     };
-    let trace = render_trace(sources, &finding.trace);
     let function = public_function_path(finding);
     let unresolved_call = match finding.kind {
         InterpretedFindingKind::UnresolvedCallTarget { site } => Some(site),
@@ -270,6 +241,35 @@ fn adapt_finding(
             "the recorded source location was unavailable: {error}"
         )));
     }
+    let anchor = finding
+        .sites
+        .anchor
+        .as_ref()
+        .and_then(|site| sources.resolve(site.source_range.as_ref()).0);
+    let containment = report_root_containment_span(sources, &finding.sites);
+    if matches!(
+        finding.kind,
+        InterpretedFindingKind::UnresolvedCallTarget { .. }
+            | InterpretedFindingKind::UndocumentedInvocation { .. }
+    ) {
+        if let Some(site) = anchor.filter(|span| Some(*span) != effect_span) {
+            diagnostic.messages.push(DiagnosticMessage::SpanNote(
+                site,
+                format!(
+                    "`{}` reaches this call here",
+                    compact_function_name(&root.path)
+                ),
+            ));
+        }
+        if let Some(site) =
+            containment.filter(|span| Some(*span) != effect_span && Some(*span) != anchor)
+        {
+            diagnostic.messages.push(DiagnosticMessage::SpanNote(
+                site,
+                "this workspace call reaches the affected code".to_owned(),
+            ));
+        }
+    }
     let justification_marker = decorate_finding(
         sources,
         &mut diagnostic,
@@ -278,7 +278,6 @@ fn adapt_finding(
         &owner,
         source_evidence,
         effect_span,
-        show_full_stack_trace,
         effect_doc_matching,
     );
     let effect_display = match &finding.kind {
@@ -287,14 +286,11 @@ fn adapt_finding(
         }
         _ => None,
     };
-    let containment = containment_site(sources, &finding.trace);
-    let local_boundary_span = containment
-        .filter(|_| owner.scope == OwnerScope::Dependency)
-        .map(|(_, span)| span);
+    let local_boundary_span = containment.filter(|_| owner.scope == OwnerScope::Dependency);
 
     Finding {
-        witness: finding.trace.witness,
-        containment_order: containment.map(|(step, _)| rendered_trace_step(sources, step).1),
+        anchor_span: anchor.map(|span| render_span(sources.tcx, span)),
+        containment_span: containment.map(|span| render_span(sources.tcx, span)),
         root: Some(root.path.clone()),
         root_kind: Some(root.kind),
         root_span: root_span.map(|span| render_span(sources.tcx, span)),
@@ -304,7 +300,6 @@ fn adapt_finding(
         owner: Some(owner),
         source_evidence,
         unresolved_call,
-        trace,
         missing_requirements,
         requirements,
         effect_span,
@@ -317,7 +312,6 @@ fn adapt_finding(
         source_order_range.and_then(|range| sources.source_file(range)),
         source_order_range,
     )
-    .with_trace_order(finding_trace_order(sources, &finding.trace))
 }
 
 fn public_function_path(finding: &InterpretedFinding) -> Option<String> {
@@ -664,7 +658,6 @@ struct EffectDiagnosticWriter<'a, 'tcx, 'analysis> {
     owner: &'a FindingOwner,
     source_evidence: Option<SourceEvidence>,
     effect_span: Option<Span>,
-    show_full_stack_trace: bool,
     effect_doc_matching: EffectDocMatching,
     justification_marker: Option<String>,
 }
@@ -692,9 +685,9 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         }
         if let Some(span) = self
             .finding
-            .trace
-            .steps
-            .first()
+            .sites
+            .anchor
+            .as_ref()
             .and_then(|step| self.sources.resolve(step.source_range.as_ref()).0)
             .or(self.effect_span)
         {
@@ -703,10 +696,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 format!("this may have {} effect", effect.key.as_str()),
             ));
         }
-        if !self.show_full_stack_trace || self.finding.trace.steps.is_empty() {
-            self.source_endpoint_note(effect);
-        }
-        self.source_trace_notes();
+        self.source_endpoint_note(effect);
         if contract {
             add_contract_note(
                 self.sources,
@@ -851,7 +841,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
 
     fn available_source_help(&mut self, effect: &EffectMetadata) {
         let local_span =
-            report_root_containment_span(self.sources, &self.finding.trace).or_else(|| {
+            report_root_containment_span(self.sources, &self.finding.sites).or_else(|| {
                 (self.owner.scope == OwnerScope::Workspace
                     && matches!(self.finding.kind, InterpretedFindingKind::Operation { .. }))
                 .then_some(self.effect_span)
@@ -866,16 +856,6 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 local_span,
                 self.sources.function_span(self.root.function),
             ));
-    }
-
-    fn source_trace_notes(&mut self) {
-        if self.show_full_stack_trace {
-            add_finding_trace_notes(self.sources, self.diagnostic, self.finding, true);
-        } else if !self.finding.trace.steps.is_empty() {
-            self.diagnostic
-                .messages
-                .push(DiagnosticMessage::FullStackTraceHint);
-        }
     }
 
     fn source_help(&mut self, effect: &EffectMetadata) {
@@ -910,12 +890,6 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             .push(DiagnosticMessage::Note(unresolved_coverage_note(
                 site, target,
             )));
-        add_finding_trace_notes(
-            self.sources,
-            self.diagnostic,
-            self.finding,
-            self.show_full_stack_trace,
-        );
         self.diagnostic
             .messages
             .push(DiagnosticMessage::Help(unresolved_action(
@@ -934,12 +908,6 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 normalized_name,
             );
         }
-        add_finding_trace_notes(
-            self.sources,
-            self.diagnostic,
-            self.finding,
-            self.show_full_stack_trace,
-        );
         self.diagnostic
             .messages
             .push(DiagnosticMessage::Help(String::from(
@@ -959,12 +927,6 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 "this marker has {justification_count} justification for {effect_count} {} effect",
                 effect.key.as_str()
             )));
-        add_finding_trace_notes(
-            self.sources,
-            self.diagnostic,
-            self.finding,
-            self.show_full_stack_trace,
-        );
         self.diagnostic
             .messages
             .push(DiagnosticMessage::Help(String::from(
@@ -998,7 +960,6 @@ fn decorate_finding(
     owner: &FindingOwner,
     source_evidence: Option<SourceEvidence>,
     effect_span: Option<Span>,
-    show_full_stack_trace: bool,
     effect_doc_matching: EffectDocMatching,
 ) -> Option<String> {
     let mut writer = EffectDiagnosticWriter {
@@ -1009,7 +970,6 @@ fn decorate_finding(
         owner,
         source_evidence,
         effect_span,
-        show_full_stack_trace,
         effect_doc_matching,
         justification_marker: None,
     };
@@ -1019,9 +979,6 @@ fn decorate_finding(
             writer.source(effect, false);
         }
         InterpretedFindingKind::UndocumentedInvocation { .. } => {
-            if show_full_stack_trace {
-                add_finding_trace_notes(sources, writer.diagnostic, finding, true);
-            }
             writer
                 .diagnostic
                 .messages
@@ -1150,7 +1107,7 @@ fn add_external_containment_guidance(
         } else {
             external_containment_help(effect, evidence, has_partial_path_evidence)
         };
-    if let Some(span) = report_root_containment_span(sources, &finding.trace) {
+    if let Some(span) = report_root_containment_span(sources, &finding.sites) {
         diagnostic
             .messages
             .push(DiagnosticMessage::SpanAlternativeHelp(
@@ -1170,21 +1127,10 @@ fn is_unjustified_dependency_effect(owner: &FindingOwner, evidence: SourceEviden
 
 fn report_root_containment_span(
     sources: &SourceResolver<'_, '_>,
-    trace: &InterpretedTrace,
+    sites: &InterpretedSites,
 ) -> Option<Span> {
-    containment_site(sources, trace).map(|(_, span)| span)
-}
-
-fn containment_site<'a>(
-    sources: &SourceResolver<'_, '_>,
-    trace: &'a InterpretedTrace,
-) -> Option<(&'a Arc<InterpretedTraceStep>, Span)> {
-    trace.steps.iter().find_map(|step| {
-        (step.marker_call.is_some() && sources.owner(step.caller).scope == OwnerScope::Workspace)
-            .then(|| sources.marker_call_span(step))
-            .flatten()
-            .map(|span| (step, span))
-    })
+    let site = sites.containment.as_ref()?;
+    sources.call_span(site.caller, site.marker_call?)
 }
 
 fn add_contract_note(
@@ -1515,22 +1461,17 @@ fn adapt_incomplete(
     kind: FindingKind,
     domain: &str,
     reason: IncompleteReason,
-    show_full_stack_trace: bool,
 ) -> Finding {
-    let IncompleteFindingParts {
-        owner_function,
-        target,
-        range,
-        trace,
-        reason,
-        message,
-        help,
-    } = incomplete_finding_parts(root, domain, reason);
+    let IncompleteReason::MissingBody {
+        function,
+        path,
+        source_range: range,
+        sites,
+    } = reason;
+    let message = missing_body_diagnostic_message(&root.path, &path, domain);
+    let reason = format!("{domain} analysis could not load the body for `{path}`");
     let (effect_span, source_error) = sources.resolve(range.as_ref());
     let root_span = sources.function_span(root.function);
-    let witness = trace.witness;
-    let rendered_trace = render_trace(sources, &trace);
-    let trace_order = finding_trace_order(sources, &trace);
     let mut diagnostic = FindingDiagnostic {
         span: if source_error.is_some() {
             None
@@ -1546,167 +1487,33 @@ fn adapt_incomplete(
             "the recorded source location was unavailable: {error}"
         )));
     }
-    add_incomplete_reason_note(&mut diagnostic, target.as_deref(), effect_span, domain);
-    let trace_limit = help.is_some();
-    if let Some(help) = help {
-        diagnostic.messages.push(DiagnosticMessage::Help(help));
-    }
-    let trace_destination = target.as_ref().map_or_else(
-        || format!("code that could not be fully inspected during {domain} analysis"),
-        |target| {
-            if trace_limit {
-                format!("the {domain} trace frontier at function `{target}`")
-            } else {
-                format!("the function `{target}`, whose body could not be inspected for {domain} effects")
-            }
-        },
-    );
-    add_trace_notes(
-        sources,
+    add_incomplete_reason_note(&mut diagnostic, Some(&path), effect_span, domain);
+    add_root_trace_summary(
         &mut diagnostic,
-        &trace,
-        show_full_stack_trace,
-        TracePresentation::CompletenessFinding,
+        root,
+        root_span,
+        &format!("the function `{path}`, whose body could not be inspected for {domain} effects"),
     );
-    add_root_trace_summary(&mut diagnostic, root, root_span, &trace_destination);
     Finding {
         root: Some(root.path.clone()),
         root_kind: Some(root.kind),
         root_span: root_span.map(|span| render_span(sources.tcx, span)),
-        target,
+        target: Some(path),
         span: effect_span.map(|span| render_span(sources.tcx, span)),
-        owner: owner_function.map(|function| sources.owner(function)),
-        trace: rendered_trace,
-        witness,
+        owner: Some(sources.owner(function)),
+        anchor_span: sites
+            .anchor
+            .as_ref()
+            .and_then(|site| sources.resolve(site.source_range.as_ref()).0)
+            .map(|span| render_span(sources.tcx, span)),
+        containment_span: report_root_containment_span(sources, &sites)
+            .map(|span| render_span(sources.tcx, span)),
         ..Finding::new(kind, reason, diagnostic)
     }
     .with_source_order(
         range.as_ref().and_then(|range| sources.source_file(range)),
         range.as_ref(),
     )
-    .with_trace_order(trace_order)
-}
-
-struct IncompleteFindingParts {
-    owner_function: Option<FunctionId>,
-    target: Option<String>,
-    range: Option<SourceRangeFact>,
-    trace: InterpretedTrace,
-    reason: String,
-    message: String,
-    help: Option<String>,
-}
-
-fn incomplete_finding_parts(
-    root: &InterpretationRoot,
-    domain: &str,
-    reason: IncompleteReason,
-) -> IncompleteFindingParts {
-    match reason {
-        IncompleteReason::TraceDepth {
-            max_depth,
-            frontier,
-        } => {
-            let presentation = incomplete_limit_presentation(
-                &root.path,
-                &frontier.path,
-                domain,
-                TraceLimit::Depth(max_depth),
-            );
-            limit_finding_parts(frontier, presentation)
-        }
-        IncompleteReason::TraceStateBudget { budget, frontier } => {
-            let presentation = incomplete_limit_presentation(
-                &root.path,
-                &frontier.path,
-                domain,
-                TraceLimit::StateBudget(budget),
-            );
-            limit_finding_parts(frontier, presentation)
-        }
-        IncompleteReason::MissingBody {
-            function,
-            path,
-            source_range,
-            trace,
-        } => {
-            let message = missing_body_diagnostic_message(&root.path, &path, domain);
-            IncompleteFindingParts {
-                owner_function: Some(function),
-                target: Some(path.clone()),
-                range: source_range,
-                trace,
-                reason: format!("{domain} analysis could not load the body for `{path}`"),
-                message,
-                help: None,
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum TraceLimit {
-    Depth(usize),
-    StateBudget(usize),
-}
-
-struct IncompleteLimitPresentation {
-    reason: String,
-    message: String,
-    help: String,
-}
-
-fn incomplete_limit_presentation(
-    root: &str,
-    frontier: &str,
-    domain: &str,
-    limit: TraceLimit,
-) -> IncompleteLimitPresentation {
-    let subject = format!("{domain} effect tracing");
-    let (reason, message, help) = match limit {
-        TraceLimit::Depth(max_depth) => (
-            format!(
-                "{subject} reached `[analysis].max-trace-depth` ({max_depth}) at frontier `{frontier}`"
-            ),
-            format!(
-                "{subject} for function `{root}` reached the configured maximum depth ({max_depth}) at `{frontier}`"
-            ),
-            String::from(
-                "raise `[analysis].max-trace-depth` in sniff-test.toml, or shrink this trace",
-            ),
-        ),
-        TraceLimit::StateBudget(budget) => (
-            format!(
-                "{subject} exhausted the per-seed `[analysis].trace-state-budget` ({budget}) at frontier `{frontier}`"
-            ),
-            format!(
-                "{subject} for function `{root}` exhausted the per-seed state budget ({budget}) at `{frontier}`"
-            ),
-            String::from(
-                "raise the per-seed `[analysis].trace-state-budget` in sniff-test.toml, or reduce the number of distinct effect states for this seed",
-            ),
-        ),
-    };
-    IncompleteLimitPresentation {
-        reason,
-        message,
-        help,
-    }
-}
-
-fn limit_finding_parts(
-    frontier: TraceFrontier,
-    presentation: IncompleteLimitPresentation,
-) -> IncompleteFindingParts {
-    IncompleteFindingParts {
-        owner_function: None,
-        target: Some(frontier.path),
-        range: frontier.source_range,
-        trace: frontier.trace,
-        reason: presentation.reason,
-        message: presentation.message,
-        help: Some(presentation.help),
-    }
 }
 
 fn add_incomplete_reason_note(
@@ -1735,170 +1542,6 @@ fn missing_body_diagnostic_message(root: &str, target: &str, domain: &str) -> St
     )
 }
 
-/// Hold the source Arc alongside its cached presentation so an address cannot
-/// be reused for a different step while this cache is alive.
-struct RenderedTraceStep {
-    _source: Arc<InterpretedTraceStep>,
-    text: Arc<String>,
-    order: Arc<FindingTraceStepOrder>,
-}
-
-#[derive(Default)]
-struct RenderedTraceCache(RefCell<HashMap<usize, RenderedTraceStep>>);
-
-impl RenderedTraceCache {
-    fn get_or_insert_with(
-        &self,
-        source: &Arc<InterpretedTraceStep>,
-        render: impl FnOnce() -> (String, FindingTraceStepOrder),
-    ) -> (Arc<String>, Arc<FindingTraceStepOrder>) {
-        let mut steps = self.0.borrow_mut();
-        let step = steps
-            .entry(Arc::as_ptr(source) as usize)
-            .or_insert_with(|| {
-                let (text, order) = render();
-                RenderedTraceStep {
-                    _source: Arc::clone(source),
-                    text: text.into(),
-                    order: Arc::new(order),
-                }
-            });
-        (Arc::clone(&step.text), Arc::clone(&step.order))
-    }
-}
-
-fn rendered_trace_step(
-    sources: &SourceResolver<'_, '_>,
-    step: &Arc<InterpretedTraceStep>,
-) -> (Arc<String>, Arc<FindingTraceStepOrder>) {
-    sources.rendered_steps.get_or_insert_with(step, || {
-        let target = step.target_path.as_deref().unwrap_or("opaque boundary");
-        let edge = format!(
-            "{} --{}-> {target}",
-            step.caller_path,
-            trace_step_kind_label(step.kind)
-        );
-        let text = match sources.resolve(step.source_range.as_ref()).0 {
-            Some(span) => format!("{}: {edge}", render_span(sources.tcx, span)),
-            None => edge,
-        };
-        let order = FindingTraceStepOrder::new(
-            step.source_range
-                .as_ref()
-                .and_then(|range| sources.source_file(range)),
-            step.source_range.as_ref(),
-            step.call.index(),
-            trace_step_kind_order(step.kind),
-            &step.caller_path,
-        );
-        (text, order)
-    })
-}
-
-fn render_trace(sources: &SourceResolver<'_, '_>, trace: &InterpretedTrace) -> Vec<Arc<String>> {
-    trace
-        .steps
-        .iter()
-        .map(|step| rendered_trace_step(sources, step).0)
-        .collect()
-}
-
-fn finding_trace_order(
-    sources: &SourceResolver<'_, '_>,
-    trace: &InterpretedTrace,
-) -> Vec<Arc<FindingTraceStepOrder>> {
-    trace
-        .steps
-        .iter()
-        .map(|step| rendered_trace_step(sources, step).1)
-        .collect()
-}
-
-const fn trace_step_kind_order(kind: InterpretedTraceStepKind) -> (u8, u8) {
-    match kind {
-        InterpretedTraceStepKind::Reachability(kind) => (0, edge_kind_order(kind)),
-        InterpretedTraceStepKind::EffectOperation => (1, 0),
-    }
-}
-
-const fn edge_kind_order(kind: CallKindFact) -> u8 {
-    match kind {
-        CallKindFact::ModeledCall => 7,
-        CallKindFact::DirectCall | CallKindFact::DropInPlace => 0,
-        CallKindFact::TailCall => 1,
-        CallKindFact::MacroExpansion => 2,
-        CallKindFact::ConstBody => 3,
-        CallKindFact::Assert => 5,
-        CallKindFact::IndirectCall => 6,
-        CallKindFact::Drop => 8,
-    }
-}
-
-fn add_finding_trace_notes(
-    sources: &SourceResolver<'_, '_>,
-    diagnostic: &mut FindingDiagnostic,
-    finding: &InterpretedFinding,
-    show_full_stack_trace: bool,
-) {
-    add_trace_notes(
-        sources,
-        diagnostic,
-        &finding.trace,
-        show_full_stack_trace,
-        TracePresentation::SourceFinding,
-    );
-}
-
-#[derive(Clone, Copy)]
-enum TracePresentation {
-    SourceFinding,
-    CompletenessFinding,
-}
-
-fn add_trace_notes(
-    sources: &SourceResolver<'_, '_>,
-    diagnostic: &mut FindingDiagnostic,
-    trace: &InterpretedTrace,
-    show_full_stack_trace: bool,
-    presentation: TracePresentation,
-) {
-    if trace.steps.is_empty() {
-        return;
-    }
-
-    if show_full_stack_trace {
-        let labels = trace_path_labels(trace);
-        for (index, total, step) in full_trace_steps(trace) {
-            let note = format!(
-                "effect trace step {index}/{total}: {}",
-                render_trace_step(step, &labels)
-            );
-            if let Some(span) = sources.resolve(step.source_range.as_ref()).0 {
-                diagnostic
-                    .messages
-                    .push(DiagnosticMessage::SpanNote(span, note));
-            } else {
-                diagnostic.messages.push(DiagnosticMessage::Note(note));
-            }
-        }
-    } else if trace.full_len() > 1 || matches!(presentation, TracePresentation::SourceFinding) {
-        let first = &trace.steps[0];
-        let last = trace.steps.last().expect("trace is non-empty");
-        let target = last
-            .target_path
-            .as_deref()
-            .unwrap_or("an opaque call boundary");
-        diagnostic.messages.push(DiagnosticMessage::Note(format!(
-            "reachable from `{}` to `{}`",
-            compact_function_name(&first.caller_path),
-            compact_function_name(target)
-        )));
-        diagnostic
-            .messages
-            .push(DiagnosticMessage::FullStackTraceHint);
-    }
-}
-
 fn add_root_trace_summary(
     diagnostic: &mut FindingDiagnostic,
     root: &InterpretationRoot,
@@ -1917,221 +1560,6 @@ fn add_root_trace_summary(
     }
 }
 
-fn full_trace_steps(
-    trace: &InterpretedTrace,
-) -> impl Iterator<Item = (usize, usize, &InterpretedTraceStep)> {
-    let total = trace.steps.len();
-    trace
-        .steps
-        .iter()
-        .enumerate()
-        .map(move |(index, step)| (index + 1, total, step.as_ref()))
-}
-
-fn trace_path_labels(trace: &InterpretedTrace) -> BTreeMap<String, String> {
-    let displayed_paths = trace
-        .steps
-        .iter()
-        .flat_map(|step| {
-            std::iter::once(step.caller_path.as_str()).chain(
-                step.target_path
-                    .as_deref()
-                    .filter(|_| !matches!(step.kind, InterpretedTraceStepKind::EffectOperation)),
-            )
-        })
-        .map(str::to_owned)
-        .collect::<BTreeSet<_>>();
-    let candidates = displayed_paths
-        .iter()
-        .map(|path| (path.clone(), trace_label_candidates(path)))
-        .collect::<BTreeMap<_, _>>();
-    let mut selected = candidates
-        .keys()
-        .map(|path| (path.clone(), 0_usize))
-        .collect::<BTreeMap<_, _>>();
-    loop {
-        let mut counts = BTreeMap::<&str, usize>::new();
-        for (path, options) in &candidates {
-            let index = selected[path];
-            *counts.entry(&options[index]).or_default() += 1;
-        }
-        let mut changed = false;
-        for (path, options) in &candidates {
-            let index = selected.get_mut(path).expect("every path has a selection");
-            if counts[options[*index].as_str()] > 1 && *index + 1 < options.len() {
-                *index += 1;
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    candidates
-        .into_iter()
-        .map(|(path, options)| {
-            let label = options[selected[&path]].clone();
-            (path, label)
-        })
-        .collect()
-}
-
-fn trace_label_candidates(path: &str) -> Vec<String> {
-    let (prefix, bare_path) = path
-        .strip_prefix("macro ")
-        .map_or(("", path), |bare_path| ("macro ", bare_path));
-    let mut options = if let Some((receiver, trait_path, method)) = impl_method_parts(bare_path) {
-        let receiver = compact_type_path(receiver);
-        let method = method.to_owned();
-        let mut options = vec![
-            method.clone(),
-            format!("{receiver}::{method}"),
-            format!("{} for {receiver}::{method}", compact_type_path(trait_path)),
-        ];
-        options.push(bare_path.to_owned());
-        options
-    } else {
-        let segments = top_level_path_segments(bare_path);
-        (1..=segments.len())
-            .map(|length| segments[segments.len() - length..].join("::"))
-            .collect()
-    };
-    options = options
-        .into_iter()
-        .map(|option| format!("{prefix}{option}"))
-        .collect();
-    options.dedup();
-    options
-}
-
-fn impl_method_parts(path: &str) -> Option<(&str, &str, &str)> {
-    let start = if path.starts_with('<') {
-        0
-    } else {
-        path.find("::<impl ")? + 2
-    };
-    let end = matching_angle_end(path, start)?;
-    let method = path.get(end + 1..)?.strip_prefix("::")?;
-    let inner = path.get(start + 1..end)?;
-    if let Some(rest) = inner.strip_prefix("impl ") {
-        let split = top_level_keyword(rest, " for ")?;
-        Some((&rest[split + 5..], &rest[..split], method))
-    } else {
-        let split = top_level_keyword(inner, " as ")?;
-        Some((&inner[..split], &inner[split + 4..], method))
-    }
-}
-
-fn matching_angle_end(text: &str, start: usize) -> Option<usize> {
-    let mut depth = 0_usize;
-    for (offset, byte) in text.as_bytes().iter().enumerate().skip(start) {
-        match byte {
-            b'<' => depth += 1,
-            b'>' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    return Some(offset);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn top_level_keyword(text: &str, keyword: &str) -> Option<usize> {
-    let mut depth = 0_usize;
-    for (offset, byte) in text.as_bytes().iter().enumerate() {
-        match byte {
-            b'<' => depth += 1,
-            b'>' => depth = depth.saturating_sub(1),
-            _ if depth == 0 && text.as_bytes()[offset..].starts_with(keyword.as_bytes()) => {
-                return Some(offset);
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn compact_type_path(path: &str) -> String {
-    let path = path.trim();
-    let (prefix, body) = ["&mut ", "&", "*const ", "*mut "]
-        .into_iter()
-        .find_map(|prefix| path.strip_prefix(prefix).map(|body| (prefix, body)))
-        .unwrap_or(("", path));
-    let Some(start) = body.find('<') else {
-        return format!(
-            "{prefix}{}",
-            top_level_path_segments(body).last().unwrap_or(&body)
-        );
-    };
-    let Some(end) = matching_angle_end(body, start) else {
-        return path.to_owned();
-    };
-    let base = body[..start].trim_end_matches("::");
-    let base = top_level_path_segments(base)
-        .last()
-        .copied()
-        .unwrap_or(base);
-    let arguments = &body[start + 1..end];
-    let mut parts = Vec::new();
-    let mut previous = 0;
-    let mut depth = 0_usize;
-    for (index, byte) in arguments.as_bytes().iter().enumerate() {
-        match byte {
-            b'<' => depth += 1,
-            b'>' => depth = depth.saturating_sub(1),
-            b',' if depth == 0 => {
-                parts.push(compact_type_path(&arguments[previous..index]));
-                previous = index + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(compact_type_path(&arguments[previous..]));
-    format!("{prefix}{base}<{}>{}", parts.join(", "), &body[end + 1..])
-}
-
-fn compact_trace_path<'a>(path: &'a str, labels: &'a BTreeMap<String, String>) -> &'a str {
-    labels.get(path).map_or(path, String::as_str)
-}
-
-fn render_trace_step(step: &InterpretedTraceStep, labels: &BTreeMap<String, String>) -> String {
-    let target = step.target_path.as_deref().unwrap_or("opaque boundary");
-    let caller = compact_trace_path(&step.caller_path, labels);
-    let target = if matches!(step.kind, InterpretedTraceStepKind::EffectOperation) {
-        target
-    } else {
-        compact_trace_path(target, labels)
-    };
-    format!(
-        "{} --{}-> {target}",
-        caller,
-        trace_step_kind_label(step.kind)
-    )
-}
-
-const fn trace_step_kind_label(kind: InterpretedTraceStepKind) -> &'static str {
-    match kind {
-        InterpretedTraceStepKind::Reachability(kind) => edge_kind_label(kind),
-        InterpretedTraceStepKind::EffectOperation => "effect-operation",
-    }
-}
-
-const fn edge_kind_label(kind: CallKindFact) -> &'static str {
-    match kind {
-        CallKindFact::ModeledCall => "modeled-invocation",
-        CallKindFact::DirectCall | CallKindFact::DropInPlace => "direct-call",
-        CallKindFact::TailCall => "tail-call",
-        CallKindFact::MacroExpansion => "macro-expansion",
-        CallKindFact::ConstBody => "const-body",
-        CallKindFact::Assert => "assert",
-        CallKindFact::IndirectCall => "indirect-call",
-        CallKindFact::Drop => "drop",
-    }
-}
-
 fn render_requirement(requirement: &ContractRequirementFact) -> String {
     if requirement.name.is_empty() {
         requirement.condition.clone()
@@ -2145,7 +1573,6 @@ fn render_requirement(requirement: &ContractRequirementFact) -> String {
 struct SourceResolver<'tcx, 'analysis> {
     tcx: TyCtxt<'tcx>,
     cache: CachedSourceMap<'tcx>,
-    rendered_steps: RenderedTraceCache,
     local: &'analysis ArtifactFacts,
     local_stable_crate_id: u64,
     dependencies: &'analysis ArtifactAnalysisGraph,
@@ -2209,10 +1636,6 @@ impl SourceResolver<'_, '_> {
     fn function_span(&self, function: FunctionId) -> Option<Span> {
         self.function_body(function)
             .and_then(|body| self.resolve(body.source_range.as_ref()).0)
-    }
-
-    fn marker_call_span(&self, step: &InterpretedTraceStep) -> Option<Span> {
-        self.call_span(step.caller, step.marker_call?)
     }
 
     fn call_span(
@@ -2311,19 +1734,16 @@ mod tests {
     use sniff_test_core::effects::EffectMetadata;
     use sniff_test_core::report_model::{
         EffectFindingClass, InterpretationRoot, InterpretedFinding, InterpretedFindingKind,
-        InterpretedTrace, InterpretedTraceStep, InterpretedTraceStepKind, UnresolvedCallCoverage,
-        UnresolvedCallMechanism, UnresolvedCallSite,
+        InterpretedSites, UnresolvedCallCoverage, UnresolvedCallMechanism, UnresolvedCallSite,
     };
     use sniff_test_core::report_roots::ReportRootKind;
     use sniff_test_effects::{panic::Panic, safety::Safety};
 
     use super::{
-        TraceLimit, add_missing_requirement_notes, available_source_help_messages,
-        displayed_requirements, exact_function_body_in, extern_paths_are_toolchain,
-        external_containment_help, finding_description, full_trace_steps,
-        incomplete_limit_presentation, missing_body_diagnostic_message, render_trace_step,
-        select_marker_call, source_evidence_help, source_evidence_reason, trace_label_candidates,
-        trace_path_labels, unresolved_action, unresolved_coverage_note,
+        add_missing_requirement_notes, available_source_help_messages, displayed_requirements,
+        exact_function_body_in, extern_paths_are_toolchain, external_containment_help,
+        finding_description, missing_body_diagnostic_message, select_marker_call,
+        source_evidence_help, source_evidence_reason, unresolved_action, unresolved_coverage_note,
     };
 
     #[test]
@@ -2692,11 +2112,7 @@ mod tests {
             source_range: None,
             contract_source_range: None,
             marker_evidence: None,
-            trace: InterpretedTrace {
-                omitted_steps: 0,
-                witness: None,
-                steps: Vec::new(),
-            },
+            sites: InterpretedSites::default(),
             missing_requirements: Vec::new(),
             requirements: Vec::new(),
         };
@@ -2728,54 +2144,6 @@ mod tests {
     }
 
     #[test]
-    fn trace_depth_diagnostic_names_its_frontier_and_only_its_exact_knob() {
-        let presentation = incomplete_limit_presentation(
-            "app::root",
-            "app::step_one",
-            "panic",
-            TraceLimit::Depth(4),
-        );
-
-        assert_eq!(
-            presentation.reason,
-            "panic effect tracing reached `[analysis].max-trace-depth` (4) at frontier `app::step_one`"
-        );
-        assert_eq!(
-            presentation.message,
-            "panic effect tracing for function `app::root` reached the configured maximum depth (4) at `app::step_one`"
-        );
-        assert_eq!(
-            presentation.help,
-            "raise `[analysis].max-trace-depth` in sniff-test.toml, or shrink this trace"
-        );
-        assert!(!presentation.help.contains("trace-state-budget"));
-    }
-
-    #[test]
-    fn trace_state_budget_diagnostic_identifies_unified_effect_domain() {
-        let presentation = incomplete_limit_presentation(
-            "app::root",
-            "app::helper",
-            "safety",
-            TraceLimit::StateBudget(32),
-        );
-
-        assert_eq!(
-            presentation.reason,
-            "safety effect tracing exhausted the per-seed `[analysis].trace-state-budget` (32) at frontier `app::helper`"
-        );
-        assert_eq!(
-            presentation.message,
-            "safety effect tracing for function `app::root` exhausted the per-seed state budget (32) at `app::helper`"
-        );
-        assert_eq!(
-            presentation.help,
-            "raise the per-seed `[analysis].trace-state-budget` in sniff-test.toml, or reduce the number of distinct effect states for this seed"
-        );
-        assert!(!presentation.help.contains("max-trace-depth"));
-    }
-
-    #[test]
     fn missing_body_diagnostics_name_the_reachable_target() {
         assert_eq!(
             missing_body_diagnostic_message("app::root", "dep::helper", "safety"),
@@ -2784,172 +2152,6 @@ mod tests {
         assert_eq!(
             missing_body_diagnostic_message("app::root", "dep::helper", "allocation"),
             "function `app::root` reaches `dep::helper`, whose body could not be checked for allocation effects"
-        );
-    }
-
-    #[test]
-    fn full_trace_steps_follow_public_root_to_effect_source_order() {
-        let function = |value: u128| {
-            let hash = serde_json::from_str::<StableDefPathHash>(&format!("\"{value:032x}\""))
-                .expect("test hash should deserialize");
-            FunctionId::generic(hash)
-        };
-        let root = function(1);
-        let helper = function(2);
-        let source = function(3);
-        let trace = InterpretedTrace {
-            omitted_steps: 0,
-            witness: None,
-            steps: vec![
-                std::sync::Arc::new(InterpretedTraceStep {
-                    caller: root,
-                    caller_path: String::from("app::root"),
-                    call: CallId::new(0),
-                    marker_call: Some(CallId::new(0)),
-                    kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-                    source_range: None,
-                    target: Some(helper),
-                    target_path: Some(String::from("app::helper")),
-                }),
-                std::sync::Arc::new(InterpretedTraceStep {
-                    caller: helper,
-                    caller_path: String::from("app::helper"),
-                    call: CallId::new(1),
-                    marker_call: Some(CallId::new(1)),
-                    kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-                    source_range: None,
-                    target: Some(source),
-                    target_path: Some(String::from("core::panicking::panic")),
-                }),
-            ],
-        };
-
-        let steps = full_trace_steps(&trace)
-            .map(|(index, total, step)| (index, total, step.caller_path.as_str()))
-            .collect::<Vec<_>>();
-
-        assert_eq!(steps, [(1, 2, "app::root"), (2, 2, "app::helper")]);
-    }
-
-    #[test]
-    fn trace_paths_keep_same_named_methods_distinct() {
-        let function = |value: u128| {
-            let hash = serde_json::from_str::<StableDefPathHash>(&format!("\"{value:032x}\""))
-                .expect("test hash should deserialize");
-            FunctionId::generic(hash)
-        };
-        let trace = InterpretedTrace {
-            omitted_steps: 0,
-            witness: None,
-            steps: vec![
-                std::sync::Arc::new(InterpretedTraceStep {
-                    caller: function(1),
-                    caller_path: String::from("indexical::domain::IndexedDomain::<T>::insert"),
-                    call: CallId::new(0),
-                    marker_call: Some(CallId::new(0)),
-                    kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-                    source_range: None,
-                    target: Some(function(2)),
-                    target_path: Some(String::from("index_vec::IndexVec::<I, T>::push")),
-                }),
-                std::sync::Arc::new(InterpretedTraceStep {
-                    caller: function(2),
-                    caller_path: String::from("index_vec::IndexVec::<I, T>::push"),
-                    call: CallId::new(1),
-                    marker_call: Some(CallId::new(1)),
-                    kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-                    source_range: None,
-                    target: Some(function(3)),
-                    target_path: Some(String::from("alloc::vec::Vec::<T, A>::push")),
-                }),
-            ],
-        };
-        let labels = trace_path_labels(&trace);
-        let steps = trace
-            .steps
-            .iter()
-            .map(|step| render_trace_step(step, &labels))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            steps,
-            [
-                "insert --direct-call-> IndexVec::<I, T>::push",
-                "IndexVec::<I, T>::push --direct-call-> Vec::<T, A>::push",
-            ]
-        );
-    }
-
-    #[test]
-    fn impl_trace_paths_use_receiver_then_trait_to_disambiguate() {
-        let function = |value: u128| {
-            let hash = serde_json::from_str::<StableDefPathHash>(&format!("\"{value:032x}\""))
-                .expect("test hash should deserialize");
-            FunctionId::generic(hash)
-        };
-        let paths = [
-            "ops::<impl core::ops::bit::BitOrAssign<Rhs> for bitvec::vec::BitVec<T, O>>::bitor_assign",
-            "ops::<impl core::ops::bit::BitOrAssign<&bitvec::vec::BitVec<T, O>> for bitvec::slice::BitSlice<T, O>>::bitor_assign",
-            "ops::<impl core::ops::bit::BitOrAssign<&bitvec::slice::BitSlice<T2, O2>> for bitvec::slice::BitSlice<T1, O1>>::bitor_assign",
-        ];
-        let trace = InterpretedTrace {
-            omitted_steps: 0,
-            witness: None,
-            steps: paths
-                .iter()
-                .enumerate()
-                .map(|(index, path)| {
-                    std::sync::Arc::new(InterpretedTraceStep {
-                        caller: function(index as u128 + 1),
-                        caller_path: (*path).to_owned(),
-                        call: CallId::new(
-                            u32::try_from(index).expect("fixture call index fits u32"),
-                        ),
-                        marker_call: None,
-                        kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-                        source_range: None,
-                        target: Some(function(index as u128 + 2)),
-                        target_path: paths.get(index + 1).map(|path| (*path).to_owned()),
-                    })
-                })
-                .collect(),
-        };
-        let labels = trace_path_labels(&trace);
-        assert_eq!(labels[paths[0]], "BitVec<T, O>::bitor_assign");
-        assert_eq!(labels[paths[1]], "BitSlice<T, O>::bitor_assign");
-        assert_eq!(labels[paths[2]], "BitSlice<T1, O1>::bitor_assign");
-
-        let first = "x::<impl a::TraitA for x::Foo<T>>::run";
-        let second = "x::<impl b::TraitB for x::Foo<T>>::run";
-        let collision = InterpretedTrace {
-            omitted_steps: 0,
-            witness: None,
-            steps: [first, second]
-                .into_iter()
-                .enumerate()
-                .map(|(index, path)| {
-                    std::sync::Arc::new(InterpretedTraceStep {
-                        caller: function(index as u128 + 1),
-                        caller_path: path.to_owned(),
-                        call: CallId::new(
-                            u32::try_from(index).expect("fixture call index fits u32"),
-                        ),
-                        marker_call: None,
-                        kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-                        source_range: None,
-                        target: None,
-                        target_path: None,
-                    })
-                })
-                .collect(),
-        };
-        let labels = trace_path_labels(&collision);
-        assert_eq!(labels[first], "TraitA for Foo<T>::run");
-        assert_eq!(labels[second], "TraitB for Foo<T>::run");
-
-        let qualified =
-            "<bitvec::slice::BitSlice<T, bitvec::order::Msb0> as bitvec::field::BitField>::load_be";
-        assert!(
-            trace_label_candidates(qualified).contains(&String::from("BitSlice<T, Msb0>::load_be"))
         );
     }
 
@@ -2983,49 +2185,5 @@ mod tests {
             unresolved_action(&EffectMetadata::of::<Safety>(), dynamic.mechanism),
             "document caller-visible `# Safety` obligations on the trait method declaration"
         );
-    }
-
-    #[test]
-    fn rendered_trace_cache_shares_presentations_and_keeps_source_identity_alive() {
-        use std::sync::Arc;
-        let function = |value: u128| {
-            FunctionId::generic(
-                serde_json::from_str::<StableDefPathHash>(&format!("\"{value:032x}\"")).unwrap(),
-            )
-        };
-        let cache = super::RenderedTraceCache::default();
-        let source = Arc::new(InterpretedTraceStep {
-            caller: function(1),
-            caller_path: String::from("app::caller"),
-            call: CallId::new(0),
-            marker_call: Some(CallId::new(0)),
-            kind: InterpretedTraceStepKind::Reachability(CallKindFact::DirectCall),
-            source_range: None,
-            target: Some(function(2)),
-            target_path: Some(String::from("app::callee")),
-        });
-        let weak_source = Arc::downgrade(&source);
-        let render_order =
-            || super::FindingTraceStepOrder::new(None, None, 0, (0, 0), "app::caller");
-        let (text, order) =
-            cache.get_or_insert_with(&source, || (String::from("call"), render_order()));
-        let (again, same_order) =
-            cache.get_or_insert_with(&source, || panic!("shared steps must only render once"));
-        assert!(Arc::ptr_eq(&text, &again));
-        assert!(Arc::ptr_eq(&order, &same_order));
-        assert_eq!(serde_json::to_string(&vec![text]).unwrap(), r#"["call"]"#);
-        let mut different = (*source).clone();
-        different.target_path = Some(String::from("app::other"));
-        let (other, _) = cache.get_or_insert_with(&Arc::new(different), || {
-            (String::from("other call"), render_order())
-        });
-        assert_eq!(&*other, "other call");
-        drop(source);
-        assert!(
-            weak_source.upgrade().is_some(),
-            "cache keys must keep their source allocation alive"
-        );
-        drop(cache);
-        assert!(weak_source.upgrade().is_none());
     }
 }

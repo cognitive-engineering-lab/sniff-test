@@ -50,7 +50,4 @@ impl UnknownBoundary {
 pub enum UnknownBoundaryKind {
     IndirectCall,
     MissingDefinition,
-    Cycle,
-    TraceDepth,
-    TraceStateBudget,
 }

@@ -14,8 +14,8 @@ use std::sync::Arc;
 use rustc_data_structures::fx::{FxHashMap, FxHasher};
 
 use crate::trace::{
-    ContainmentCheck, EffectTrace, FunctionId, PropagationEdge, RootRoutes, TerminationSite,
-    TraceEdge, TraceNodeId, TraceOptions,
+    ContainmentCheck, EffectTrace, FunctionId, PropagatedSite, PropagationEdge, PropagationSites,
+    RootRoutes, SiteRoutes, TerminationSite, TraceNodeId,
 };
 
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
@@ -66,9 +66,9 @@ use crate::effects::provenance::{EffectProvenance, EvidenceContext};
 use crate::effects::safety::Safety;
 use crate::report_model::{
     DomainCompleteness, EffectCompleteness, IncompleteReason, InterpretationRoot,
-    InterpretedCallee, InterpretedFinding, InterpretedFindingKind, InterpretedTrace,
-    InterpretedTraceStep, InterpretedTraceStepKind, RootInterpretation, TraceFrontier,
-    UnresolvedCallCoverage, UnresolvedCallMechanism, UnresolvedCallSite,
+    InterpretedCallee, InterpretedFinding, InterpretedFindingKind, InterpretedSite,
+    InterpretedSiteKind, InterpretedSites, RootInterpretation, UnresolvedCallCoverage,
+    UnresolvedCallMechanism, UnresolvedCallSite,
 };
 use crate::source_overrides::ResolvedSourceOverrides;
 use crate::workspace::ArtifactAnalysisGraph;
@@ -127,17 +127,8 @@ pub fn trace_workspace(
         &cli_effects,
         &BTreeMap::new(),
         &BTreeMap::new(),
-        TraceProjection::Full,
         None,
     )
-}
-
-#[derive(Clone, Copy, Default)]
-pub enum TraceProjection {
-    #[default]
-    Full,
-    Compact,
-    Replay(usize),
 }
 
 #[allow(
@@ -157,7 +148,6 @@ pub fn trace_selected_workspace(
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
-    projection: TraceProjection,
     can_contain: Option<&ContainmentCheck<'_>>,
 ) -> Result<Vec<RootInterpretation>, EffectReportError> {
     let source_filter = EffectSourceFilter::from_config(&config.analysis);
@@ -201,10 +191,6 @@ pub fn trace_selected_workspace(
     for effect in effects {
         effect.register_passes(&mut pass_registry);
     }
-    let trace_options = TraceOptions {
-        max_depth: config.analysis.max_trace_depth,
-        state_budget: config.analysis.trace_state_budget,
-    };
     let marker_probing = annotation_probing_fact(config.analysis.marker_probing);
     let function_lookup = Arc::new(FunctionLookup::new(artifact));
     let all_metadata = effects
@@ -220,16 +206,10 @@ pub fn trace_selected_workspace(
         &all_metadata,
     );
 
-    let mut trace_steps = TraceStepCache {
-        can_contain,
-        projection,
-        ..Default::default()
-    };
     roots
         .iter()
         .cloned()
         .map(|root| {
-            trace_steps.next_witness = 0;
             let effects = effects
                 .iter()
                 .filter(|effect| {
@@ -305,23 +285,13 @@ pub fn trace_selected_workspace(
                 })
                 .collect::<BTreeMap<_, _>>();
             let routes = RootRoutes::new(&graph, &root_functions);
+            let mut sites = SiteRenderer::with_routes(can_contain, &routes);
             let effect_traces = tracked_effects
                 .iter()
                 .map(|(effect, tracked)| {
                     (
                         effect.clone(),
-                        crate::trace::trace_with_projection(
-                            &graph,
-                            tracked,
-                            effect,
-                            trace_options,
-                            &routes,
-                            if matches!(projection, TraceProjection::Full) {
-                                None
-                            } else {
-                                can_contain
-                            },
-                        ),
+                        crate::trace::trace_effect(&graph, tracked, effect, &routes, can_contain),
                     )
                 })
                 .collect::<BTreeMap<_, ConcreteTrace>>();
@@ -330,7 +300,7 @@ pub fn trace_selected_workspace(
                 .map(|(effect, trace)| {
                     (
                         effect.clone(),
-                        ActiveRootNodeIndex::new(trace, graph.function_count()),
+                        ActiveRootNodeIndex::new(trace, &routes, graph.function_count()),
                     )
                 })
                 .collect::<BTreeMap<_, _>>();
@@ -371,7 +341,7 @@ pub fn trace_selected_workspace(
                             active_nodes[effect].nodes(root_function),
                             &root,
                             marker_probing,
-                            &mut trace_steps,
+                            &mut sites,
                         );
                         findings.extend(projected.concrete);
                         obligation_findings.extend(projected.obligations);
@@ -383,7 +353,7 @@ pub fn trace_selected_workspace(
                             concrete,
                             trace,
                             root_function,
-                            &mut trace_steps,
+                            &mut sites,
                         ));
                     }
                 }
@@ -419,7 +389,7 @@ pub fn trace_selected_workspace(
                         |invocation| concrete.is_ignored_invocation(invocation),
                         &source_filter,
                         &source_context,
-                        &mut trace_steps,
+                        &mut sites,
                     ));
                 }
                 if !marker_claims.is_empty() {
@@ -433,7 +403,7 @@ pub fn trace_selected_workspace(
                         &marker_claims,
                         &selected_metadata,
                         root_function,
-                        &mut trace_steps,
+                        &mut sites,
                     ));
                 }
                 findings.extend(obligation_findings);
@@ -446,9 +416,6 @@ pub fn trace_selected_workspace(
             let completeness_by_effect = effects
                 .iter()
                 .map(|effect| {
-                    let trace = effect_traces
-                        .get(effect.key())
-                        .expect("selected effect was traced");
                     let reasons = missing_body_reasons(
                         artifact,
                         &graph,
@@ -458,19 +425,14 @@ pub fn trace_selected_workspace(
                         &root_functions,
                         pass_registry.requires_defining_body(effect.key()),
                         effect.config(),
-                        &mut trace_steps,
+                        &mut sites,
                     );
                     (
                         effect.key().clone(),
-                        completeness(
-                            artifact,
-                            trace,
-                            &graph,
-                            &root_functions,
-                            trace_options,
-                            AdditionalCompleteness { reasons },
-                            &mut trace_steps,
-                        ),
+                        DomainCompleteness {
+                            complete: reasons.is_empty(),
+                            reasons,
+                        },
                     )
                 })
                 .collect::<BTreeMap<_, _>>();
@@ -483,36 +445,6 @@ pub fn trace_selected_workspace(
             })
         })
         .collect()
-}
-
-fn path_from_root(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    root: FunctionId,
-    target: FunctionId,
-    detail: PathDetail<'_>,
-) -> Option<InterpretedTrace> {
-    let mut parents = FxHashMap::default();
-    parents.insert(target, None);
-    let mut queue = std::collections::VecDeque::from([target]);
-    while let Some(function) = queue.pop_front() {
-        if function == root {
-            let mut cursor = root;
-            let edges = std::iter::from_fn(|| {
-                let (edge, child) = parents[&cursor]?;
-                cursor = child;
-                Some((edge, child))
-            });
-            return Some(project_path(artifact, graph, edges, detail));
-        }
-        for (edge, parent) in body_parents(graph, function) {
-            if let std::collections::hash_map::Entry::Vacant(entry) = parents.entry(parent) {
-                entry.insert(Some((edge, function)));
-                queue.push_back(parent);
-            }
-        }
-    }
-    None
 }
 
 fn body_parents(
@@ -570,7 +502,7 @@ impl<Trust: Fn(FunctionId) -> bool> RouteAttribution<Trust> {
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "route policy and witness projection are independent inputs"
+    reason = "route and diagnostic site policies are independent inputs"
 )]
 fn audited_path_from_root(
     artifact: &ArtifactFacts,
@@ -580,8 +512,8 @@ fn audited_path_from_root(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
-    detail: PathDetail<'_>,
-) -> Option<InterpretedTrace> {
+    renderer: &mut SiteRenderer<'_>,
+) -> Option<AuditedRoute> {
     path_from_root_until(
         artifact,
         graph,
@@ -591,13 +523,13 @@ fn audited_path_from_root(
         is_opaque,
         attribution,
         is_ignored_invocation,
-        detail,
+        renderer,
     )
 }
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "route policy and witness projection are independent inputs"
+    reason = "route and diagnostic site policies are independent inputs"
 )]
 fn path_from_root_until(
     artifact: &ArtifactFacts,
@@ -608,23 +540,75 @@ fn path_from_root_until(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
-    detail: PathDetail<'_>,
-) -> Option<InterpretedTrace> {
-    let mut links: Vec<(PropagationEdge, FunctionId, Option<usize>)> = Vec::new();
-    let mut queue = std::collections::VecDeque::from([(target, None, provenance)]);
-    let mut visited = BTreeSet::new();
-    while let Some((function, link, provenance)) = queue.pop_front() {
-        if !visited.insert((function, provenance.clone())) || is_opaque(function, &provenance) {
+    renderer: &mut SiteRenderer<'_>,
+) -> Option<AuditedRoute> {
+    audited_routes(
+        artifact,
+        graph,
+        root,
+        target,
+        provenance,
+        is_opaque,
+        attribution,
+        is_ignored_invocation,
+        renderer,
+        false,
+    )
+    .into_iter()
+    .next()
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "route audit joins boundary and site policies"
+)]
+fn audited_routes(
+    artifact: &ArtifactFacts,
+    graph: &InvocationGraph,
+    root: FunctionId,
+    target: FunctionId,
+    provenance: EffectProvenance,
+    is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
+    attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
+    is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
+    renderer: &mut SiteRenderer<'_>,
+    collect_all: bool,
+) -> Vec<AuditedRoute> {
+    let root_index = renderer
+        .routes
+        .as_ref()
+        .and_then(|routes| routes.root_index(root));
+    let mut queue =
+        std::collections::VecDeque::from([(target, PropagationSites::default(), 0, provenance)]);
+    let mut visited = rustc_data_structures::fx::FxHashSet::default();
+    let mut results = Vec::new();
+    while let Some((function, mut sites, distance, provenance)) = queue.pop_front() {
+        if let Some(root) = root_index {
+            renderer
+                .routes
+                .as_ref()
+                .unwrap()
+                .retain(root, function, &mut sites);
+        }
+        let identity = if collect_all {
+            sites
+        } else {
+            PropagationSites::default()
+        };
+        if !visited.insert((function, provenance.clone(), identity))
+            || is_opaque(function, &provenance)
+        {
             continue;
         }
         if function == root {
-            let mut cursor: Option<usize> = link;
-            let edges = std::iter::from_fn(|| {
-                let (edge, child, next) = links[cursor?];
-                cursor = next;
-                Some((edge, child))
+            results.push(AuditedRoute {
+                sites: renderer.project(artifact, graph, sites),
+                distance,
             });
-            return Some(project_path(artifact, graph, edges, detail));
+            if !collect_all {
+                break;
+            }
+            continue;
         }
         for (edge, parent) in body_parents(graph, function) {
             let mut next = provenance.clone();
@@ -635,90 +619,29 @@ fn path_from_root_until(
                 next.cross_invocation(graph, invocation, function);
             }
             attribution.enter_caller(&mut next, graph, parent, edge);
-            let next_link = links.len();
-            links.push((edge, function, link));
-            queue.push_back((parent, Some(next_link), next));
+            let mut next_sites = sites;
+            let mut next_distance = distance;
+            let hop = PropagatedSite {
+                edge,
+                target: function,
+            };
+            if let Some(site) = renderer.render(artifact, graph, hop) {
+                next_distance += site.visible_steps;
+                next_sites.anchor = Some(hop);
+                if site.actionable {
+                    next_sites.containment = Some(hop);
+                }
+            }
+            queue.push_back((parent, next_sites, next_distance, next));
         }
     }
-    None
+    results
 }
 
-fn project_path(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    edges: impl IntoIterator<Item = (PropagationEdge, FunctionId)>,
-    detail: PathDetail<'_>,
-) -> InterpretedTrace {
-    let mut trace = InterpretedTrace {
-        omitted_steps: 0,
-        witness: None,
-        steps: Vec::new(),
-    };
-    trace.witness = detail.ticket;
-    let mut append = |(edge, child)| match edge {
-        PropagationEdge::Invocation(invocation) => {
-            if let Some(source) = graph.source_edge(invocation, child) {
-                append_call_trace(
-                    artifact,
-                    graph.stable_function(graph.caller(invocation)),
-                    source,
-                    &mut trace,
-                );
-            }
-        }
-        PropagationEdge::TransparentBody(transparent) => {
-            let parent = graph.transparent_parent(transparent);
-            let source = graph.transparent_source(transparent);
-            trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
-                caller: graph.stable_function(parent),
-                caller_path: display_path(artifact, graph.stable_function(parent)),
-                call: source.id,
-                marker_call: None,
-                kind: InterpretedTraceStepKind::Reachability(source.kind),
-                source_range: source.source_range.clone(),
-                target: Some(graph.stable_function(child)),
-                target_path: Some(display_path(artifact, graph.stable_function(child))),
-            }));
-        }
-        PropagationEdge::Handoff => unreachable!("handoff edges are not graph paths"),
-    };
-    if let Some(can_contain) = detail.compact {
-        let mut total = 0;
-        let mut first = None;
-        let mut containment = None;
-        let mut last = None;
-        for hop @ (edge, child) in edges {
-            match edge {
-                PropagationEdge::Invocation(invocation) => {
-                    let Some(call) = graph.source_edge(invocation, child) else {
-                        continue;
-                    };
-                    total += call.macro_expansions.len() + 1;
-                    if containment.is_none()
-                        && can_contain(graph.stable_function(graph.caller(invocation)), call.id)
-                    {
-                        containment = Some(hop);
-                    }
-                }
-                PropagationEdge::TransparentBody(_) => total += 1,
-                PropagationEdge::Handoff => unreachable!("handoffs end the path"),
-            }
-            first.get_or_insert(hop);
-            last = Some(hop);
-        }
-        // Include the same hop only once, even for a single-step path.
-        let mut previous = None;
-        for hop in [first, containment, last].into_iter().flatten() {
-            if Some(hop) != previous {
-                append(hop);
-                previous = Some(hop);
-            }
-        }
-        trace.omitted_steps = total - trace.steps.len();
-    } else {
-        edges.into_iter().for_each(append);
-    }
-    trace
+#[derive(Clone, Default)]
+struct AuditedRoute {
+    sites: InterpretedSites,
+    distance: usize,
 }
 
 fn deduplicate_source_findings(findings: Vec<InterpretedFinding>) -> Vec<InterpretedFinding> {
@@ -770,14 +693,15 @@ impl Hash for SourceFindingFingerprint<'_> {
         finding.marker_evidence.hash(state);
         finding.missing_requirements.hash(state);
         finding.requirements.hash(state);
-        finding.trace.steps.len().hash(state);
-        // Stable identities and source locations discriminate trace topology
-        // without rehashing long rendered aliases at every step. The full
-        // predicate below still compares aliases and resolves hash collisions.
-        for step in &finding.trace.steps {
-            step.caller.def_path_hash.hash(state);
-            step.kind.hash(state);
-            step.source_range.hash(state);
+        finding.contract_source_range.hash(state);
+        for site in [
+            &finding.sites.anchor,
+            &finding.sites.containment,
+            &finding.sites.source,
+        ] {
+            site.as_ref()
+                .map(|site| (site.caller.def_path_hash, site.kind, &site.source_range))
+                .hash(state);
         }
     }
 }
@@ -792,21 +716,30 @@ fn same_source_finding(left: &InterpretedFinding, right: &InterpretedFinding) ->
         && left.marker_evidence == right.marker_evidence
         && left.missing_requirements == right.missing_requirements
         && left.requirements == right.requirements
-        && left.trace.steps.len() == right.trace.steps.len()
-        && left
-            .trace
-            .steps
-            .iter()
-            .zip(&right.trace.steps)
-            .all(|(left, right)| {
-                Arc::ptr_eq(left, right)
-                    || (left.caller.def_path_hash == right.caller.def_path_hash
-                        && (left.caller != right.caller || left.call == right.call)
-                        && left.caller_path == right.caller_path
-                        && left.kind == right.kind
-                        && left.source_range == right.source_range
-                        && left.target_path == right.target_path)
-            })
+        && left.contract_source_range == right.contract_source_range
+        && same_site(left.sites.anchor.as_deref(), right.sites.anchor.as_deref())
+        && same_site(
+            left.sites.containment.as_deref(),
+            right.sites.containment.as_deref(),
+        )
+        && same_site(left.sites.source.as_deref(), right.sites.source.as_deref())
+}
+
+fn same_site(left: Option<&InterpretedSite>, right: Option<&InterpretedSite>) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => {
+            left.caller.def_path_hash == right.caller.def_path_hash
+                && (left.caller != right.caller || left.call == right.call)
+                && left.caller_path == right.caller_path
+                && left.kind == right.kind
+                && left.source_range == right.source_range
+                && left.target.map(|target| target.def_path_hash)
+                    == right.target.map(|target| target.def_path_hash)
+                && left.target_path == right.target_path
+        }
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 /// A context-independent body belongs to its defining artifact when available.
@@ -970,7 +903,7 @@ fn active_node_findings(
     active_nodes: &[TraceNodeId],
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
-    trace_steps: &mut TraceStepCache,
+    renderer: &mut SiteRenderer<'_>,
 ) -> ActiveNodeFindings {
     let mut findings = ActiveNodeFindings {
         concrete: Vec::new(),
@@ -990,7 +923,7 @@ fn active_node_findings(
                 trace,
                 node,
                 marker_probing,
-                trace_steps,
+                renderer,
             )),
             TrackedState::Obligation(_) => findings.obligations.extend(
                 obligation_node_findings(
@@ -1004,7 +937,7 @@ fn active_node_findings(
                     node,
                     root,
                     marker_probing,
-                    trace_steps,
+                    renderer,
                 )
                 .into_iter()
                 .flatten(),
@@ -1012,42 +945,6 @@ fn active_node_findings(
         }
     }
     findings
-}
-
-fn concrete_path(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    trace: &ConcreteTrace,
-    node: TraceNodeId,
-    trace_steps: &mut TraceStepCache<'_>,
-) -> Option<InterpretedTrace> {
-    let (ticket, replay) = trace_steps.witness();
-    if !trace_steps.selected(ticket) {
-        return None;
-    }
-    let mut trace_path = if replay || ticket.is_none() {
-        trace_path_cached(artifact, graph, trace, node, trace_steps)
-    } else if let Some((outer, source)) = compact_endpoints(trace, node)
-        && trace_steps.contains(graph, trace, outer)
-    {
-        render_trace_edges(
-            artifact,
-            graph,
-            trace,
-            std::iter::once(outer).chain((outer != source).then_some(source)),
-            trace_steps,
-        )
-    } else {
-        let edges = diagnostic_edges(
-            graph,
-            trace,
-            shortest_predecessors(graph, trace, node, None),
-            trace_steps,
-        );
-        render_trace_edges(artifact, graph, trace, edges, trace_steps)
-    };
-    trace_path.witness = ticket;
-    Some(trace_path)
 }
 
 /// Projects every registered effect from the common fact vocabulary emitted
@@ -1062,7 +959,7 @@ fn concrete_node_finding(
     trace: &ConcreteTrace,
     node: TraceNodeId,
     marker_probing: AnnotationProbingFact,
-    trace_steps: &mut TraceStepCache,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Option<InterpretedFinding> {
     let effect_key = &metadata.key;
     let trace_node = trace.node(node)?;
@@ -1072,15 +969,14 @@ fn concrete_node_finding(
     let TrackedOrigin::Concrete(origin) = *trace_node.origin() else {
         return None;
     };
-    let mut trace_path = concrete_path(artifact, graph, trace, node, trace_steps)?;
+    let mut sites = renderer.project(artifact, graph, trace_node.sites);
     match origin {
         ConcreteSource::Effect { owner, effect } => {
             let (body, fact) = effect_fact(artifact, owner, effect)?;
             if &fact.effect != effect_key {
                 return None;
             }
-            append_effect_provenance(body, fact, &mut trace_path);
-            append_effect_operation(body, fact, &mut trace_path);
+            set_effect_source(body, fact, &mut sites);
             Some(InterpretedFinding {
                 effect: metadata.clone(),
                 kind: InterpretedFindingKind::Operation {
@@ -1098,7 +994,7 @@ fn concrete_node_finding(
                     AnnotationFactKind::new(effect_key.clone(), AnnotationRole::Justification),
                     marker_probing,
                 )),
-                trace: trace_path,
+                sites,
                 missing_requirements: Vec::new(),
                 requirements: Vec::new(),
             })
@@ -1118,10 +1014,10 @@ fn concrete_node_finding(
                 invocation_effect.requires_documented_obligation && source.target().is_some();
             let owner = graph.stable_function(graph.invocation(invocation).caller());
             let body = artifact.function_body(owner)?;
-            append_call_trace(artifact, owner, edge, &mut trace_path);
+            renderer.set_call_source(artifact, owner, edge, &mut sites);
             if missing_required_documentation {
                 return undocumented_invocation_finding(
-                    artifact, graph, metadata, source, invocation, trace_path,
+                    artifact, graph, metadata, source, invocation, sites,
                 );
             }
             Some(InterpretedFinding {
@@ -1147,7 +1043,7 @@ fn concrete_node_finding(
                     AnnotationFactKind::new(effect_key.clone(), AnnotationRole::Justification),
                     marker_probing,
                 )),
-                trace: trace_path,
+                sites,
                 missing_requirements: Vec::new(),
                 requirements: Vec::new(),
             })
@@ -1157,7 +1053,7 @@ fn concrete_node_finding(
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "route policy and witness projection are independent inputs"
+    reason = "route and diagnostic site policies are independent inputs"
 )]
 fn justified_undocumented_invocation_findings(
     artifact: &ArtifactFacts,
@@ -1167,52 +1063,72 @@ fn justified_undocumented_invocation_findings(
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
     trace: &ConcreteTrace,
     root_function: crate::trace::FunctionId,
-    cache: &mut TraceStepCache<'_>,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Vec<InterpretedFinding> {
-    trace
-        .handled()
-        .filter_map(|handled| {
-            let (
-                TrackedOrigin::Concrete(ConcreteSource::Invocation { invocation, call }),
-                TrackedTermination::Concrete(
-                    crate::effects::concrete::ConcreteTermination::Justification(_),
-                ),
-            ) = (handled.origin(), handled.termination())
-            else {
-                return None;
-            };
-            let source = concrete.invocation_source(*invocation, *call)?;
-            let invocation_effect = source
-                .edge()
-                .invocation_effects
-                .iter()
-                .find(|fact| fact.effect == metadata.key)?;
-            if !invocation_effect.requires_documented_obligation
-                || source.target().is_none()
-                || invocation_source_has_contract(graph, annotations, source, &metadata.key)
-            {
-                return None;
-            }
-            let owner = graph.invocation(*invocation).caller();
-            let mut path = audited_path_from_root(
-                artifact,
-                graph,
-                root_function,
-                owner,
-                |function, provenance| concrete.is_opaque_on_path(function, provenance),
-                RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
-                |candidate| concrete.is_ignored_invocation(candidate),
-                cache.path_detail(),
-            )?;
-            append_call_trace(
+    let mut findings = Vec::new();
+    let mut seen_sources = BTreeSet::new();
+    for handled in trace.handled() {
+        let (
+            TrackedOrigin::Concrete(ConcreteSource::Invocation { invocation, call }),
+            TrackedTermination::Concrete(
+                crate::effects::concrete::ConcreteTermination::Justification(_),
+            ),
+        ) = (handled.origin(), handled.termination())
+        else {
+            continue;
+        };
+        if !seen_sources.insert((*invocation, *call)) {
+            continue;
+        }
+        let Some(source) = concrete.invocation_source(*invocation, *call) else {
+            continue;
+        };
+        let Some(invocation_effect) = source
+            .edge()
+            .invocation_effects
+            .iter()
+            .find(|fact| fact.effect == metadata.key)
+        else {
+            continue;
+        };
+        if !invocation_effect.requires_documented_obligation
+            || source.target().is_none()
+            || invocation_source_has_contract(graph, annotations, source, &metadata.key)
+        {
+            continue;
+        }
+        let owner = graph.invocation(*invocation).caller();
+        let attribution =
+            RouteAttribution::Definition(|function| concrete.is_trusted_function(function));
+        for mut route in audited_routes(
+            artifact,
+            graph,
+            root_function,
+            owner,
+            attribution.seed(graph, owner),
+            |function, provenance| concrete.is_opaque_on_path(function, provenance),
+            attribution,
+            |candidate| concrete.is_ignored_invocation(candidate),
+            renderer,
+            true,
+        ) {
+            renderer.set_call_source(
                 artifact,
                 graph.stable_function(owner),
                 source.edge(),
-                &mut path,
+                &mut route.sites,
             );
-            undocumented_invocation_finding(artifact, graph, metadata, source, *invocation, path)
-        })
-        .collect()
+            findings.extend(undocumented_invocation_finding(
+                artifact,
+                graph,
+                metadata,
+                source,
+                *invocation,
+                route.sites,
+            ));
+        }
+    }
+    findings
 }
 
 fn undocumented_invocation_finding(
@@ -1221,7 +1137,7 @@ fn undocumented_invocation_finding(
     metadata: &EffectMetadata,
     source: &InvocationSourceBranch,
     invocation: crate::trace::InvocationId,
-    trace: InterpretedTrace,
+    sites: InterpretedSites,
 ) -> Option<InterpretedFinding> {
     let edge = source.edge();
     let invocation_effect = edge
@@ -1241,7 +1157,7 @@ fn undocumented_invocation_finding(
         source_range: edge.source_range.clone(),
         contract_source_range: None,
         marker_evidence: None,
-        trace,
+        sites,
         missing_requirements: Vec::new(),
         requirements: Vec::new(),
     })
@@ -1264,7 +1180,7 @@ fn unresolved_call_target_findings(
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool + Copy,
     source_filter: &EffectSourceFilter<'_>,
     source_context: &SourceFilterContext<'_>,
-    cache: &mut TraceStepCache<'_>,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Vec<InterpretedFinding> {
     graph
         .invocations()
@@ -1291,18 +1207,22 @@ fn unresolved_call_target_findings(
             if ignored {
                 return Vec::new();
             }
-            let Some(base_trace) = audited_path_from_root(
+            let attribution = RouteAttribution::Coverage(is_trusted_coverage_body);
+            let base_routes = audited_routes(
                 artifact,
                 graph,
                 root_function,
                 invocation.caller(),
+                attribution.seed(graph, invocation.caller()),
                 is_opaque,
-                RouteAttribution::Coverage(is_trusted_coverage_body),
+                attribution,
                 is_ignored_invocation,
-                cache.path_detail(),
-            ) else {
+                renderer,
+                true,
+            );
+            if base_routes.is_empty() {
                 return Vec::new();
-            };
+            }
             let mut seen_surfaces = BTreeSet::new();
             graph
                 .source_edges(invocation.id())
@@ -1334,9 +1254,14 @@ fn unresolved_call_target_findings(
                         ))
                         .then_some((edge, site))
                 })
-                .map(|(edge, site)| {
-                    let mut trace = base_trace.clone();
-                    append_call_trace(artifact, owner, edge, &mut trace);
+                .flat_map(|(edge, site)| {
+                    base_routes
+                        .iter()
+                        .map(move |route| (edge, site, &route.sites))
+                })
+                .map(|(edge, site, base_sites)| {
+                    let mut sites = base_sites.clone();
+                    renderer.set_call_source(artifact, owner, edge, &mut sites);
                     InterpretedFinding {
                         effect: metadata.clone(),
                         kind: InterpretedFindingKind::UnresolvedCallTarget { site },
@@ -1346,7 +1271,7 @@ fn unresolved_call_target_findings(
                         source_range: edge.source_range.clone(),
                         contract_source_range: None,
                         marker_evidence: None,
-                        trace,
+                        sites,
                         missing_requirements: Vec::new(),
                         requirements: Vec::new(),
                     }
@@ -1454,7 +1379,7 @@ fn obligation_node_findings<C, O: Clone, S, T>(
     node: TraceNodeId,
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
-    trace_steps: &mut TraceStepCache,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Option<Vec<InterpretedFinding>> {
     let trace_node = trace.node(node)?;
     let state = trace_node.state().obligation()?;
@@ -1463,106 +1388,38 @@ fn obligation_node_findings<C, O: Clone, S, T>(
     if contract.applies_to(root_function) {
         return None;
     }
-    let mut findings = Vec::new();
-    let mut project = |edges: &[TraceEdge], ticket, cache: &mut TraceStepCache| {
-        let source = edges
-            .iter()
-            .rev()
-            .find_map(|edge| match edge.propagation() {
-                PropagationEdge::Invocation(invocation) => {
-                    Some((invocation, trace.node(edge.from()).unwrap().function()))
-                }
-                _ => None,
-            });
-        let marker_evidence = source.and_then(|(invocation, target)| {
-            obligation_marker_evidence(
-                artifact,
-                graph,
-                Some(invocation),
-                graph.raw_calls_reaching(invocation, target),
-                AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
-                marker_probing,
-            )
-        });
-        let mut path = render_trace_edges(artifact, graph, trace, edges.iter().copied(), cache);
-        path.witness = ticket;
-        findings.extend(obligation_path_findings(
+    let marker_evidence = trace_node.sites.source.and_then(|source| {
+        let PropagationEdge::Invocation(invocation) = source.edge else {
+            return None;
+        };
+        obligation_marker_evidence(
             artifact,
-            metadata,
-            root,
-            state,
-            annotation,
-            path,
-            marker_evidence,
-        ));
-    };
-    let hops = match trace_steps.projection {
-        TraceProjection::Full => trace.predecessors(node).collect(),
-        _ => diagnostic_hops(graph, trace, node, trace_steps),
-    };
-    for_each_obligation_path(trace, hops, |edges| {
-        let (ticket, replay) = trace_steps.witness();
-        if !trace_steps.selected(ticket) {
-            return;
-        }
-        if replay {
-            let mut chosen = edges.iter().copied().peekable();
-            let path: Vec<_> = shortest_predecessors(graph, trace, node, None)
-                .map(|edge| {
-                    chosen
-                        .next_if(|choice| choice.to() == edge.to())
-                        .unwrap_or(edge)
-                })
-                .collect();
-            project(&path, ticket, trace_steps);
-        } else if ticket.is_some() {
-            let compact = diagnostic_edges(graph, trace, edges.iter().copied(), trace_steps);
-            project(&compact, ticket, trace_steps);
-        } else {
-            project(edges, ticket, trace_steps);
-        }
+            graph,
+            Some(invocation),
+            graph.raw_calls_reaching(invocation, source.target),
+            AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
+            marker_probing,
+        )
     });
-    Some(findings)
+    let sites = renderer.project(artifact, graph, trace_node.sites);
+    Some(obligation_site_findings(
+        artifact,
+        metadata,
+        root,
+        state,
+        annotation,
+        sites,
+        marker_evidence,
+    ))
 }
 
-/// Enumerate parallel edge choices only for a path that will be reported.
-/// All alternatives in a hop reconnect to the same predecessor node.
-fn for_each_obligation_path<O, S, T>(
-    trace: &EffectTrace<O, S, T>,
-    mut path: Vec<TraceEdge>,
-    mut emit: impl FnMut(&[TraceEdge]),
-) {
-    let mut alternatives: Vec<_> = path
-        .iter()
-        .enumerate()
-        .filter_map(|(index, &edge)| Some((index, edge, trace.siblings.get(&edge.to())?, 0)))
-        .collect();
-    loop {
-        emit(&path);
-        let mut advanced = false;
-        for (index, first, siblings, choice) in &mut alternatives {
-            if let Some(id) = siblings.get(*choice) {
-                path[*index] = *trace.edge(*id).unwrap();
-                *choice += 1;
-                advanced = true;
-                break;
-            }
-            *choice = 0;
-            path[*index] = *first;
-        }
-        if !advanced {
-            break;
-        }
-    }
-}
-
-fn obligation_path_findings(
+fn obligation_site_findings(
     artifact: &ArtifactFacts,
     metadata: &EffectMetadata,
     root: &InterpretationRoot,
     state: &crate::effects::obligation::ObligationState,
     annotation: &crate::annotations::FunctionContractAnnotation,
-    path: InterpretedTrace,
+    sites: InterpretedSites,
     marker_evidence: Option<MarkerEvidenceState>,
 ) -> Vec<InterpretedFinding> {
     let missing_requirements = state
@@ -1570,14 +1427,14 @@ fn obligation_path_findings(
         .filter_map(|index| annotation.requirements().get(index).cloned())
         .collect::<Vec<_>>();
     let requirements = annotation.requirements().to_vec();
-    let target_function = path
-        .steps
-        .last()
+    let target_function = sites
+        .source
+        .as_ref()
         .and_then(|step| step.target)
         .unwrap_or(annotation.owner());
-    let target_path = path
-        .steps
-        .last()
+    let target_path = sites
+        .source
+        .as_ref()
         .and_then(|step| step.target_path.clone())
         .or_else(|| {
             function_presentation(artifact, annotation.owner())
@@ -1585,8 +1442,9 @@ fn obligation_path_findings(
         })
         .unwrap_or_else(|| format!("{:?}", annotation.owner()));
     let (function, function_path, source_range) =
-        path.steps
-            .last()
+        sites
+            .source
+            .as_ref()
             .map_or((root.function, root.path.clone(), None), |step| {
                 (
                     step.caller,
@@ -1606,7 +1464,7 @@ fn obligation_path_findings(
         source_range,
         contract_source_range: annotation.source_range().cloned(),
         marker_evidence,
-        trace: path,
+        sites,
         missing_requirements,
         requirements,
     };
@@ -1709,21 +1567,20 @@ struct ActiveRootNodeIndex {
 }
 
 impl ActiveRootNodeIndex {
-    fn new<O: Clone, S, T>(trace: &EffectTrace<O, S, T>, function_count: usize) -> Self {
+    fn new<O: Clone, S, T>(
+        trace: &EffectTrace<O, S, T>,
+        routes: &RootRoutes<'_>,
+        function_count: usize,
+    ) -> Self {
         let mut suppressed = vec![false; trace.nodes().len()];
         for handled in trace.handled() {
-            if let (TerminationSite::Function(function), Some(node)) =
-                (handled.site(), handled.node())
-                && trace
-                    .node(node)
-                    .is_some_and(|node| node.function() == *function)
-            {
+            if let (TerminationSite::Function(_), Some(node)) = (handled.site(), handled.node()) {
                 suppressed[node.index()] = true;
             }
         }
         let mut by_function = vec![Vec::new(); function_count];
         for (index, node) in trace.nodes().enumerate() {
-            if !suppressed[index] {
+            if !suppressed[index] && node.function() == routes.root_alias(node.root) {
                 by_function[node.function().index()].push(TraceNodeId(index));
             }
         }
@@ -1735,15 +1592,12 @@ impl ActiveRootNodeIndex {
     }
 }
 
-struct AdditionalCompleteness {
-    reasons: Vec<IncompleteReason>,
-}
-
 struct MissingBodyBoundary {
     function: StableFunctionId,
     path: String,
     source_range: Option<crate::artifact::SourceRangeFact>,
-    trace: InterpretedTrace,
+    sites: InterpretedSites,
+    distance: usize,
 }
 
 impl MissingBodyBoundary {
@@ -1752,7 +1606,7 @@ impl MissingBodyBoundary {
             function: self.function,
             path: self.path,
             source_range: self.source_range,
-            trace: self.trace,
+            sites: self.sites,
         }
     }
 }
@@ -1770,7 +1624,7 @@ fn missing_body_reasons(
     roots: &[FunctionId],
     requires_defining_body: bool,
     effect_config: &EffectConfig,
-    cache: &mut TraceStepCache<'_>,
+    renderer: &mut SiteRenderer<'_>,
 ) -> Vec<IncompleteReason> {
     let is_trusted = |function: FunctionId, path: &EffectProvenance| {
         trusted_boundary(graph.stable_function(function), namespaces, effect_config)
@@ -1805,7 +1659,7 @@ fn missing_body_reasons(
             if trusted_boundary(target.function, namespaces, effect_config) {
                 continue;
             }
-            let Some(mut trace) = roots
+            let Some(mut route) = roots
                 .iter()
                 .copied()
                 .filter_map(|root| {
@@ -1828,22 +1682,24 @@ fn missing_body_reasons(
                         is_trusted,
                         RouteAttribution::Coverage(is_trusted_body),
                         |_| false,
-                        cache.path_detail(),
+                        renderer,
                     )
                 })
-                .min_by_key(InterpretedTrace::full_len)
+                .min_by_key(|route| route.distance)
             else {
                 continue;
             };
-            append_call_trace(artifact, body.function, call, &mut trace);
+            renderer.set_call_source(artifact, body.function, call, &mut route.sites);
             let candidate = MissingBodyBoundary {
                 function: target.function,
                 path: target.display_path.clone(),
-                source_range: trace
-                    .steps
-                    .last()
-                    .and_then(|step| step.source_range.clone()),
-                trace,
+                source_range: route
+                    .sites
+                    .source
+                    .as_ref()
+                    .and_then(|site| site.source_range.clone()),
+                sites: route.sites,
+                distance: route.distance + call.macro_expansions.len() + 1,
             };
             match boundaries.entry(target.function) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
@@ -1869,9 +1725,8 @@ fn missing_body_boundary_is_shorter(
     current: &MissingBodyBoundary,
 ) -> bool {
     candidate
-        .trace
-        .full_len()
-        .cmp(&current.trace.full_len())
+        .distance
+        .cmp(&current.distance)
         .then_with(|| candidate.path.cmp(&current.path))
         .is_lt()
 }
@@ -1913,504 +1768,145 @@ const fn call_reaches_function_body(kind: crate::artifact::CallKindFact) -> bool
     )
 }
 
-fn completeness<O: Clone, S, T>(
-    artifact: &ArtifactFacts,
-    trace: &EffectTrace<O, S, T>,
-    graph: &InvocationGraph,
-    roots: &[FunctionId],
-    options: TraceOptions,
-    additional: AdditionalCompleteness,
-    cache: &mut TraceStepCache<'_>,
-) -> DomainCompleteness {
-    let mut reasons = trace_limit_reasons(artifact, trace, graph, roots, options, |_| true, cache);
-    reasons.extend(additional.reasons);
-    DomainCompleteness {
-        complete: reasons.is_empty(),
-        reasons,
-    }
+#[derive(Clone)]
+struct SitePresentation {
+    anchor: Arc<InterpretedSite>,
+    source: Arc<InterpretedSite>,
+    actionable: bool,
+    visible_steps: usize,
 }
 
-fn trace_limit_reasons<O: Clone, S, T>(
-    artifact: &ArtifactFacts,
-    trace: &EffectTrace<O, S, T>,
-    graph: &InvocationGraph,
-    roots: &[FunctionId],
-    options: TraceOptions,
-    includes_state: impl Fn(&S) -> bool,
-    cache: &mut TraceStepCache<'_>,
-) -> Vec<IncompleteReason> {
-    [
-        (
-            crate::trace::UnknownBoundaryKind::TraceDepth,
-            TraceLimitValue::Depth(options.max_depth),
-        ),
-        (
-            crate::trace::UnknownBoundaryKind::TraceStateBudget,
-            TraceLimitValue::StateBudget(options.state_budget),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(boundary_kind, limit)| {
-        let detail = cache.path_detail();
-        let mut root_paths = HashMap::new();
-        trace
-            .unknown()
-            .filter(|unknown| {
-                unknown.boundary().kind() == boundary_kind && includes_state(unknown.state())
-            })
-            .filter_map(|unknown| {
-                let path = root_paths.entry(unknown.function()).or_insert_with(|| {
-                    roots
-                        .iter()
-                        .copied()
-                        .filter_map(|root| {
-                            path_from_root(
-                                artifact,
-                                graph,
-                                root,
-                                unknown.function(),
-                                PathDetail {
-                                    compact: cache.can_contain,
-                                    ticket: None,
-                                },
-                            )
-                            .map(|path| (root, path))
-                        })
-                        .min_by_key(|(_, path)| path.full_len())
-                });
-                let length = path.as_ref()?.1.full_len()
-                    + unknown.node().map_or(0, |node| {
-                        shortest_predecessors(graph, trace, node, None)
-                            .map(|edge| edge_length(graph, trace, edge))
-                            .sum::<usize>()
-                    });
-                Some((unknown, length))
-            })
-            .min_by(|(left, left_length), (right, right_length)| {
-                left_length.cmp(right_length).then_with(|| {
-                    display_path(artifact, graph.stable_function(left.function())).cmp(
-                        &display_path(artifact, graph.stable_function(right.function())),
-                    )
-                })
-            })
-            .map(|(unknown, _)| {
-                let (root, prefix) = root_paths[&unknown.function()]
-                    .as_ref()
-                    .expect("reachable frontier");
-                let prefix = if detail.compact.is_some() {
-                    prefix.clone()
-                } else {
-                    path_from_root(artifact, graph, *root, unknown.function(), detail)
-                        .expect("reachable frontier")
-                };
-                trace_frontier(
-                    artifact,
-                    graph,
-                    trace,
-                    prefix,
-                    unknown.node(),
-                    unknown.function(),
-                    detail,
-                )
-            })
-            .map(|frontier| match limit {
-                TraceLimitValue::Depth(max_depth) => IncompleteReason::TraceDepth {
-                    max_depth,
-                    frontier,
-                },
-                TraceLimitValue::StateBudget(budget) => {
-                    IncompleteReason::TraceStateBudget { budget, frontier }
-                }
-            })
-    })
-    .collect()
-}
-
-#[derive(Clone, Copy)]
-enum TraceLimitValue {
-    Depth(usize),
-    StateBudget(usize),
-}
-
-fn trace_frontier<O: Clone, S, T>(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    mut path: InterpretedTrace,
-    node: Option<crate::trace::TraceNodeId>,
-    function: FunctionId,
-    detail: PathDetail<'_>,
-) -> TraceFrontier {
-    path.witness = detail.ticket;
-    if let Some(node) = node {
-        let mut traced = project_suffix(artifact, graph, trace, node, None, detail);
-        path.omitted_steps += traced.omitted_steps;
-        path.steps.append(&mut traced.steps);
-    }
-    let function = graph.stable_function(function);
-    TraceFrontier {
-        function,
-        path: display_path(artifact, function),
-        source_range: artifact
-            .function_body(function)
-            .and_then(|body| body.source_range.clone()),
-        trace: path,
-    }
-}
-
-fn edge_length<O, S, T>(
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    edge: TraceEdge,
-) -> usize {
-    match edge.propagation() {
-        PropagationEdge::Invocation(invocation) => graph
-            .source_edge(invocation, trace.node(edge.from()).unwrap().function())
-            .map_or(0, |source| source.macro_expansions.len() + 1),
-        PropagationEdge::TransparentBody(_) => 1,
-        PropagationEdge::Handoff => unreachable!("handoffs end the path"),
-    }
-}
-
-fn shortest_predecessors<'a, O, S, T>(
-    graph: &'a InvocationGraph,
-    trace: &'a EffectTrace<O, S, T>,
-    node: TraceNodeId,
-    source: Option<crate::trace::InvocationId>,
-) -> impl Iterator<Item = TraceEdge> + 'a {
-    let source_hop = source.and_then(|invocation| Some((trace.source_hop(node)?.to(), invocation)));
-    trace.predecessors(node).map(move |edge| {
-        if !trace.siblings.contains_key(&edge.to()) {
-            return edge;
-        }
-        if let Some((node, invocation)) = source_hop
-            && edge.to() == node
-        {
-            return trace
-                .incoming_edges(edge.to())
-                .find(|sibling| sibling.propagation() == PropagationEdge::Invocation(invocation))
-                .expect("a marker witness identifies a source in the group");
-        }
-        trace
-            .incoming_edges(edge.to())
-            .min_by_key(|&candidate| edge_length(graph, trace, candidate))
-            .expect("every hop includes its primary edge")
-    })
-}
-
-/// Rendered edges are immutable for one composed artifact. Stable caller,
-/// body-local call, concrete target and kind identify the source projection;
-/// graph-local invocation IDs deliberately do not appear in this key.
-#[derive(Default)]
-struct TraceStepCache<'a> {
+struct SiteRenderer<'a> {
     can_contain: Option<&'a ContainmentCheck<'a>>,
-    projection: TraceProjection,
-    next_witness: usize,
-    edges: FxHashMap<
-        (
-            StableFunctionId,
-            crate::artifact::CallId,
-            StableFunctionId,
-            crate::artifact::CallKindFact,
-        ),
-        Vec<Arc<InterpretedTraceStep>>,
-    >,
+    sites: FxHashMap<PropagatedSite, Option<SitePresentation>>,
+    routes: Option<SiteRoutes<'a, 'a>>,
 }
 
-#[derive(Clone, Copy, Default)]
-struct PathDetail<'a> {
-    ticket: Option<usize>,
-    compact: Option<&'a ContainmentCheck<'a>>,
-}
-
-impl<'a> TraceStepCache<'a> {
-    fn path_detail(&mut self) -> PathDetail<'a> {
-        let (ticket, replay) = self.witness();
-        PathDetail {
-            ticket,
-            compact: if ticket.is_some() && !replay {
-                self.can_contain
-            } else {
-                None
-            },
+impl<'a> SiteRenderer<'a> {
+    #[cfg(test)]
+    fn new(can_contain: Option<&'a ContainmentCheck<'a>>) -> Self {
+        Self {
+            can_contain,
+            sites: FxHashMap::default(),
+            routes: None,
         }
     }
-}
 
-impl TraceStepCache<'_> {
-    fn selected(&self, ticket: Option<usize>) -> bool {
-        !matches!(self.projection, TraceProjection::Replay(selected) if ticket != Some(selected))
+    fn with_routes(
+        can_contain: Option<&'a ContainmentCheck<'a>>,
+        routes: &'a RootRoutes<'a>,
+    ) -> Self {
+        Self {
+            can_contain,
+            sites: FxHashMap::default(),
+            routes: Some(routes.site_routes(can_contain)),
+        }
     }
 
-    fn contains<O, S, T>(
-        &self,
+    fn render(
+        &mut self,
+        artifact: &ArtifactFacts,
         graph: &InvocationGraph,
-        trace: &EffectTrace<O, S, T>,
-        edge: TraceEdge,
-    ) -> bool {
-        let PropagationEdge::Invocation(id) = edge.propagation() else {
-            return false;
-        };
-        let target = trace.node(edge.from()).unwrap().function();
-        graph.source_edge(id, target).is_some_and(|call| {
-            self.can_contain
-                .is_some_and(|check| check(graph.stable_function(graph.caller(id)), call.id))
-        })
-    }
-
-    fn witness(&mut self) -> (Option<usize>, bool) {
-        if matches!(self.projection, TraceProjection::Full) {
-            return (None, false);
-        }
-        let ordinal = self.next_witness;
-        self.next_witness += 1;
-        (
-            Some(ordinal),
-            matches!(self.projection, TraceProjection::Replay(selected) if selected == ordinal),
-        )
-    }
-}
-
-/// Vary only hops which can provide an endpoint, containment, or evidence.
-fn diagnostic_hops<O, S, T>(
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    node: TraceNodeId,
-    cache: &TraceStepCache<'_>,
-) -> Vec<TraceEdge> {
-    if let Some((outer, source)) = compact_endpoints(trace, node)
-        && trace
-            .incoming_edges(outer.to())
-            .all(|edge| cache.contains(graph, trace, edge))
-    {
-        return std::iter::once(outer)
-            .chain((source != outer).then_some(source))
-            .collect();
-    }
-    let mut last_visible = None;
-    let mut source = None;
-    for (index, hop) in trace.predecessors(node).enumerate() {
-        if trace
-            .incoming_edges(hop.to())
-            .all(|edge| edge_length(graph, trace, edge) != 0)
-        {
-            last_visible = Some(index);
-        }
-        if matches!(hop.propagation(), PropagationEdge::Invocation(_)) {
-            source = Some(index);
-        }
-    }
-    let mut need_first = true;
-    let mut need_containment = true;
-    trace
-        .predecessors(node)
-        .enumerate()
-        .filter_map(|(index, hop)| {
-            let choices = || trace.incoming_edges(hop.to());
-            let visible = |edge| edge_length(graph, trace, edge) != 0;
-            let contains = |edge| cache.contains(graph, trace, edge);
-            let first = need_first && choices().any(visible);
-            let containment = need_containment && choices().any(contains);
-            let last = last_visible.is_none_or(|last| index >= last) && choices().any(visible);
-            if first && choices().all(visible) {
-                need_first = false;
-            }
-            if containment && choices().all(contains) {
-                need_containment = false;
-            }
-            (first || containment || last || source == Some(index)).then_some(hop)
-        })
-        .collect()
-}
-
-/// Mixed paths may contain invisible invocations, transparent bodies, and
-/// workspace-to-dependency calls. Keep their display endpoints, the first
-/// actionable workspace call, and the invocation used for marker evidence.
-fn diagnostic_edges<O, S, T>(
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    edges: impl IntoIterator<Item = TraceEdge>,
-    cache: &TraceStepCache<'_>,
-) -> Vec<TraceEdge> {
-    let (mut first, mut containment, mut source, mut last) = (None, None, None, None);
-    for (index, edge) in edges.into_iter().enumerate() {
-        if matches!(edge.propagation(), PropagationEdge::Invocation(_)) {
-            source = Some((index, edge));
-        }
-        if edge_length(graph, trace, edge) == 0 {
-            continue;
-        }
-        let indexed = (index, edge);
-        first.get_or_insert(indexed);
-        if containment.is_none() && cache.contains(graph, trace, edge) {
-            containment = Some(indexed);
-        }
-        last = Some(indexed);
-    }
-    let mut selected = [first, containment, source, last];
-    selected.sort_unstable_by_key(|edge| edge.map(|(index, _)| index));
-    let mut result = Vec::with_capacity(4);
-    for (_, edge) in selected.into_iter().flatten() {
-        if result.last() != Some(&edge) {
-            result.push(edge);
-        }
-    }
-    result
-}
-
-/// Endpoints are sufficient for a chain of ordinary visible calls in one
-/// crate. Macro, transparent, and cross-crate paths use the general projector.
-fn compact_endpoints<O, S, T>(
-    trace: &EffectTrace<O, S, T>,
-    node: TraceNodeId,
-) -> Option<(TraceEdge, TraceEdge)> {
-    let source = trace.compact_sources.as_ref()?[node.index()]?;
-    let outer = *trace.edge(trace.node(node)?.predecessor()?)?;
-    Some((outer, *trace.edge(trace.node(source)?.predecessor()?)?))
-}
-
-fn project_suffix<O: Clone, S, T>(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    node: TraceNodeId,
-    source: Option<crate::trace::InvocationId>,
-    detail: PathDetail<'_>,
-) -> InterpretedTrace {
-    let mut cache = TraceStepCache {
-        can_contain: detail.compact,
-        ..Default::default()
-    };
-    let edges = || shortest_predecessors(graph, trace, node, source);
-    if detail.compact.is_some() {
-        let total: usize = edges().map(|edge| edge_length(graph, trace, edge)).sum();
-        let compact = diagnostic_edges(graph, trace, edges(), &cache);
-        let mut path = render_trace_edges(artifact, graph, trace, compact, &mut cache);
-        path.omitted_steps = total - path.steps.len();
-        path
-    } else {
-        render_trace_edges(artifact, graph, trace, edges(), &mut cache)
-    }
-}
-
-fn trace_path_cached<O: Clone, S, T>(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    node: TraceNodeId,
-    cache: &mut TraceStepCache,
-) -> InterpretedTrace {
-    render_trace_edges(
-        artifact,
-        graph,
-        trace,
-        shortest_predecessors(graph, trace, node, None),
-        cache,
-    )
-}
-
-fn render_trace_edges<O, S, T>(
-    artifact: &ArtifactFacts,
-    graph: &InvocationGraph,
-    trace: &EffectTrace<O, S, T>,
-    edges: impl IntoIterator<Item = TraceEdge>,
-    cache: &mut TraceStepCache,
-) -> InterpretedTrace {
-    let mut steps = Vec::new();
-    for edge in edges {
-        let target = trace
-            .node(edge.from())
-            .expect("trace source is indexed")
-            .function();
-        let caller = graph.stable_function(
-            trace
-                .node(edge.to())
-                .expect("trace destination is indexed")
-                .function(),
-        );
-        let stable_target = graph.stable_function(target);
-        match edge.propagation() {
-            PropagationEdge::Invocation(invocation) => {
-                if let Some(source) = graph.source_edge(invocation, target) {
-                    let rendered = cache
-                        .edges
-                        .entry((caller, source.id, stable_target, source.kind))
-                        .or_insert_with(|| {
-                            let mut path = InterpretedTrace {
-                                omitted_steps: 0,
-                                witness: None,
-                                steps: Vec::new(),
-                            };
-                            append_call_trace(artifact, caller, source, &mut path);
-                            if let Some(last) = path.steps.last_mut() {
-                                Arc::make_mut(last).target = Some(stable_target);
-                            }
-                            path.steps
-                        });
-                    steps.extend(rendered.iter().cloned());
-                }
-            }
-            PropagationEdge::TransparentBody(transparent) => {
-                let source = graph.transparent_source(transparent);
-                let rendered = cache
-                    .edges
-                    .entry((caller, source.id, stable_target, source.kind))
-                    .or_insert_with(|| {
-                        vec![Arc::new(InterpretedTraceStep {
+        site: PropagatedSite,
+    ) -> Option<&SitePresentation> {
+        self.sites
+            .entry(site)
+            .or_insert_with(|| {
+                let target = graph.stable_function(site.target);
+                match site.edge {
+                    PropagationEdge::Invocation(invocation) => {
+                        let edge = graph.source_edge(invocation, site.target)?;
+                        let caller = graph.stable_function(graph.caller(invocation));
+                        let mut presentation =
+                            render_call_site(artifact, caller, edge, self.can_contain);
+                        Arc::make_mut(&mut presentation.source).target = Some(target);
+                        if edge.macro_expansions.is_empty() {
+                            presentation.anchor = Arc::clone(&presentation.source);
+                        }
+                        Some(presentation)
+                    }
+                    PropagationEdge::TransparentBody(transparent) => {
+                        let edge = graph.transparent_source(transparent);
+                        let caller = graph.stable_function(graph.transparent_parent(transparent));
+                        let source = Arc::new(InterpretedSite {
                             caller,
                             caller_path: display_path(artifact, caller),
-                            call: source.id,
+                            call: edge.id,
                             marker_call: None,
-                            kind: InterpretedTraceStepKind::Reachability(source.kind),
-                            source_range: source.source_range.clone(),
-                            target: Some(stable_target),
-                            target_path: Some(display_path(artifact, stable_target)),
-                        })]
-                    });
-                steps.extend(rendered.iter().cloned());
-            }
-            PropagationEdge::Handoff => unreachable!("handoffs end the path"),
+                            kind: InterpretedSiteKind::Reachability(edge.kind),
+                            source_range: edge.source_range.clone(),
+                            target: Some(target),
+                            target_path: Some(display_path(artifact, target)),
+                        });
+                        Some(SitePresentation {
+                            anchor: Arc::clone(&source),
+                            source,
+                            actionable: false,
+                            visible_steps: 1,
+                        })
+                    }
+                }
+            })
+            .as_ref()
+    }
+
+    fn project(
+        &mut self,
+        artifact: &ArtifactFacts,
+        graph: &InvocationGraph,
+        sites: PropagationSites,
+    ) -> InterpretedSites {
+        InterpretedSites {
+            anchor: sites.anchor.and_then(|site| {
+                self.render(artifact, graph, site)
+                    .map(|site| Arc::clone(&site.anchor))
+            }),
+            containment: sites.containment.and_then(|site| {
+                self.render(artifact, graph, site)
+                    .map(|site| Arc::clone(&site.source))
+            }),
+            source: sites.diagnostic_source.and_then(|site| {
+                self.render(artifact, graph, site)
+                    .map(|site| Arc::clone(&site.source))
+            }),
         }
     }
-    InterpretedTrace {
-        omitted_steps: 0,
-        witness: None,
-        steps,
+
+    fn set_call_source(
+        &self,
+        artifact: &ArtifactFacts,
+        caller: StableFunctionId,
+        edge: &crate::artifact::CallFact,
+        sites: &mut InterpretedSites,
+    ) {
+        let site = render_call_site(artifact, caller, edge, self.can_contain);
+        sites.anchor.get_or_insert(site.anchor);
+        if site.actionable {
+            sites
+                .containment
+                .get_or_insert_with(|| Arc::clone(&site.source));
+        }
+        sites.source = Some(site.source);
     }
 }
 
-fn append_call_trace(
+fn render_call_site(
     artifact: &ArtifactFacts,
     caller: StableFunctionId,
     edge: &crate::artifact::CallFact,
-    trace: &mut InterpretedTrace,
-) {
-    let mut caller_path = display_path(artifact, caller);
-    for frame in &edge.macro_expansions {
-        let target_path = format!("macro {}", frame.display_path);
-        trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
-            caller,
-            caller_path,
-            call: edge.id,
-            marker_call: None,
-            kind: InterpretedTraceStepKind::Reachability(
-                crate::artifact::CallKindFact::MacroExpansion,
-            ),
-            source_range: frame
-                .source_range
-                .clone()
-                .or_else(|| edge.source_range.clone()),
-            target: None,
-            target_path: Some(target_path.clone()),
-        }));
-        caller_path = target_path;
-    }
-    trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
+    can_contain: Option<&ContainmentCheck<'_>>,
+) -> SitePresentation {
+    let caller_path = display_path(artifact, caller);
+    let macro_path = edge
+        .macro_expansions
+        .last()
+        .map(|frame| format!("macro {}", frame.display_path));
+    let source = Arc::new(InterpretedSite {
         caller,
-        caller_path,
+        caller_path: macro_path.unwrap_or_else(|| caller_path.clone()),
         call: edge.id,
         marker_call: Some(edge.id),
-        kind: InterpretedTraceStepKind::Reachability(edge.kind),
+        kind: InterpretedSiteKind::Reachability(edge.kind),
         source_range: if edge.macro_expansions.is_empty() {
             edge.source_range.clone()
         } else {
@@ -2424,53 +1920,85 @@ fn append_call_trace(
             .function_target()
             .map(|target| target.display_path.clone())
             .or_else(|| Some(boundary_description(edge))),
-    }));
-}
-
-fn append_effect_provenance(body: &FunctionFact, fact: &EffectFact, trace: &mut InterpretedTrace) {
-    let mut caller_path = body.display_path.clone();
-    for frame in &fact.macro_expansions {
-        let target_path = format!("macro {}", frame.display_path);
-        trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
-            caller: body.function,
-            caller_path,
-            call: crate::artifact::CallId::new(fact.id.index()),
-            marker_call: None,
-            kind: InterpretedTraceStepKind::Reachability(
-                crate::artifact::CallKindFact::MacroExpansion,
-            ),
-            source_range: frame
-                .source_range
-                .clone()
-                .or_else(|| fact.source_range.clone()),
-            target: None,
-            target_path: Some(target_path.clone()),
-        }));
-        caller_path = target_path;
+    });
+    let anchor = edge.macro_expansions.first().map_or_else(
+        || Arc::clone(&source),
+        |frame| {
+            macro_site(
+                caller,
+                caller_path,
+                edge.id,
+                &frame.display_path,
+                frame
+                    .source_range
+                    .clone()
+                    .or_else(|| edge.source_range.clone()),
+            )
+        },
+    );
+    SitePresentation {
+        anchor,
+        source,
+        actionable: can_contain.is_some_and(|check| check(caller, edge.id)),
+        visible_steps: edge.macro_expansions.len() + 1,
     }
 }
 
-fn effect_caller_path(body: &FunctionFact, fact: &EffectFact) -> String {
-    fact.macro_expansions.last().map_or_else(
-        || body.display_path.clone(),
-        |frame| format!("macro {}", frame.display_path),
-    )
+fn macro_site(
+    caller: StableFunctionId,
+    caller_path: String,
+    call: crate::artifact::CallId,
+    macro_path: &str,
+    source_range: Option<crate::artifact::SourceRangeFact>,
+) -> Arc<InterpretedSite> {
+    Arc::new(InterpretedSite {
+        caller,
+        caller_path,
+        call,
+        marker_call: None,
+        kind: InterpretedSiteKind::Reachability(crate::artifact::CallKindFact::MacroExpansion),
+        source_range,
+        target: None,
+        target_path: Some(format!("macro {macro_path}")),
+    })
 }
 
-fn append_effect_operation(body: &FunctionFact, fact: &EffectFact, trace: &mut InterpretedTrace) {
-    trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
+fn set_effect_source(body: &FunctionFact, fact: &EffectFact, sites: &mut InterpretedSites) {
+    let call = crate::artifact::CallId::new(fact.id.index());
+    let source = Arc::new(InterpretedSite {
         caller: body.function,
-        caller_path: effect_caller_path(body, fact),
-        call: crate::artifact::CallId::new(fact.id.index()),
+        caller_path: fact.macro_expansions.last().map_or_else(
+            || body.display_path.clone(),
+            |frame| format!("macro {}", frame.display_path),
+        ),
+        call,
         marker_call: None,
-        kind: InterpretedTraceStepKind::EffectOperation,
+        kind: InterpretedSiteKind::EffectOperation,
         source_range: fact
             .expanded_range
             .clone()
             .or_else(|| fact.source_range.clone()),
         target: None,
         target_path: Some(fact.kind.as_str().replace('-', " ")),
-    }));
+    });
+    sites.anchor.get_or_insert_with(|| {
+        fact.macro_expansions.first().map_or_else(
+            || Arc::clone(&source),
+            |frame| {
+                macro_site(
+                    body.function,
+                    body.display_path.clone(),
+                    call,
+                    &frame.display_path,
+                    frame
+                        .source_range
+                        .clone()
+                        .or_else(|| fact.source_range.clone()),
+                )
+            },
+        )
+    });
+    sites.source = Some(source);
 }
 
 fn display_path(artifact: &ArtifactFacts, function: StableFunctionId) -> String {

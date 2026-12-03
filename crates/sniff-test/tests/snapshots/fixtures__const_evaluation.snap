@@ -5,6 +5,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:23:15: 23:32",
+    "containment-span": "src/lib.rs:23:15: 23:32",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
@@ -22,14 +24,11 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented",
-    "trace": [
-      "src/lib.rs:23:15: 23:32: const_evaluation::mixed --direct-call-> const_evaluation::transitive",
-      "src/lib.rs:9:5: 9:22: const_evaluation::transitive --direct-call-> const_evaluation::documented"
-    ],
-    "trace-id": "0000c904c1"
+    "target": "const_evaluation::documented"
   },
   {
+    "anchor-span": "src/lib.rs:18:5: 18:22",
+    "containment-span": "src/lib.rs:18:5: 18:22",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
@@ -47,11 +46,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented",
-    "trace": [
-      "src/lib.rs:18:5: 18:22: const_evaluation::runtime --direct-call-> const_evaluation::transitive",
-      "src/lib.rs:9:5: 9:22: const_evaluation::transitive --direct-call-> const_evaluation::documented"
-    ],
-    "trace-id": "00013e8aad"
+    "target": "const_evaluation::documented"
   }
 ]

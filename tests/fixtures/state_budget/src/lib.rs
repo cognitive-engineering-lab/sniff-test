@@ -1,5 +1,5 @@
-//! A small state budget stops effect propagation before it reaches the public
-//! root. The report should retain the concrete frontier and path.
+//! Propagation should reach the panic at the end of the call chain.
+//! Each call below contributes to that result.
 
 fn step_one(flag: bool) {
     step_two(flag);

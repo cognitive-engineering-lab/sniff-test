@@ -3,7 +3,6 @@ inline-mir = "off"
 [analysis]
 report-roots = "public"
 source-crates = ["crate"]
-show-full-stack-trace = true
 [panic.coverage]
 unresolved-call-target = "warn"
 

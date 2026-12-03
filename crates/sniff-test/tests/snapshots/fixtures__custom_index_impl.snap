@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:5:16: 5:20",
+    "containment-span": "src/lib.rs:5:16: 5:20",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "custom_index_impl::custom_index_panics",
@@ -21,10 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:5:16: 5:20",
-    "target": "<custom_index_impl::Foo as core::ops::index::Index<usize>>::index",
-    "trace": [
-      "src/lib.rs:5:16: 5:20: custom_index_impl::custom_index_panics --direct-call-> <custom_index_impl::Foo as core::ops::index::Index<usize>>::index"
-    ],
-    "trace-id": "0000c279f3"
+    "target": "<custom_index_impl::Foo as core::ops::index::Index<usize>>::index"
   }
 ]

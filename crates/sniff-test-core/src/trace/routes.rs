@@ -2,12 +2,9 @@
 
 use std::collections::VecDeque;
 
-use rustc_data_structures::fx::FxHashMap;
-use rustc_data_structures::graph::{scc::Sccs, vec_graph::VecGraph};
-
 use crate::compiler::invocations::InvocationGraph;
 
-use super::{FunctionId, PropagationEdge};
+use super::{ContainmentCheck, FunctionId, InvocationId, PropagationEdge, PropagationSites};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeScope {
@@ -21,29 +18,23 @@ struct Reachable {
     root: FunctionId,
     body: Vec<bool>,
     signature: Vec<bool>,
+    anchors: Vec<bool>,
 }
 
 /// Reachability for each report-root alias, with caller edges shared by all roots.
 pub struct RootRoutes<'g> {
     graph: &'g InvocationGraph,
     reachable: Vec<Reachable>,
-    components: Vec<usize>,
+    outgoing: Vec<Vec<InvocationId>>,
+    children: Vec<Vec<FunctionId>>,
 }
 
 impl<'g> RootRoutes<'g> {
     #[must_use]
     pub fn new(graph: &'g InvocationGraph, roots: &[FunctionId]) -> Self {
         let count = graph.function_count();
-        let mut edges = Vec::new();
         let mut outgoing = vec![Vec::new(); count];
         for invocation in graph.invocations() {
-            // Signature routes include execution targets and declarations.
-            for target in invocation
-                .function_targets()
-                .chain(invocation.declaration_targets())
-            {
-                edges.push((invocation.caller().index(), target.index()));
-            }
             outgoing[invocation.caller().index()].push(invocation.id());
         }
         let mut children = vec![Vec::new(); count];
@@ -51,7 +42,6 @@ impl<'g> RootRoutes<'g> {
             let child = FunctionId::from_index(index);
             for &edge in graph.transparent_parents(child) {
                 let parent = graph.transparent_parent(edge).index();
-                edges.push((parent, index));
                 children[parent].push(child);
             }
         }
@@ -85,74 +75,65 @@ impl<'g> RootRoutes<'g> {
                         }
                     }
                 }
+                let anchors = surviving_sites(
+                    root,
+                    graph,
+                    &body,
+                    &outgoing,
+                    &children,
+                    |_, _| false,
+                    SiteRole::Anchor,
+                );
                 Reachable {
                     root,
                     body,
                     signature,
+                    anchors,
                 }
             })
             .collect();
-        let sccs = Sccs::<usize, usize>::new(&VecGraph::<usize>::new(count, edges));
-        let components = (0..count).map(|node| sccs.scc(node)).collect();
         Self {
             graph,
             reachable,
-            components,
+            outgoing,
+            children,
         }
     }
 
-    /// Bound every possible accepted node, including a contract handoff at each
-    /// function. Merging paths is budget-neutral when even this upper bound fits.
-    pub(super) fn within_seed_budget(&self, seed: FunctionId, budget: usize) -> bool {
-        let mut remaining = budget;
-        for root in self.roots_for(seed, EdgeScope::Signature) {
-            // Count paths by dynamic programming. An explicit postorder stack
-            // avoids enumerating all paths through a diamond or recursing on a
-            // deep call chain. Charge two positions per visit for a handoff.
-            let mut costs = FxHashMap::<FunctionId, usize>::default();
-            let mut stack = vec![(seed, false)];
-            while let Some((function, expanded)) = stack.pop() {
-                if costs.contains_key(&function) {
-                    continue;
-                }
-                if remaining < 2 || costs.len() >= remaining / 2 || stack.len() >= remaining {
-                    return false;
-                }
-                if self.is_root(function, root) {
-                    costs.insert(function, 2);
-                    continue;
-                }
-                let parents = self.parents_for(function, EdgeScope::Signature, root);
-                if expanded {
-                    let mut cost = 2;
-                    for (_, parent) in parents {
-                        if costs[&parent] > remaining - cost {
-                            return false;
-                        }
-                        cost += costs[&parent];
-                    }
-                    costs.insert(function, cost);
-                } else {
-                    stack.push((function, true));
-                    for (index, (_, parent)) in parents.enumerate() {
-                        if self.component(function) == self.component(parent)
-                            || index + 1 >= remaining / 2
-                        {
-                            return false;
-                        }
-                        if !costs.contains_key(&parent) {
-                            stack.push((parent, false));
-                        }
-                    }
-                }
-            }
-            remaining -= costs[&seed];
+    pub(crate) fn site_routes(
+        &self,
+        can_contain: Option<&ContainmentCheck<'_>>,
+    ) -> SiteRoutes<'_, 'g> {
+        let containment = can_contain.map(|can_contain| {
+            self.reachable
+                .iter()
+                .map(|route| {
+                    surviving_sites(
+                        route.root,
+                        self.graph,
+                        &route.body,
+                        &self.outgoing,
+                        &self.children,
+                        can_contain,
+                        SiteRole::Containment,
+                    )
+                })
+                .collect()
+        });
+        SiteRoutes {
+            routes: self,
+            containment,
         }
-        true
     }
 
-    pub(super) fn component(&self, function: FunctionId) -> usize {
-        self.components[function.index()]
+    pub(crate) fn root_index(&self, root: FunctionId) -> Option<usize> {
+        self.reachable
+            .binary_search_by_key(&root, |route| route.root)
+            .ok()
+    }
+
+    pub(crate) fn root_alias(&self, root: usize) -> FunctionId {
+        self.reachable[root].root
     }
 
     pub(crate) fn roots_for(
@@ -170,12 +151,6 @@ impl<'g> RootRoutes<'g> {
                 };
                 functions[function.index()].then_some(index)
             })
-    }
-
-    pub(super) fn is_report_root(&self, function: FunctionId) -> bool {
-        self.reachable
-            .iter()
-            .any(|reachable| reachable.root == function)
     }
 
     pub(crate) fn is_root(&self, function: FunctionId, root: usize) -> bool {
@@ -231,4 +206,88 @@ impl<'g> RootRoutes<'g> {
     pub fn admits(&self, function: FunctionId, scope: EdgeScope) -> bool {
         self.roots_for(function, scope).next().is_some()
     }
+}
+
+pub(crate) struct SiteRoutes<'r, 'g> {
+    routes: &'r RootRoutes<'g>,
+    containment: Option<Vec<Vec<bool>>>,
+}
+
+impl SiteRoutes<'_, '_> {
+    pub fn root_index(&self, root: FunctionId) -> Option<usize> {
+        self.routes.root_index(root)
+    }
+
+    /// Drop sites which every continuation to this root will replace. The
+    /// caller graph here is a superset of the domain's policy-admitted edges.
+    pub fn retain(&self, root: usize, function: FunctionId, sites: &mut PropagationSites) {
+        if !self.routes.reachable[root].anchors[function.index()] {
+            sites.anchor = None;
+        }
+        if self
+            .containment
+            .as_ref()
+            .is_none_or(|routes| !routes[root][function.index()])
+        {
+            sites.containment = None;
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SiteRole {
+    Anchor,
+    Containment,
+}
+
+/// Walk outward along edges that leave the corresponding incoming site
+/// untouched during propagation. A declaration can be reached directly but
+/// does not make its body reachable.
+fn surviving_sites(
+    root: FunctionId,
+    graph: &InvocationGraph,
+    bodies: &[bool],
+    outgoing: &[Vec<InvocationId>],
+    children: &[Vec<FunctionId>],
+    can_contain: impl Fn(crate::artifact::FunctionId, crate::artifact::CallId) -> bool,
+    role: SiteRole,
+) -> Vec<bool> {
+    let mut reachable = vec![false; graph.function_count()];
+    reachable[root.index()] = true;
+    let mut pending = VecDeque::from([root]);
+    while let Some(caller) = pending.pop_front() {
+        if !bodies[caller.index()] {
+            continue;
+        }
+        let mut admit = |target: FunctionId| {
+            if !std::mem::replace(&mut reachable[target.index()], true) {
+                pending.push_back(target);
+            }
+        };
+        for &id in &outgoing[caller.index()] {
+            let invocation = graph.invocation(id);
+            for target in invocation
+                .function_targets()
+                .chain(invocation.declaration_targets())
+            {
+                let replaces = graph
+                    .source_edge(id, target)
+                    .is_some_and(|call| match role {
+                        SiteRole::Anchor => true,
+                        SiteRole::Containment => {
+                            can_contain(graph.stable_function(caller), call.id)
+                        }
+                    });
+                if !replaces {
+                    admit(target);
+                }
+            }
+        }
+        if matches!(role, SiteRole::Containment) {
+            for &child in &children[caller.index()] {
+                admit(child);
+            }
+        }
+    }
+    reachable
 }

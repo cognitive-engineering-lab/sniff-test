@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:3:5: 3:18",
+    "containment-span": "src/lib.rs:3:5: 3:18",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "feature_gated::feature_root",
@@ -22,11 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:3:5: 3:18",
-    "target": "core::panicking::panic",
-    "trace": [
-      "src/lib.rs:3:5: 3:18: feature_gated::feature_root --macro-expansion-> macro core::macros::builtin::assert",
-      "src/lib.rs:3:5: 3:18: macro core::macros::builtin::assert --direct-call-> core::panicking::panic"
-    ],
-    "trace-id": "0000839412"
+    "target": "core::panicking::panic"
   }
 ]

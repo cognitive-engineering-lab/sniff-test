@@ -1,5 +1,5 @@
-//! A call chain deeper than the configured trace depth; the panic at its end
-//! is invisible to the truncated traversal.
+//! Propagation should reach the panic at the end of the call chain.
+//! Each call below contributes to that result.
 
 pub fn shallow() {}
 

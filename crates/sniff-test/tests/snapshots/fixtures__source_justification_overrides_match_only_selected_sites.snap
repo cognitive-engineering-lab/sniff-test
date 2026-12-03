@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:22:5: 22:40",
+    "containment-span": "src/lib.rs:22:5: 22:40",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "justification_dependency::control",
@@ -22,16 +24,10 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "dependency/src/lib.rs:6:5: 6:68",
-    "target": "core::panicking::panic_fmt",
-    "trace": [
-      "src/lib.rs:22:5: 22:40: source_justification_overrides::dependency_control --direct-call-> justification_dependency::control",
-      "dependency/src/lib.rs:6:5: 6:68: justification_dependency::control --macro-expansion-> macro core::macros::builtin::assert",
-      "dependency/src/lib.rs:6:5: 6:68: macro core::macros::builtin::assert --macro-expansion-> macro core::panic::panic_2021",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
-    ],
-    "trace-id": "00006ae5f8"
+    "target": "core::panicking::panic_fmt"
   },
   {
+    "anchor-span": "src/lib.rs:6:5: 6:21",
     "effect": "panic",
     "finding": "concrete-operation",
     "function": "source_justification_overrides::local_control",
@@ -49,13 +45,11 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:6:5: 6:21",
-    "trace": [
-      "src/lib.rs:6:5: 6:21: source_justification_overrides::local_control --effect-operation-> division by zero"
-    ],
-    "trace-id": "0001639873"
+    "span": "src/lib.rs:6:5: 6:21"
   },
   {
+    "anchor-span": "src/lib.rs:14:5: 14:41",
+    "containment-span": "src/lib.rs:14:5: 14:41",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "source_justification_overrides::named_control",
@@ -81,10 +75,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:14:5: 14:41",
-    "target": "justification_dependency::contract",
-    "trace": [
-      "src/lib.rs:14:5: 14:41: source_justification_overrides::named_control --direct-call-> justification_dependency::contract"
-    ],
-    "trace-id": "00020c5bbb"
+    "target": "justification_dependency::contract"
   }
 ]

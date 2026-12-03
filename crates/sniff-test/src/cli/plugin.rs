@@ -13,9 +13,7 @@ use rustc_span::symbol::Symbol;
 use sniff_test_core::artifact_cache::default_cache_dir;
 use sniff_test_core::config::SniffTestConfig;
 
-use super::args::{
-    ColorChoice, CrateOutputScope, DriverCli, MANIFEST_PATH_ENV, MessageFormat, SniffTestArgs,
-};
+use super::args::{ColorChoice, CrateOutputScope, DriverCli, MANIFEST_PATH_ENV, SniffTestArgs};
 use super::driver::{analyze_crate, is_proc_macro, load_config};
 use super::lints::registered_effect_lints;
 
@@ -211,9 +209,6 @@ fn direct_args(mut args: SniffTestArgs) -> Result<SniffTestArgs> {
 }
 
 fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> Result<ExitCode> {
-    if args.explain.is_some() && args.message_format == MessageFormat::Json {
-        bail!("--explain requires human diagnostic output");
-    }
     let mut compiler_args = compiler_args.to_owned();
     if !compiler_args
         .windows(2)
@@ -465,9 +460,7 @@ impl Callbacks for SniffTestCallbacks {
                 &*metadata_loader,
             );
         }
-        if self.args.explain.is_none() {
-            check_deferred_expectations(tcx);
-        }
+        check_deferred_expectations(tcx);
         Compilation::Continue
     }
 }

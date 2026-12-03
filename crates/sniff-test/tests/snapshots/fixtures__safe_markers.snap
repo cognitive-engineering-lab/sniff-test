@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:17:5: 17:17",
+    "containment-span": "src/lib.rs:17:5: 17:17",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "safe_markers::helper",
@@ -22,15 +24,10 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:21:5: 21:18",
-    "target": "core::panicking::panic",
-    "trace": [
-      "src/lib.rs:17:5: 17:17: safe_markers::unsafe_call --direct-call-> safe_markers::helper",
-      "src/lib.rs:21:5: 21:18: safe_markers::helper --macro-expansion-> macro core::macros::builtin::assert",
-      "src/lib.rs:21:5: 21:18: macro core::macros::builtin::assert --direct-call-> core::panicking::panic"
-    ],
-    "trace-id": "00008c01d2"
+    "target": "core::panicking::panic"
   },
   {
+    "anchor-span": "src/lib.rs:8:5: 8:24",
     "effect": "panic",
     "finding": "concrete-operation",
     "function": "safe_markers::unsafe_ratio",
@@ -48,10 +45,6 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:8:5: 8:24",
-    "trace": [
-      "src/lib.rs:8:5: 8:24: safe_markers::unsafe_ratio --effect-operation-> division by zero"
-    ],
-    "trace-id": "000136b735"
+    "span": "src/lib.rs:8:5: 8:24"
   }
 ]

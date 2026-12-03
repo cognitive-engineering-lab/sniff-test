@@ -4,6 +4,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:31:9: 31:32",
+    "containment-span": "src/lib.rs:31:9: 31:32",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "target_feature_call_safety::ordinary_caller",
@@ -21,10 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:31:9: 31:32",
-    "target": "target_feature_call_safety::target_feature_callee",
-    "trace": [
-      "src/lib.rs:31:9: 31:32: target_feature_call_safety::ordinary_caller --direct-call-> target_feature_call_safety::target_feature_callee"
-    ],
-    "trace-id": "00003aa786"
+    "target": "target_feature_call_safety::target_feature_callee"
   }
 ]

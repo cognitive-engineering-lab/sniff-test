@@ -1,5 +1,4 @@
 [analysis]
-show-full-stack-trace = true
 
 [panic]
 trusted-boundary-namespaces = ["core", "alloc", "std"]

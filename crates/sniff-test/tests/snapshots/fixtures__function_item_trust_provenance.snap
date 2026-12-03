@@ -5,6 +5,8 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:4:5: 4:28",
+    "containment-span": "src/lib.rs:4:5: 4:28",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "core::ops::function::Fn::call",
@@ -23,12 +25,6 @@ expression: "report[\"findings\"]"
       "status": "unverified"
     },
     "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:79:5: 79:67",
-    "target": "function_item_trust_dep::panic_transform",
-    "trace": [
-      "src/lib.rs:4:5: 4:28: function_item_trust_app::direct_function_item_from_untrusted_consumer --direct-call-> function_item_trust_dep::invoke",
-      "[FIXTURE]/trusted/src/lib.rs:2:5: 2:15: function_item_trust_dep::invoke --direct-call-> core::ops::function::Fn::call",
-      "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:79:5: 79:67: core::ops::function::Fn::call --direct-call-> function_item_trust_dep::panic_transform"
-    ],
-    "trace-id": "000041f598"
+    "target": "function_item_trust_dep::panic_transform"
   }
 ]

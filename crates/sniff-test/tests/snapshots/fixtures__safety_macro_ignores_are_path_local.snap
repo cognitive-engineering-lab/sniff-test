@@ -4,6 +4,7 @@ expression: "report[\"findings\"]"
 ---
 [
   {
+    "anchor-span": "src/lib.rs:10:17: 10:25",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "safety_macro_ignores::format_and_dereference",
@@ -21,10 +22,6 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:10:17: 10:25",
-    "trace": [
-      "src/lib.rs:10:17: 10:25: safety_macro_ignores::format_and_dereference --effect-operation-> raw pointer dereference"
-    ],
-    "trace-id": "0000ff6086"
+    "span": "src/lib.rs:10:17: 10:25"
   }
 ]
