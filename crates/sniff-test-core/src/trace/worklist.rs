@@ -8,6 +8,9 @@
 //! are seeded through the same entry point, [`Tracer::seed_documentation`].
 
 use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::sync::Arc;
+
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 
 use crate::artifact::EffectKey;
 use crate::compiler::invocations::InvocationGraph;
@@ -74,6 +77,7 @@ pub fn trace_effect(
         documentation_queue: VecDeque::new(),
         seen: HashSet::new(),
         documentation_seen: HashSet::new(),
+        obligations: ObligationCache::default(),
         reached: BTreeSet::new(),
     };
     tracer.concrete_pass();
@@ -96,6 +100,26 @@ struct NodeLineage {
     seed: usize,
 }
 
+/// Scoped to one graph and effect policy. An interned allocation's address
+/// identifies its full state for the lifetime of this cache.
+#[derive(Default)]
+struct ObligationCache {
+    states: FxHashSet<Arc<ObligationState>>,
+    transitions:
+        FxHashMap<(*const ObligationState, PropagationEdge), Propagation<Arc<ObligationState>>>,
+}
+
+impl ObligationCache {
+    fn intern(&mut self, state: ObligationState) -> Arc<ObligationState> {
+        if let Some(shared) = self.states.get(&state) {
+            return Arc::clone(shared);
+        }
+        let shared = Arc::new(state);
+        self.states.insert(Arc::clone(&shared));
+        shared
+    }
+}
+
 struct Tracer<'t, 'e, 'a, 'c> {
     graph: &'t InvocationGraph,
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
@@ -110,7 +134,8 @@ struct Tracer<'t, 'e, 'a, 'c> {
     concrete_queue: VecDeque<TraceNodeId>,
     documentation_queue: VecDeque<TraceNodeId>,
     seen: HashSet<(Origin, FunctionId, usize, State, usize)>,
-    documentation_seen: HashSet<(ContractId, FunctionId, usize, ObligationState)>,
+    documentation_seen: HashSet<(ContractId, FunctionId, usize, Arc<ObligationState>)>,
+    obligations: ObligationCache,
     reached: BTreeSet<(ContractId, FunctionId, usize)>,
 }
 
@@ -244,12 +269,13 @@ impl Tracer<'_, '_, '_, '_> {
         else {
             return;
         };
+        let state = self.obligations.intern(seed.state);
         let budget = starts_contract.then(|| self.new_budget());
         for root in roots {
             if starts_contract && self.reached.contains(&(contract, function, root)) {
                 continue;
             }
-            let key = (contract, function, root, seed.state.clone());
+            let key = (contract, function, root, Arc::clone(&state));
             if self.documentation_seen.contains(&key) {
                 self.reached.insert((contract, function, root));
                 continue;
@@ -257,7 +283,7 @@ impl Tracer<'_, '_, '_, '_> {
             if let Some(node) = self.add_node(
                 TrackedOrigin::Contract(contract),
                 (function, root),
-                TrackedState::Obligation(seed.state.clone()),
+                TrackedState::Obligation(Arc::clone(&state)),
                 depth,
                 predecessor,
                 false,
@@ -454,18 +480,26 @@ impl Tracer<'_, '_, '_, '_> {
         seed
     }
 
-    fn propagate(&self, node: TraceNodeId, edge: PropagationEdge) -> Propagation<State> {
+    fn propagate(&mut self, node: TraceNodeId, edge: PropagationEdge) -> Propagation<State> {
         match self.trace.nodes[node.index()].state() {
             TrackedState::Concrete(state) => self
                 .tracked
                 .concrete()
                 .propagate(state, edge)
                 .map(TrackedState::Concrete),
-            TrackedState::Obligation(state) => self
-                .tracked
-                .obligations()
-                .propagate(state, edge)
-                .map(TrackedState::Obligation),
+            TrackedState::Obligation(state) => {
+                let key = (Arc::as_ptr(state), edge);
+                if let Some(next) = self.obligations.transitions.get(&key) {
+                    return next.clone().map(TrackedState::Obligation);
+                }
+                let next = self
+                    .tracked
+                    .obligations()
+                    .propagate(state, edge)
+                    .map(|next| self.obligations.intern(next));
+                self.obligations.transitions.insert(key, next.clone());
+                next.map(TrackedState::Obligation)
+            }
         }
     }
 

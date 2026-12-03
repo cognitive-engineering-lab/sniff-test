@@ -1,6 +1,7 @@
 //! Shared obligation tracking for every concrete effect domain.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::trace::{
     EdgeScope, EffectSeed, EffectTrace, FunctionId, InvocationId, Propagation, PropagationEdge,
@@ -764,12 +765,12 @@ pub enum TrackedOrigin<O> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TrackedState<S> {
     Concrete(S),
-    Obligation(ObligationState),
+    Obligation(Arc<ObligationState>),
 }
 
 impl<S> TrackedState<S> {
     #[must_use]
-    pub const fn obligation(&self) -> Option<&ObligationState> {
+    pub fn obligation(&self) -> Option<&ObligationState> {
         match self {
             Self::Concrete(_) => None,
             Self::Obligation(state) => Some(state),
