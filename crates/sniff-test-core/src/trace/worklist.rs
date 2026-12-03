@@ -351,7 +351,7 @@ impl Tracer<'_, '_, '_, '_> {
                     && state
                         .provenance()
                         .allows(self.graph, EvidenceContext::ContractBoundary)
-                    && (state.contract() != contract || state.source_invocation().is_some())
+                    && (state.contract() != contract || state.crossed_invocation())
                 {
                     return Some((
                         TrackedTermination::Obligation(ObligationTermination::ContractBoundary),
@@ -384,6 +384,7 @@ impl Tracer<'_, '_, '_, '_> {
             self.escaped(origin, node);
             return;
         }
+        let mut siblings = FxHashMap::default();
         for (edge, parent) in parents {
             if depth >= self.options.max_depth {
                 self.unknown_at(origin, node, UnknownBoundaryKind::TraceDepth);
@@ -400,6 +401,24 @@ impl Tracer<'_, '_, '_, '_> {
                             TerminationSite::Invocation(invocation),
                             termination,
                         );
+                        continue;
+                    }
+                    // Interned states include provenance and all remaining requirements.
+                    // The local map fixes the predecessor, root, depth, and seed budget.
+                    let group = match (&next, edge) {
+                        (TrackedState::Obligation(state), PropagationEdge::Invocation(_)) => {
+                            Some((parent, Arc::as_ptr(state)))
+                        }
+                        _ => None,
+                    };
+                    if let Some(child) = group.and_then(|key| siblings.get(&key).copied()) {
+                        let id = TraceEdgeId(self.trace.edges.len());
+                        self.trace.edges.push(TraceEdge {
+                            from: node,
+                            to: child,
+                            propagation: edge,
+                        });
+                        self.trace.siblings.entry(child).or_default().push(id);
                         continue;
                     }
                     // Concrete paths entering a contract stay distinct, since
@@ -419,6 +438,9 @@ impl Tracer<'_, '_, '_, '_> {
                         dedup,
                         None,
                     ) {
+                        if let Some(key) = group {
+                            siblings.insert(key, child);
+                        }
                         match self.trace.nodes[child.index()].state() {
                             TrackedState::Concrete(_) => self.concrete_queue.push_back(child),
                             TrackedState::Obligation(_) => {
@@ -439,7 +461,7 @@ impl Tracer<'_, '_, '_, '_> {
     fn trust_stop(&self, node: TraceNodeId) -> bool {
         let current = &self.trace.nodes[node.index()];
         if let TrackedState::Obligation(state) = current.state()
-            && state.source_invocation().is_none()
+            && !state.crossed_invocation()
             && self
                 .tracked
                 .obligations()

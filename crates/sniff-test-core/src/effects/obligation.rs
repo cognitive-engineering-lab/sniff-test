@@ -40,8 +40,7 @@ pub struct ObligationState {
     // One invocation may contain concrete and declaration targets. Retaining
     // the current target lets propagation gate only the declaration edge.
     current_function: FunctionId,
-    source_invocation: Option<InvocationId>,
-    source_calls: BTreeSet<CallId>,
+    crossed_invocation: bool,
     remaining: BTreeSet<ObligationId>,
     termination: Option<ObligationTermination>,
     provenance: EffectProvenance,
@@ -76,13 +75,8 @@ impl ObligationState {
     }
 
     #[must_use]
-    pub const fn source_invocation(&self) -> Option<InvocationId> {
-        self.source_invocation
-    }
-
-    #[must_use]
-    pub fn source_calls(&self) -> impl ExactSizeIterator<Item = CallId> + '_ {
-        self.source_calls.iter().copied()
+    pub const fn crossed_invocation(&self) -> bool {
+        self.crossed_invocation
     }
 }
 
@@ -125,7 +119,7 @@ impl ObligationMarkerUse {
 
 struct ObligationInvocationTransition {
     state: ObligationState,
-    marker_uses: Vec<ObligationMarkerUse>,
+    markers: Vec<AnnotationId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -398,9 +392,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         let Some(contract) = self.boundary_contract(function, effect) else {
             return false;
         };
-        if current
-            .is_some_and(|state| state.contract == contract && state.source_invocation.is_none())
-        {
+        if current.is_some_and(|state| state.contract == contract && !state.crossed_invocation) {
             return false;
         }
         true
@@ -448,8 +440,7 @@ impl<'annotations> ObligationTracker<'annotations> {
                 effect: contract.effect.clone(),
                 contract: contract.id,
                 current_function: function,
-                source_invocation: None,
-                source_calls: BTreeSet::new(),
+                crossed_invocation: false,
                 remaining: contract.obligations.clone(),
                 termination: None,
                 provenance,
@@ -525,7 +516,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         &self,
         state: &ObligationState,
         invocation: InvocationId,
-        node: Option<TraceNodeId>,
+        record_markers: bool,
     ) -> Option<ObligationInvocationTransition> {
         if self.is_ignored_invocation(&state.effect, invocation) {
             return None;
@@ -535,16 +526,10 @@ impl<'annotations> ObligationTracker<'annotations> {
         let relevant_calls = self
             .graph
             .raw_calls_reaching(invocation, state.current_function);
-        if next.source_invocation.is_none() {
-            next.source_invocation = Some(invocation);
-            next.source_calls.extend(relevant_calls.clone());
-        }
-        let source_invocation = next
-            .source_invocation
-            .expect("an invocation transition records its source invocation");
+        next.crossed_invocation = true;
         next.provenance
             .cross_invocation(self.graph, invocation, state.current_function);
-        let mut marker_uses = Vec::new();
+        let mut markers = Vec::new();
         let accepts_evidence = next
             .provenance
             .allows(self.graph, EvidenceContext::InvocationComment);
@@ -557,17 +542,8 @@ impl<'annotations> ObligationTracker<'annotations> {
                 for satisfaction in comment.satisfactions() {
                     self.apply_satisfaction(&mut next, satisfaction);
                 }
-                if next.remaining.len() < before
-                    && let Some(node) = node
-                {
-                    marker_uses.push(ObligationMarkerUse {
-                        annotation: comment.id(),
-                        effect: state.effect.clone(),
-                        invocation,
-                        source_invocation,
-                        source_calls: next.source_calls.clone(),
-                        node,
-                    });
+                if record_markers && next.remaining.len() < before {
+                    markers.push(comment.id());
                 }
                 if before > 0 && next.remaining.is_empty() {
                     next.termination = Some(ObligationTermination::Satisfaction(comment.id()));
@@ -576,7 +552,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         }
         Some(ObligationInvocationTransition {
             state: next,
-            marker_uses,
+            markers,
         })
     }
 
@@ -600,43 +576,6 @@ impl<'annotations> ObligationTracker<'annotations> {
                 .contract(state.contract)
                 .is_some_and(|contract| contract.applies_to(current))
     }
-
-    #[cfg(test)]
-    #[must_use]
-    pub fn marker_uses(
-        &self,
-        trace: &EffectTrace<ContractId, ObligationState, ObligationTermination>,
-    ) -> Vec<ObligationMarkerUse> {
-        let nodes = trace.nodes().collect::<Vec<_>>();
-        let mut uses = Vec::new();
-        for edge in trace.edges() {
-            let PropagationEdge::Invocation(invocation) = edge.propagation() else {
-                continue;
-            };
-            if let Some(transition) = self.invocation_transition(
-                nodes[edge.from().index()].state(),
-                invocation,
-                Some(edge.from()),
-            ) {
-                uses.extend(transition.marker_uses);
-            }
-        }
-        for handled in trace.handled() {
-            let (Some(node), TerminationSite::Invocation(invocation)) =
-                (handled.node(), handled.site())
-            else {
-                continue;
-            };
-            if let Some(transition) =
-                self.invocation_transition(nodes[node.index()].state(), *invocation, Some(node))
-            {
-                uses.extend(transition.marker_uses);
-            }
-        }
-        uses.sort();
-        uses.dedup();
-        uses
-    }
 }
 
 impl ObligationTracker<'_> {
@@ -654,7 +593,7 @@ impl ObligationTracker<'_> {
             return Propagation::Ignore;
         }
         let mut next = if let PropagationEdge::Invocation(invocation) = edge {
-            if state.source_invocation.is_none()
+            if !state.crossed_invocation
                 && self.selected_callers.as_ref().is_some_and(|selected| {
                     !selected[self.graph.invocation(invocation).caller().index()]
                 })
@@ -664,7 +603,7 @@ impl ObligationTracker<'_> {
             if self.crosses_non_applicable_declaration(state, invocation) {
                 return Propagation::Ignore;
             }
-            let Some(transition) = self.invocation_transition(state, invocation, None) else {
+            let Some(transition) = self.invocation_transition(state, invocation, false) else {
                 return Propagation::Ignore;
             };
             let next = transition.state;
@@ -827,36 +766,59 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
         if !self.obligations.annotations.has_site_comments() {
             return Vec::new();
         }
-        let nodes = trace.nodes().collect::<Vec<_>>();
         let mut uses = Vec::new();
-        for edge in trace.edges() {
-            let PropagationEdge::Invocation(invocation) = edge.propagation() else {
+        let continuing = trace.edges().filter_map(|edge| match edge.propagation() {
+            PropagationEdge::Invocation(invocation) => Some((edge.from(), invocation)),
+            _ => None,
+        });
+        let handled = trace.handled().filter_map(|handled| {
+            let TerminationSite::Invocation(invocation) = handled.site() else {
+                return None;
+            };
+            Some((handled.node()?, *invocation))
+        });
+        for (node, invocation) in continuing.chain(handled) {
+            let Some(state) = trace.node(node).and_then(|node| node.state().obligation()) else {
                 continue;
             };
-            let TrackedState::Obligation(state) = nodes[edge.from().index()].state() else {
-                continue;
-            };
-            if let Some(transition) =
-                self.obligations
-                    .invocation_transition(state, invocation, Some(edge.from()))
-            {
-                uses.extend(transition.marker_uses);
-            }
-        }
-        for handled in trace.handled() {
-            let (Some(node), TerminationSite::Invocation(invocation)) =
-                (handled.node(), handled.site())
+            let Some(transition) = self
+                .obligations
+                .invocation_transition(state, invocation, true)
             else {
                 continue;
             };
-            let TrackedState::Obligation(state) = nodes[node.index()].state() else {
+            if transition.markers.is_empty() {
                 continue;
+            }
+            let mut record = |source_invocation, target| {
+                let source_calls: BTreeSet<_> = self
+                    .obligations
+                    .graph
+                    .raw_calls_reaching(source_invocation, target)
+                    .collect();
+                for &annotation in &transition.markers {
+                    uses.push(ObligationMarkerUse {
+                        annotation,
+                        effect: state.effect.clone(),
+                        invocation,
+                        source_invocation,
+                        source_calls: source_calls.clone(),
+                        node,
+                    });
+                }
             };
-            if let Some(transition) =
-                self.obligations
-                    .invocation_transition(state, *invocation, Some(node))
-            {
-                uses.extend(transition.marker_uses);
+            if state.crossed_invocation {
+                let first = trace
+                    .source_hop(node)
+                    .expect("a crossed obligation retains its source invocation");
+                let target = trace.node(first.from()).unwrap().function();
+                for edge in trace.incoming_edges(first.to()) {
+                    if let PropagationEdge::Invocation(source) = edge.propagation() {
+                        record(source, target);
+                    }
+                }
+            } else {
+                record(invocation, state.current_function);
             }
         }
         uses.sort();

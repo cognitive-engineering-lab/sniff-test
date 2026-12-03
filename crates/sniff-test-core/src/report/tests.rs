@@ -500,8 +500,19 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
             routes,
         );
         let callers = trace
-            .nodes()
-            .filter_map(|node| node.state().obligation()?.source_invocation())
+            .edges()
+            .filter(|edge| {
+                trace
+                    .node(edge.from())
+                    .unwrap()
+                    .state()
+                    .obligation()
+                    .is_some_and(|state| !state.crossed_invocation())
+            })
+            .filter_map(|edge| match edge.propagation() {
+                crate::trace::PropagationEdge::Invocation(id) => Some(id),
+                _ => None,
+            })
             .map(|invocation| graph.stable_function(graph.invocation(invocation).caller()))
             .collect::<BTreeSet<_>>();
         let contract_seeds = trace
@@ -2488,6 +2499,230 @@ fn grouped_safety_marker_uses_actual_branch_group_and_source_trace() {
 
     assert_eq!(source.call, CallId::new(1));
     assert_eq!(source.target_path.as_deref(), Some("sample::unsafe_target"));
+}
+
+fn sibling_obligation_artifact(root: FunctionId, wrapper: FunctionId) -> ArtifactFacts {
+    let checked = stable_function(603);
+    let site = |id, function, path| {
+        let mut edge = call(id, target(function, path));
+        edge.call_site = CallSiteId::new(id);
+        edge.effect_group = Some(EffectGroupId::new(id));
+        edge.source_range = Some(SourceRangeFact {
+            file: SourceFileId::new("calls"),
+            byte_start: u64::from(id) * 10,
+            byte_end: u64::from(id) * 10 + 1,
+        });
+        edge
+    };
+    let justify = |id, requirements: &[&str]| {
+        let mut comment = marker(
+            id,
+            annotation_kind::<Safety>(AnnotationRole::Justification),
+            AnnotationTargetFact::Call(CallId::new(id)),
+        );
+        comment.satisfactions = requirements
+            .iter()
+            .map(|name| AnnotationSatisfactionFact {
+                requirement: Some((*name).into()),
+                reason: "checked here".into(),
+                structural_path: None,
+            })
+            .collect();
+        comment
+    };
+    let mut contract = marker(
+        0,
+        annotation_kind::<Safety>(AnnotationRole::Contract),
+        AnnotationTargetFact::Function(checked),
+    );
+    contract.requirements = ["alignment", "length"]
+        .into_iter()
+        .map(|name| crate::artifact::ContractRequirementFact {
+            name: name.into(),
+            condition: name.into(),
+            structural_path: vec![],
+            source_range: None,
+        })
+        .collect();
+    let mut outer: Vec<_> = (0..4)
+        .map(|id| site(id, wrapper, "sample::wrapper"))
+        .collect();
+    outer[3].callback_boundary = Some(crate::artifact::CallbackBoundary::Unknown);
+    ArtifactFacts::new(
+        vec![
+            body(
+                root,
+                "sample::root",
+                outer,
+                vec![],
+                vec![justify(2, &["alignment"])],
+                vec![],
+            ),
+            body(
+                wrapper,
+                "sample::wrapper",
+                (0..4)
+                    .map(|id| site(id, checked, "sample::checked"))
+                    .collect(),
+                vec![],
+                vec![
+                    justify(0, &["length"]),
+                    justify(1, &["length"]),
+                    justify(2, &["alignment"]),
+                    justify(3, &["length", "alignment"]),
+                ],
+                vec![],
+            ),
+            body(
+                checked,
+                "sample::checked",
+                vec![],
+                vec![],
+                vec![contract],
+                vec![],
+            ),
+        ],
+        vec![SourceFileFact {
+            logical_path: None,
+            id: SourceFileId::new("calls"),
+            filename: "src/lib.rs".into(),
+            content_hash: "sha256:0123456789abcdef".into(),
+            byte_len: 100,
+        }],
+    )
+    .unwrap()
+}
+
+#[test]
+fn sibling_obligations_share_work_and_retain_each_call_path() {
+    use crate::trace::{RootRoutes, TraceOptions};
+
+    let root = stable_function(601);
+    let wrapper = stable_function(602);
+    let artifact = sibling_obligation_artifact(root, wrapper);
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let config = crate::config::test_config();
+    let concrete = probe_concrete_effect_for::<Safety>(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        config.effect("safety"),
+    )
+    .unwrap();
+    let key = ReportEffect::Safety.key();
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        crate::config::EffectDocMatching::Exact,
+        [super::ObligationEffectPolicy::new(
+            key.clone(),
+            concrete.trusted_functions(),
+            concrete.ignored_invocations(),
+        )],
+    );
+    let tracked = super::TrackedEffect::new(&concrete, &obligations, key.clone());
+    let root_id = graph.function(root).unwrap();
+    let routes = RootRoutes::new(&graph, &[root_id]);
+    let run = |state_budget| {
+        crate::trace::trace_effect(
+            &graph,
+            &tracked,
+            &key,
+            TraceOptions {
+                state_budget,
+                max_depth: 2,
+            },
+            &routes,
+        )
+    };
+    let trace = run(7);
+    assert_eq!(trace.unknown().count(), 0);
+    assert_eq!(trace.nodes().len(), 7); // Seed, two wrapper groups, four root groups.
+    assert!(
+        run(6)
+            .unknown()
+            .any(|u| u.boundary().kind() == crate::trace::UnknownBoundaryKind::TraceStateBudget)
+    );
+    let wrapper_id = graph.function(wrapper).unwrap();
+    let outer_edges = trace
+        .edges()
+        .filter(|edge| trace.node(edge.from()).unwrap().function() == wrapper_id)
+        .count();
+    let outer_stops = trace
+        .handled()
+        .filter(|stop| {
+            stop.node()
+                .is_some_and(|n| trace.node(n).unwrap().function() == wrapper_id)
+        })
+        .count();
+    assert_eq!(outer_edges + outer_stops, 8); // Four upstream calls per group.
+
+    let uses = tracked.obligation_marker_uses(&trace);
+    let upstream = graph.invocation_for_raw_call(root, CallId::new(2)).unwrap();
+    let sources: Vec<_> = uses
+        .iter()
+        .filter(|usage| usage.invocation() == upstream)
+        .flat_map(crate::effects::obligation::ObligationMarkerUse::source_calls)
+        .collect();
+    assert_eq!(sources, [CallId::new(0), CallId::new(1)]);
+
+    let findings = super::active_node_findings(
+        &artifact,
+        &graph,
+        &annotations,
+        &EffectMetadata::of::<Safety>(),
+        &tracked,
+        &trace,
+        root_id,
+        super::ActiveRootNodeIndex::new(&trace, graph.function_count()).nodes(root_id),
+        &InterpretationRoot {
+            function: root,
+            path: "sample::root".into(),
+            kind: ReportRootKind::Concrete,
+        },
+        AnnotationProbingFact::SourceCallsite,
+        &mut super::TraceStepCache::default(),
+    )
+    .obligations;
+    check_sibling_finding_paths(findings);
+}
+
+fn check_sibling_finding_paths(findings: Vec<InterpretedFinding>) {
+    let mut paths = Vec::new();
+    for finding in findings {
+        let [outer, inner] = finding.trace.steps.as_slice() else {
+            panic!("expected two invocation steps")
+        };
+        assert_eq!(
+            finding.source_range.as_ref().unwrap().byte_start,
+            u64::from(inner.call.index()) * 10
+        );
+        let remaining = if inner.call == CallId::new(2) {
+            "length"
+        } else {
+            "alignment"
+        };
+        assert_eq!(finding.missing_requirements[0].name, remaining);
+        paths.push((outer.call.index(), inner.call.index()));
+    }
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            (0, 0),
+            (0, 1),
+            (0, 2),
+            (1, 0),
+            (1, 1),
+            (1, 2),
+            (2, 2),
+            (3, 0),
+            (3, 1),
+            (3, 2)
+        ]
+    );
 }
 
 fn grouped_comment_claim_artifact(root: FunctionId, obligation: FunctionId) -> ArtifactFacts {

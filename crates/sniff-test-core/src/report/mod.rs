@@ -14,7 +14,7 @@ use std::sync::Arc;
 use rustc_data_structures::fx::{FxHashMap, FxHasher};
 
 use crate::trace::{
-    EffectTrace, FunctionId, PropagationEdge, RootRoutes, TerminationSite, TraceNodeId,
+    EffectTrace, FunctionId, PropagationEdge, RootRoutes, TerminationSite, TraceEdge, TraceNodeId,
     TraceOptions,
 };
 
@@ -1334,10 +1334,83 @@ fn obligation_node_findings<C, O: Clone, S, T>(
     if contract.applies_to(root_function) {
         return None;
     }
-    let path = trace_path_cached(artifact, graph, trace, node, trace_steps);
-    let missing_requirements = trace_node
-        .state()
-        .obligation()?
+    let mut findings = Vec::new();
+    for_each_obligation_path(trace, node, |edges| {
+        let source = edges
+            .iter()
+            .rev()
+            .find_map(|edge| match edge.propagation() {
+                PropagationEdge::Invocation(invocation) => {
+                    Some((invocation, trace.node(edge.from()).unwrap().function()))
+                }
+                _ => None,
+            });
+        let marker_evidence = source.and_then(|(invocation, target)| {
+            obligation_marker_evidence(
+                artifact,
+                graph,
+                Some(invocation),
+                graph.raw_calls_reaching(invocation, target),
+                AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
+                marker_probing,
+            )
+        });
+        let path = render_trace_edges(artifact, graph, trace, edges.iter().copied(), trace_steps);
+        findings.extend(obligation_path_findings(
+            artifact,
+            metadata,
+            root,
+            state,
+            annotation,
+            path,
+            marker_evidence,
+        ));
+    });
+    Some(findings)
+}
+
+/// Enumerate parallel edge choices only for a path that will be reported.
+/// All alternatives in a hop reconnect to the same predecessor node.
+fn for_each_obligation_path<O, S, T>(
+    trace: &EffectTrace<O, S, T>,
+    node: TraceNodeId,
+    mut emit: impl FnMut(&[TraceEdge]),
+) {
+    let mut path: Vec<_> = trace.predecessors(node).collect();
+    let mut alternatives: Vec<_> = path
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &edge)| Some((index, edge, trace.siblings.get(&edge.to())?, 0)))
+        .collect();
+    loop {
+        emit(&path);
+        let mut advanced = false;
+        for (index, first, siblings, choice) in &mut alternatives {
+            if let Some(id) = siblings.get(*choice) {
+                path[*index] = *trace.edge(*id).unwrap();
+                *choice += 1;
+                advanced = true;
+                break;
+            }
+            *choice = 0;
+            path[*index] = *first;
+        }
+        if !advanced {
+            break;
+        }
+    }
+}
+
+fn obligation_path_findings(
+    artifact: &ArtifactFacts,
+    metadata: &EffectMetadata,
+    root: &InterpretationRoot,
+    state: &crate::effects::obligation::ObligationState,
+    annotation: &crate::annotations::FunctionContractAnnotation,
+    path: InterpretedTrace,
+    marker_evidence: Option<MarkerEvidenceState>,
+) -> Vec<InterpretedFinding> {
+    let missing_requirements = state
         .remaining()
         .filter_map(|index| annotation.requirements().get(index).cloned())
         .collect::<Vec<_>>();
@@ -1356,14 +1429,6 @@ fn obligation_node_findings<C, O: Clone, S, T>(
                 .map(|presentation| presentation.path.to_owned())
         })
         .unwrap_or_else(|| format!("{:?}", annotation.owner()));
-    let marker_evidence = obligation_marker_evidence(
-        artifact,
-        graph,
-        state.source_invocation(),
-        state.source_calls(),
-        AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
-        marker_probing,
-    );
     let (function, function_path, source_range) =
         path.steps
             .last()
@@ -1403,26 +1468,24 @@ fn obligation_node_findings<C, O: Clone, S, T>(
         .filter(|(name, requirements)| !name.is_empty() && requirements.len() > 1)
         .collect::<Vec<_>>();
     if ambiguous.is_empty() {
-        return Some(vec![finding]);
+        return vec![finding];
     }
-    Some(
-        ambiguous
-            .into_iter()
-            .map(|(normalized_name, requirements)| InterpretedFinding {
-                kind: InterpretedFindingKind::AmbiguousRequirement { normalized_name },
-                function: annotation.owner(),
-                function_path: function_presentation(artifact, annotation.owner()).map_or_else(
-                    || format!("{:?}", annotation.owner()),
-                    |presentation| presentation.path.to_owned(),
-                ),
-                source_range: annotation.source_range().cloned(),
-                marker_evidence: None,
-                missing_requirements: Vec::new(),
-                requirements,
-                ..finding.clone()
-            })
-            .collect(),
-    )
+    ambiguous
+        .into_iter()
+        .map(|(normalized_name, requirements)| InterpretedFinding {
+            kind: InterpretedFindingKind::AmbiguousRequirement { normalized_name },
+            function: annotation.owner(),
+            function_path: function_presentation(artifact, annotation.owner()).map_or_else(
+                || format!("{:?}", annotation.owner()),
+                |presentation| presentation.path.to_owned(),
+            ),
+            source_range: annotation.source_range().cloned(),
+            marker_evidence: None,
+            missing_requirements: Vec::new(),
+            requirements,
+            ..finding.clone()
+        })
+        .collect()
 }
 
 struct FunctionPresentation<'artifact> {
@@ -1748,20 +1811,8 @@ fn trace_limit_reasons<O: Clone, S, T>(
                 });
                 let length = path.as_ref()?.steps.len()
                     + unknown.node().map_or(0, |node| {
-                        trace_predecessors(trace, node)
-                            .map(|edge| match edge.propagation() {
-                                PropagationEdge::Invocation(invocation) => graph
-                                    .source_edge(
-                                        invocation,
-                                        trace
-                                            .node(edge.from())
-                                            .expect("trace source is indexed")
-                                            .function(),
-                                    )
-                                    .map_or(0, |source| source.macro_expansions.len() + 1),
-                                PropagationEdge::TransparentBody(_) => 1,
-                                PropagationEdge::Handoff => unreachable!("handoffs end the path"),
-                            })
+                        shortest_predecessors(graph, trace, node, None)
+                            .map(|edge| edge_length(graph, trace, edge))
                             .sum::<usize>()
                     });
                 Some((unknown, length))
@@ -1828,25 +1879,43 @@ fn trace_frontier<O: Clone, S, T>(
     }
 }
 
-fn trace_predecessors<O, S, T>(
+fn edge_length<O, S, T>(
+    graph: &InvocationGraph,
     trace: &EffectTrace<O, S, T>,
-    mut node: TraceNodeId,
-) -> impl Iterator<Item = crate::trace::TraceEdge> + '_ {
-    let mut seen = BTreeSet::new();
-    std::iter::from_fn(move || {
-        if !seen.insert(node) {
-            return None;
+    edge: TraceEdge,
+) -> usize {
+    match edge.propagation() {
+        PropagationEdge::Invocation(invocation) => graph
+            .source_edge(invocation, trace.node(edge.from()).unwrap().function())
+            .map_or(0, |source| source.macro_expansions.len() + 1),
+        PropagationEdge::TransparentBody(_) => 1,
+        PropagationEdge::Handoff => unreachable!("handoffs end the path"),
+    }
+}
+
+fn shortest_predecessors<'a, O, S, T>(
+    graph: &'a InvocationGraph,
+    trace: &'a EffectTrace<O, S, T>,
+    node: TraceNodeId,
+    source: Option<crate::trace::InvocationId>,
+) -> impl Iterator<Item = TraceEdge> + 'a {
+    let source_hop = source.and_then(|invocation| Some((trace.source_hop(node)?.to(), invocation)));
+    trace.predecessors(node).map(move |edge| {
+        if !trace.siblings.contains_key(&edge.to()) {
+            return edge;
         }
-        let predecessor = trace
-            .node(node)
-            .expect("trace node is indexed")
-            .predecessor()?;
-        let edge = *trace.edge(predecessor).expect("trace edge is indexed");
-        if edge.propagation() == PropagationEdge::Handoff {
-            return None;
+        if let Some((node, invocation)) = source_hop
+            && edge.to() == node
+        {
+            return trace
+                .incoming_edges(edge.to())
+                .find(|sibling| sibling.propagation() == PropagationEdge::Invocation(invocation))
+                .expect("a marker witness identifies a source in the group");
         }
-        node = edge.from();
-        Some(edge)
+        trace
+            .incoming_edges(edge.to())
+            .min_by_key(|&candidate| edge_length(graph, trace, candidate))
+            .expect("every hop includes its primary edge")
     })
 }
 
@@ -1882,8 +1951,24 @@ fn trace_path_cached<O: Clone, S, T>(
     node: TraceNodeId,
     cache: &mut TraceStepCache,
 ) -> InterpretedTrace {
+    render_trace_edges(
+        artifact,
+        graph,
+        trace,
+        shortest_predecessors(graph, trace, node, None),
+        cache,
+    )
+}
+
+fn render_trace_edges<O, S, T>(
+    artifact: &ArtifactFacts,
+    graph: &InvocationGraph,
+    trace: &EffectTrace<O, S, T>,
+    edges: impl IntoIterator<Item = TraceEdge>,
+    cache: &mut TraceStepCache,
+) -> InterpretedTrace {
     let mut steps = Vec::new();
-    for edge in trace_predecessors(trace, node) {
+    for edge in edges {
         let target = trace
             .node(edge.from())
             .expect("trace source is indexed")

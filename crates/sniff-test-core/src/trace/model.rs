@@ -1,3 +1,5 @@
+use rustc_data_structures::fx::FxHashMap;
+
 use crate::trace::{FunctionId, PropagationEdge, UnknownBoundary};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -167,6 +169,8 @@ pub enum TraceOutcome<O> {
 pub struct EffectTrace<O, S, T> {
     pub(crate) nodes: Vec<TraceNode<O, S>>,
     pub(crate) edges: Vec<TraceEdge>,
+    /// Additional invocation edges parallel to a node's primary predecessor.
+    pub(crate) siblings: FxHashMap<TraceNodeId, Vec<TraceEdgeId>>,
     pub(crate) handled: Vec<HandledTrace<O, T>>,
     pub(crate) escaped: Vec<(O, TraceNodeId)>,
     pub(crate) unknown: Vec<UnknownTrace<O, S>>,
@@ -178,6 +182,7 @@ impl<O, S, T> Default for EffectTrace<O, S, T> {
         Self {
             nodes: Vec::new(),
             edges: Vec::new(),
+            siblings: FxHashMap::default(),
             handled: Vec::new(),
             escaped: Vec::new(),
             unknown: Vec::new(),
@@ -195,6 +200,38 @@ impl<O, S, T> EffectTrace<O, S, T> {
     #[must_use]
     pub fn edge(&self, id: TraceEdgeId) -> Option<&TraceEdge> {
         self.edges.get(id.index())
+    }
+
+    /// All incoming edges for a node share the same predecessor node.
+    pub fn incoming_edges(&self, node: TraceNodeId) -> impl Iterator<Item = TraceEdge> + '_ {
+        let first = self.node(node).and_then(TraceNode::predecessor);
+        first
+            .into_iter()
+            .chain(self.siblings.get(&node).into_iter().flatten().copied())
+            .map(|id| self.edges[id.index()])
+    }
+
+    /// The first invocation crossed when propagating outward from this contract.
+    pub(crate) fn source_hop(&self, node: TraceNodeId) -> Option<TraceEdge> {
+        self.predecessors(node)
+            .filter(|edge| matches!(edge.propagation(), PropagationEdge::Invocation(_)))
+            .last()
+    }
+
+    /// Walk from the reporting node toward its seed, stopping at a contract handoff.
+    pub fn predecessors(&self, mut node: TraceNodeId) -> impl Iterator<Item = TraceEdge> + '_ {
+        let mut seen = std::collections::BTreeSet::new();
+        std::iter::from_fn(move || {
+            if !seen.insert(node) {
+                return None;
+            }
+            let edge = *self.edge(self.node(node)?.predecessor()?)?;
+            if edge.propagation == PropagationEdge::Handoff {
+                return None;
+            }
+            node = edge.from;
+            Some(edge)
+        })
     }
 }
 
