@@ -4,6 +4,10 @@ pub trait Runner {
 }
 
 pub fn drive(value: &dyn Runner) {
+    dispatch(value);
+}
+
+fn dispatch(value: &dyn Runner) {
     value.run();
 }
 

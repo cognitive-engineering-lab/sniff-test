@@ -14,7 +14,7 @@ use reachability::{
     ArtifactScope, CallableEdgeInfo, DynDispatchVTableEdges, FnPointerEdges, ReachabilityEdge,
     ReachabilityEdgeKind, ReachabilityGraph, ReachabilityHalt, ReachabilityHooks,
     ReachabilityIndex, ReachabilityNodeExpansion, ReachabilityNodeKind, ReachabilityOptions,
-    ReachabilityRoot, ReachedEdge,
+    ReachabilityRoot, ReachabilityView, ReachedEdge,
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
@@ -352,6 +352,7 @@ fn collect_reachability_mode<'tcx>(
         .collect::<Vec<_>>();
     let mut mir_output = pass_registry.collect_mir_bodies(tcx, expanded_instances.iter().copied());
 
+    let dispatch_bodies = consumer_dispatch_bodies(view);
     for node in view.nodes() {
         let Some(instance) = node.instance() else {
             continue;
@@ -362,7 +363,8 @@ fn collect_reachability_mode<'tcx>(
         if node.expansion() != Some(ReachabilityNodeExpansion::Expanded) && !modeled {
             continue;
         }
-        ensure_instance_body(tcx, sources, bodies, instance, effects)?;
+        let function = body_id_for_instance(tcx, instance, &dispatch_bodies);
+        ensure_instance_body(tcx, sources, bodies, instance, function, effects)?;
     }
 
     let resolved_dyn_calls = view
@@ -388,6 +390,7 @@ fn collect_reachability_mode<'tcx>(
             tcx,
             view.graph(),
             reached,
+            &dispatch_bodies,
             sources,
             bodies,
             effect_groups,
@@ -403,13 +406,49 @@ fn collect_reachability_mode<'tcx>(
     Ok(())
 }
 
-fn body_id_for_instance<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> FunctionId {
+/// A resolved virtual call depends on receiver evidence in this query. Foreign
+/// callers leading to it must also retain their references to the resolved body
+/// when linked with facts from the defining crate.
+fn consumer_dispatch_bodies<'tcx>(view: ReachabilityView<'_, 'tcx>) -> HashSet<Instance<'tcx>> {
+    let mut pending = view
+        .edges()
+        .filter(|edge| edge.kind() == ReachabilityEdgeKind::DynDispatchVTableEntry)
+        .filter_map(|edge| edge.origin().instance())
+        .filter(|instance| !instance.def_id().is_local())
+        .collect::<Vec<_>>();
+    let mut contextual = HashSet::new();
+    if pending.is_empty() {
+        return contextual;
+    }
+    let mut callers = HashMap::<_, Vec<_>>::new();
+    for edge in view.edges() {
+        if let (Some(caller), Some(target)) = (edge.origin().instance(), edge.target().instance())
+            && !caller.def_id().is_local()
+            && !target.def_id().is_local()
+        {
+            callers.entry(target).or_default().push(caller);
+        }
+    }
+    while let Some(instance) = pending.pop() {
+        if contextual.insert(instance)
+            && let Some(parents) = callers.remove(&instance)
+        {
+            pending.extend(parents);
+        }
+    }
+    contextual
+}
+
+fn body_id_for_instance<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    instance: Instance<'tcx>,
+    dispatch_bodies: &HashSet<Instance<'tcx>>,
+) -> FunctionId {
     let def_id = instance.def_id();
-    // An unsubstituted foreign body is the defining implementation, not a
-    // consumer-specific use. Linking prefers its defining artifact, retaining
-    // that artifact's instantiation contexts. Keep the local copy as fallback
-    // for dependencies (such as sysroot crates) without available facts.
-    if matches!(instance.def, InstanceKind::Item(_))
+    // Context-independent bodies share the defining artifact's identity. The
+    // linker uses the consumer's copy as a fallback for missing dependency facts.
+    if !dispatch_bodies.contains(&instance)
+        && matches!(instance.def, InstanceKind::Item(_))
         && match tcx.def_kind(def_id) {
             DefKind::Fn | DefKind::AssocFn => {
                 instance.args == GenericArgs::identity_for_item(tcx, def_id)
@@ -553,6 +592,7 @@ fn collect_edge<'tcx>(
     tcx: TyCtxt<'tcx>,
     graph: &ReachabilityGraph<'tcx>,
     reached: ReachedEdge<'_, 'tcx>,
+    dispatch_bodies: &HashSet<Instance<'tcx>>,
     sources: &mut SourceTable,
     bodies: &mut BTreeMap<FunctionId, PendingBody>,
     effect_groups: &mut RawEffectGroupResolver,
@@ -569,8 +609,8 @@ fn collect_edge<'tcx>(
         ));
     };
     let origin_def_id = origin.def_id();
-    let body_id = body_id_for_instance(tcx, origin);
-    ensure_instance_body(tcx, sources, bodies, origin, effects)?;
+    let body_id = body_id_for_instance(tcx, origin, dispatch_bodies);
+    ensure_instance_body(tcx, sources, bodies, origin, body_id, effects)?;
 
     let expanded_range = sources.range(tcx, edge.span)?;
     let macro_expansions = edge_macro_expansions(tcx, reached, sources)?;
@@ -589,7 +629,7 @@ fn collect_edge<'tcx>(
         edge.callee_span,
         sources,
     )?;
-    let mut target = call_target(tcx, graph, edge, sources, effects)?;
+    let mut target = call_target(tcx, graph, edge, dispatch_bodies, sources, effects)?;
     if edge.kind == ReachabilityEdgeKind::ModeledCall
         && let CallTargetFact::OpaqueBoundary {
             target,
@@ -1074,6 +1114,7 @@ fn call_target<'tcx>(
     tcx: TyCtxt<'tcx>,
     graph: &ReachabilityGraph<'tcx>,
     edge: &ReachabilityEdge,
+    dispatch_bodies: &HashSet<Instance<'tcx>>,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
 ) -> Result<CallTargetFact, ExtractError> {
@@ -1091,7 +1132,11 @@ fn call_target<'tcx>(
                 })
             } else {
                 Ok(CallTargetFact::Function(function_target_for_instance(
-                    tcx, *instance, sources, effects,
+                    tcx,
+                    *instance,
+                    body_id_for_instance(tcx, *instance, dispatch_bodies),
+                    sources,
+                    effects,
                 )?))
             }
         }
@@ -1171,11 +1216,11 @@ fn indirect_target_def_id<'tcx>(
 fn function_target_for_instance<'tcx>(
     tcx: TyCtxt<'tcx>,
     instance: Instance<'tcx>,
+    function: FunctionId,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
 ) -> Result<FunctionTargetFact, ExtractError> {
     let def_id = instance.def_id();
-    let function = body_id_for_instance(tcx, instance);
     if let Some(owner) = drop_glue_owner(instance) {
         return Ok(FunctionTargetFact {
             function,
@@ -1361,10 +1406,10 @@ fn ensure_instance_body<'tcx>(
     sources: &mut SourceTable,
     bodies: &mut BTreeMap<FunctionId, PendingBody>,
     instance: Instance<'tcx>,
+    function: FunctionId,
     effects: &[EffectMetadata],
 ) -> Result<(), ExtractError> {
     let def_id = instance.def_id();
-    let function = body_id_for_instance(tcx, instance);
     // The documented drop_in_place API and the compiler's generated body
     // share a DefId. The API contract belongs on explicit call targets.
     let drop_owner = drop_glue_owner(instance);
