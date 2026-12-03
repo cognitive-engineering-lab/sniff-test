@@ -21,7 +21,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:21:14: 21:21: safety_callable_sites::independently_marked_calls --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "00005d1574",
+    "trace-id": "00001dde62",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -50,7 +50,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:23:14: 23:22: safety_callable_sites::independently_marked_calls --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "00008a052a"
+    "trace-id": "000058fd45"
   },
   {
     "effect": "safety",
@@ -70,7 +70,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:23:14: 23:22: safety_callable_sites::independently_marked_calls --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "000075430a",
+    "trace-id": "00006876ec",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"

@@ -27,7 +27,7 @@ expression: "report[\"findings\"]"
       "src/lib.rs:23:15: 23:32: const_evaluation::mixed --direct-call-> const_evaluation::transitive",
       "src/lib.rs:9:5: 9:22: const_evaluation::transitive --direct-call-> const_evaluation::documented"
     ],
-    "trace-id": "0000521779"
+    "trace-id": "0000c904c1"
   },
   {
     "effect": "panic",
@@ -52,6 +52,6 @@ expression: "report[\"findings\"]"
       "src/lib.rs:18:5: 18:22: const_evaluation::runtime --direct-call-> const_evaluation::transitive",
       "src/lib.rs:9:5: 9:22: const_evaluation::transitive --direct-call-> const_evaluation::documented"
     ],
-    "trace-id": "0001b68c5e"
+    "trace-id": "00013e8aad"
   }
 ]

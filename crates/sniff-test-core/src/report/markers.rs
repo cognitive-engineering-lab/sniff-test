@@ -17,9 +17,9 @@ use crate::effects::provenance::{EffectProvenance, EvidenceContext};
 use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedTrace};
 
 use super::{
-    ConcreteTrace, RouteAttribution, TraceStepCache, append_call_trace, append_effect_provenance,
-    audited_path_from_root, display_path, effect_fact, path_from_root_until, render_trace_edges,
-    shortest_predecessors,
+    ConcreteTrace, PathDetail, RouteAttribution, TraceStepCache, append_call_trace,
+    append_effect_provenance, audited_path_from_root, display_path, effect_fact,
+    path_from_root_until, project_suffix,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -102,6 +102,7 @@ pub(super) fn marker_ambiguities(
     claims: &MarkerClaims,
     metadata: &[EffectMetadata],
     root_function: FunctionId,
+    cache: &mut TraceStepCache<'_>,
 ) -> Vec<InterpretedFinding> {
     claims
         .iter()
@@ -124,6 +125,7 @@ pub(super) fn marker_ambiguities(
                                 traces,
                                 root_function,
                                 witness,
+                                cache.path_detail(),
                             )
                         })
                         .min_by(marker_projection_order)
@@ -269,12 +271,15 @@ fn marker_projection_order(
     right: &MarkerProjection,
 ) -> std::cmp::Ordering {
     left.trace
-        .steps
-        .len()
-        .cmp(&right.trace.steps.len())
+        .full_len()
+        .cmp(&right.trace.full_len())
         .then_with(|| left.function_path.cmp(&right.function_path))
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the same witness can be projected compactly or replayed"
+)]
 fn marker_projection(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
@@ -286,6 +291,7 @@ fn marker_projection(
     traces: &BTreeMap<EffectKey, ConcreteTrace>,
     root_function: FunctionId,
     witness: MarkerWitness,
+    detail: PathDetail<'_>,
 ) -> Option<MarkerProjection> {
     let (function, mut trace) = match &witness {
         MarkerWitness::Concrete {
@@ -304,6 +310,7 @@ fn marker_projection(
                     |function, path: &EffectProvenance| concrete.is_opaque_on_path(function, path),
                     RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
                     |invocation| concrete.is_ignored_invocation(invocation),
+                    detail,
                 )?;
                 (graph.stable_function(endpoint), trace)
             }
@@ -318,6 +325,7 @@ fn marker_projection(
                     *invocation,
                     *node,
                     None,
+                    detail,
                     MarkerTraversalPolicy {
                         provenance: match effect_trace.node(*node)?.state() {
                             TrackedState::Concrete(state) => state.provenance().clone(),
@@ -351,6 +359,7 @@ fn marker_projection(
                 *node,
                 *source,
                 effect,
+                detail,
             )?
         }
     };
@@ -394,6 +403,7 @@ fn obligation_marker_projection<O: Clone, S, T>(
     node: TraceNodeId,
     source: crate::trace::InvocationId,
     effect: &EffectKey,
+    detail: PathDetail<'_>,
 ) -> Option<(StableFunctionId, InterpretedTrace)> {
     let state = trace.node(node)?.state().obligation()?;
     marker_invocation_projection(
@@ -404,6 +414,7 @@ fn obligation_marker_projection<O: Clone, S, T>(
         invocation,
         node,
         state.crossed_invocation().then_some(source),
+        detail,
         MarkerTraversalPolicy {
             provenance: state.provenance().clone(),
             is_opaque: |function, path: &EffectProvenance| {
@@ -428,6 +439,7 @@ fn marker_invocation_projection<O: Clone, S, T>(
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
     source: Option<crate::trace::InvocationId>,
+    detail: PathDetail<'_>,
     policy: MarkerTraversalPolicy<
         impl Fn(FunctionId, &EffectProvenance) -> bool,
         impl Fn(crate::trace::InvocationId) -> bool,
@@ -451,6 +463,7 @@ fn marker_invocation_projection<O: Clone, S, T>(
         policy.is_opaque,
         RouteAttribution::Definition(policy.is_trusted_definition),
         policy.is_ignored_invocation,
+        detail,
     )?;
     let target = effect_trace.node(node)?.function();
     let edge = graph.source_edge(invocation, target)?;
@@ -460,13 +473,8 @@ fn marker_invocation_projection<O: Clone, S, T>(
         last.target = Some(graph.stable_function(target));
         last.target_path = Some(display_path(artifact, graph.stable_function(target)));
     }
-    let mut suffix = render_trace_edges(
-        artifact,
-        graph,
-        effect_trace,
-        shortest_predecessors(graph, effect_trace, node, source),
-        &mut TraceStepCache::default(),
-    );
+    let mut suffix = project_suffix(artifact, graph, effect_trace, node, source, detail);
+    trace.omitted_steps += suffix.omitted_steps;
     trace.steps.append(&mut suffix.steps);
     Some((graph.stable_function(function), trace))
 }

@@ -25,7 +25,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:14:5: 14:42: app::higher_order_closure_effect --direct-call-> trusted::consume_maybe_untrusted_closure"
     ],
-    "trace-id": "00009cb014"
+    "trace-id": "00004ef68a"
   },
   {
     "effect": "panic",
@@ -54,7 +54,7 @@ expression: "report[\"findings\"]"
       "src/lib.rs:13:21: 13:35: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
     ],
-    "trace-id": "0000a8b7df"
+    "trace-id": "00009b5acb"
   },
   {
     "effect": "panic",
@@ -78,7 +78,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:19:5: 19:42: app::higher_order_function_impl_effect --direct-call-> trusted::BlanketFromUntrustedParty::boom"
     ],
-    "trace-id": "0001f88344"
+    "trace-id": "00010a5e47"
   },
   {
     "effect": "panic",
@@ -107,7 +107,7 @@ expression: "report[\"findings\"]"
       "src/lib.rs:43:42: 43:77: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
     ],
-    "trace-id": "0002bd3e5c"
+    "trace-id": "0002d28c31"
   },
   {
     "effect": "panic",
@@ -136,6 +136,6 @@ expression: "report[\"findings\"]"
       "src/lib.rs:39:21: 39:51: macro std::macros::panic --macro-expansion-> macro core::panic::panic_2021",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
     ],
-    "trace-id": "000327bacb"
+    "trace-id": "000317d0c1"
   }
 ]

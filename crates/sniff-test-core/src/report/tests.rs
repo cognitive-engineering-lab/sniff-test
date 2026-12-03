@@ -1251,6 +1251,8 @@ fn source_finding_with_trace_call(caller: FunctionId, call: u32) -> InterpretedF
         contract_source_range: None,
         marker_evidence: None,
         trace: InterpretedTrace {
+            omitted_steps: 0,
+            witness: None,
             steps: vec![std::sync::Arc::new(InterpretedTraceStep {
                 caller,
                 caller_path: String::from("sample::caller"),
@@ -1902,7 +1904,11 @@ fn only_real_invocation_trace_steps_retain_the_marker_call() {
         Vec::new(),
     )
     .expect("valid trace fixture");
-    let mut trace = crate::report_model::InterpretedTrace { steps: Vec::new() };
+    let mut trace = crate::report_model::InterpretedTrace {
+        omitted_steps: 0,
+        witness: None,
+        steps: Vec::new(),
+    };
 
     append_call_trace(&artifact, owner, &edge, &mut trace);
 
@@ -2915,6 +2921,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         &claims,
         &[EffectMetadata::of::<Safety>()],
         root_function,
+        &mut super::TraceStepCache::default(),
     );
 
     assert!(matches!(
@@ -3351,6 +3358,8 @@ fn registered_passes_determine_missing_body_completeness_for_new_effects() {
         &cli_effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
+        super::TraceProjection::Full,
+        None,
     )
     .expect("effect report");
 
@@ -4430,7 +4439,14 @@ fn trace_projection_walks_selected_path_and_stops_at_handoff() {
         trace.nodes[index].function = function;
         trace.nodes[index].predecessor = Some(TraceEdgeId(index));
     }
-    let projected = super::trace_path(&artifact, &graph, &trace, TraceNodeId(2));
+    let projected = super::project_suffix(
+        &artifact,
+        &graph,
+        &trace,
+        TraceNodeId(2),
+        None,
+        super::PathDetail::default(),
+    );
     assert_eq!(projected.steps.len(), 2);
     assert_eq!(projected.steps[0].caller, root);
     assert_eq!(projected.steps[0].target, Some(child));
@@ -4479,9 +4495,16 @@ fn trace_projection_walks_selected_path_and_stops_at_handoff() {
         propagation: PropagationEdge::TransparentBody(transparent),
     };
     assert_eq!(
-        super::trace_path(&artifact, &graph, &trace, TraceNodeId(2))
-            .steps
-            .len(),
+        super::project_suffix(
+            &artifact,
+            &graph,
+            &trace,
+            TraceNodeId(2),
+            None,
+            super::PathDetail::default()
+        )
+        .steps
+        .len(),
         3
     );
 }
@@ -4670,8 +4693,15 @@ fn trace_limit_selection_preserves_rendered_frontier_order() {
             state_budget: 1,
         };
         for root in (0..graph.function_count()).map(crate::trace::FunctionId::from_index) {
-            let actual =
-                super::trace_limit_reasons(&artifact, &trace, &graph, &[root], options, |_| true);
+            let actual = super::trace_limit_reasons(
+                &artifact,
+                &trace,
+                &graph,
+                &[root],
+                options,
+                |_| true,
+                &mut super::TraceStepCache::default(),
+            );
             let expected = [
                 UnknownBoundaryKind::TraceDepth,
                 UnknownBoundaryKind::TraceStateBudget,
@@ -4682,11 +4712,25 @@ fn trace_limit_selection_preserves_rendered_frontier_order() {
                     .unknown()
                     .filter(|unknown| unknown.boundary().kind() == kind)
                     .filter_map(|unknown| {
-                        let mut path =
-                            super::path_from_root(&artifact, &graph, root, unknown.function())?;
+                        let mut path = super::path_from_root(
+                            &artifact,
+                            &graph,
+                            root,
+                            unknown.function(),
+                            super::PathDetail::default(),
+                        )?;
                         if let Some(node) = unknown.node() {
-                            path.steps
-                                .extend(super::trace_path(&artifact, &graph, &trace, node).steps);
+                            path.steps.extend(
+                                super::project_suffix(
+                                    &artifact,
+                                    &graph,
+                                    &trace,
+                                    node,
+                                    None,
+                                    super::PathDetail::default(),
+                                )
+                                .steps,
+                            );
                         }
                         let function = graph.stable_function(unknown.function());
                         Some(crate::report_model::TraceFrontier {
@@ -4780,9 +4824,16 @@ fn unrestricted_paths_preserve_policy_search_ties_across_crates_and_cycles() {
                 |_, _| false,
                 super::RouteAttribution::Definition(|_| false),
                 |_| false,
+                super::PathDetail::default(),
             );
             assert_eq!(
-                super::path_from_root(&artifact, &graph, root, target),
+                super::path_from_root(
+                    &artifact,
+                    &graph,
+                    root,
+                    target,
+                    super::PathDetail::default()
+                ),
                 expected
             );
         }
@@ -4792,6 +4843,7 @@ fn unrestricted_paths_preserve_policy_search_ties_across_crates_and_cycles() {
         &graph,
         graph.function(functions[0]).unwrap(),
         graph.function(functions[4]).unwrap(),
+        super::PathDetail::default(),
     )
     .unwrap();
     assert_eq!(
@@ -5211,6 +5263,7 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             |function, provenance| concrete.is_opaque_on_path(function, provenance),
             super::RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
             |_| false,
+            super::PathDetail::default(),
         );
         assert!(
             path.is_some(),
@@ -5443,6 +5496,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         |f, p| concrete.is_opaque_on_path(f, p),
                         super::RouteAttribution::Definition(|f| concrete.is_trusted_function(f)),
                         |_| false,
+                        super::PathDetail::default(),
                     );
                     assert!(path.is_some());
                     let bounded = crate::trace::trace_effect(

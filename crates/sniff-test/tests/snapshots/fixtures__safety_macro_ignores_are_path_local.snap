@@ -25,6 +25,6 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:10:17: 10:25: safety_macro_ignores::format_and_dereference --effect-operation-> raw pointer dereference"
     ],
-    "trace-id": "000001a71c"
+    "trace-id": "0000ff6086"
   }
 ]

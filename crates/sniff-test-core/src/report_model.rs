@@ -85,9 +85,20 @@ pub struct InterpretedCallee {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterpretedTrace {
+    /// Number of internal steps omitted from a compact witness.
+    pub omitted_steps: usize,
+    /// Root-local projection ordinal for replay against the same compiler facts.
+    pub witness: Option<usize>,
     /// A rendered call can appear in many paths and report roots. Sharing its
     /// immutable presentation keeps findings from copying paths and source IDs.
     pub steps: Vec<std::sync::Arc<InterpretedTraceStep>>,
+}
+
+impl InterpretedTrace {
+    #[must_use]
+    pub fn full_len(&self) -> usize {
+        self.steps.len() + self.omitted_steps
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -29,7 +29,7 @@ expression: "report[\"findings\"]"
       "dependency/src/lib.rs:6:5: 6:68: macro core::macros::builtin::assert --macro-expansion-> macro core::panic::panic_2021",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/panic.rs:62:9: 62:73: macro core::panic::panic_2021 --direct-call-> core::panicking::panic_fmt"
     ],
-    "trace-id": "0000c40163"
+    "trace-id": "00006ae5f8"
   },
   {
     "effect": "panic",
@@ -53,7 +53,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:6:5: 6:21: source_justification_overrides::local_control --effect-operation-> division by zero"
     ],
-    "trace-id": "0001c5b8f4"
+    "trace-id": "0001639873"
   },
   {
     "effect": "panic",
@@ -85,6 +85,6 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:14:5: 14:41: source_justification_overrides::named_control --direct-call-> justification_dependency::contract"
     ],
-    "trace-id": "0002c2bbe7"
+    "trace-id": "00020c5bbb"
   }
 ]

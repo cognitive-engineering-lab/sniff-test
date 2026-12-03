@@ -26,7 +26,7 @@ expression: "report[\"findings\"]"
       "src/lib.rs:2:5: 2:42: dependency_safety_app::read_dependency --direct-call-> dependency_safety::read_byte",
       "[FIXTURE]/dep/src/lib.rs:2:14: 2:22: dependency_safety::read_byte --effect-operation-> raw pointer dereference"
     ],
-    "trace-id": "0000fb1c9d"
+    "trace-id": "000035860c"
   },
   {
     "effect": "safety",
@@ -51,7 +51,7 @@ expression: "report[\"findings\"]"
       "src/lib.rs:6:5: 6:42: dependency_safety_app::read_dependency_again --direct-call-> dependency_safety::read_byte",
       "[FIXTURE]/dep/src/lib.rs:2:14: 2:22: dependency_safety::read_byte --effect-operation-> raw pointer dereference"
     ],
-    "trace-id": "00014cdef8"
+    "trace-id": "00017ddcc3"
   },
   {
     "effect": "safety",
@@ -76,6 +76,6 @@ expression: "report[\"findings\"]"
       "src/lib.rs:10:5: 10:48: dependency_safety_app::read_documented_dependency --direct-call-> dependency_safety::read_documented",
       "[FIXTURE]/dep/src/lib.rs:14:14: 14:38: dependency_safety::read_documented --direct-call-> dependency_safety::documented_read"
     ],
-    "trace-id": "00022ed4de"
+    "trace-id": "0002f7e603"
   }
 ]

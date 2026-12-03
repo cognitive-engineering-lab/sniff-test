@@ -25,7 +25,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:11:5: 11:27: indirect_calls::call_documented --indirect-call-> indirect_calls::Risky::documented"
     ],
-    "trace-id": "0000c25d5d"
+    "trace-id": "0000800cd5"
   },
   {
     "effect": "safety",
@@ -46,7 +46,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:11:5: 11:27: indirect_calls::call_documented --indirect-call-> indirect_calls::Risky::documented"
     ],
-    "trace-id": "0000801700",
+    "trace-id": "0000af5646",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "generic-dispatch"
@@ -71,7 +71,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:19:5: 19:29: indirect_calls::call_dyn --indirect-call-> indirect_calls::Risky::undocumented"
     ],
-    "trace-id": "000133e750",
+    "trace-id": "00014a0186",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "dynamic-dispatch"
@@ -96,7 +96,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:19:5: 19:29: indirect_calls::call_dyn --indirect-call-> indirect_calls::Risky::undocumented"
     ],
-    "trace-id": "0001c950ac",
+    "trace-id": "0001e30d3c",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "dynamic-dispatch"
@@ -120,7 +120,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:23:5: 23:17: indirect_calls::call_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0002ab5fca",
+    "trace-id": "00024bf037",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -144,7 +144,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:23:5: 23:17: indirect_calls::call_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0002c3cd71",
+    "trace-id": "00027470ed",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -169,7 +169,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:15:5: 15:29: indirect_calls::call_undocumented --indirect-call-> indirect_calls::Risky::undocumented"
     ],
-    "trace-id": "000324ae6a",
+    "trace-id": "000348d900",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "generic-dispatch"
@@ -194,7 +194,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:15:5: 15:29: indirect_calls::call_undocumented --indirect-call-> indirect_calls::Risky::undocumented"
     ],
-    "trace-id": "000385732e",
+    "trace-id": "0003cffdae",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "generic-dispatch"

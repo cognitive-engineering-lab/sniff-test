@@ -21,7 +21,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:81:5: 81:15: trusted_boundaries::untrusted_unresolved_wrapper --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "000073b23c",
+    "trace-id": "0000cdbe72",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -45,7 +45,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:81:5: 81:15: trusted_boundaries::untrusted_unresolved_wrapper --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "00000e9e21",
+    "trace-id": "0000c6c289",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"

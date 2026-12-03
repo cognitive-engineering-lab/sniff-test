@@ -29,6 +29,6 @@ expression: "report[\"findings\"]"
       "[FIXTURE]/trusted/src/lib.rs:2:5: 2:15: function_item_trust_dep::invoke --direct-call-> core::ops::function::Fn::call",
       "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:79:5: 79:67: core::ops::function::Fn::call --direct-call-> function_item_trust_dep::panic_transform"
     ],
-    "trace-id": "0000eb0987"
+    "trace-id": "000041f598"
   }
 ]

@@ -34,7 +34,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:27:5: 27:41: panic_requirements::partially_satisfied --direct-call-> panic_requirements::documented_ratio"
     ],
-    "trace-id": "00005033c9"
+    "trace-id": "00006c6ea1"
   },
   {
     "effect": "panic",
@@ -58,6 +58,6 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:37:5: 37:30: panic_requirements::reaches_documented_contract --direct-call-> panic_requirements::documented_contract"
     ],
-    "trace-id": "000180e10f"
+    "trace-id": "0001f6cfc2"
   }
 ]

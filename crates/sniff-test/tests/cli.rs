@@ -538,7 +538,7 @@ fn trace_id_explains_only_one_warning_with_full_trace() {
 }
 
 #[test]
-fn converging_obligation_paths_have_distinct_explanations() {
+fn converging_obligation_paths_share_one_explanation() {
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     let (output, root, _temp) = run_case(
         &repo_root(),
@@ -557,35 +557,126 @@ fn converging_obligation_paths_have_distinct_explanations() {
                 .map(|(id, _)| id)
         })
         .collect();
-    assert_eq!(ids.len(), 2, "{}", output.stderr);
-    assert_ne!(ids[0], ids[1]);
+    assert_eq!(ids.len(), 1, "{}", output.stderr);
 
     let _guard = lock_nested_cargo();
-    let mut branches = std::collections::BTreeSet::new();
-    for id in ids {
+    let id = ids[0];
+    let mut command = Command::new(&binary);
+    clean_cargo_package_env(&mut command);
+    let explained = CommandOutput::from_output(
+        command
+            .args(["-e", "panic", "--explain", id])
+            .current_dir(&root)
+            .output()
+            .unwrap(),
+    );
+    assert!(explained.status.success(), "{}", explained.stderr);
+    let steps: Vec<_> = explained
+        .stderr
+        .lines()
+        .filter(|line| line.starts_with("note: effect trace step"))
+        .collect();
+    assert_eq!(steps.len(), 4, "{}", explained.stderr);
+    assert!(steps[0].ends_with("root --direct-call-> join"));
+    assert!(steps[3].ends_with("shared --direct-call-> documented"));
+    let branch = steps[1].split_once("join --direct-call-> ").unwrap().1;
+    assert!(steps[2].ends_with(&format!("{branch} --direct-call-> shared")));
+    assert!(matches!(branch, "left" | "right"));
+    let source = root.join("src/lib.rs");
+    let original = fs::read_to_string(&source).unwrap();
+    // Changing the interior of the diamond leaves both endpoints in place.
+    fs::write(
+        &source,
+        original.replace("left();\n    right();", "right();\n    left();"),
+    )
+    .unwrap();
+    let case = Case::new().args(&["-e", "panic"]);
+    let reordered = run_cargo_sniff_test(&binary, &root, "reordered diamond", &case);
+    assert!(reordered.status.success(), "{}", reordered.stderr);
+    assert!(reordered.stderr.contains(&format!("warning: [{id}]")));
+
+    fs::write(
+        &source,
+        original.replace("    join();", "    join();\n    join();"),
+    )
+    .unwrap();
+    let repeated = run_cargo_sniff_test(&binary, &root, "distinct root call sites", &case);
+    assert!(repeated.status.success(), "{}", repeated.stderr);
+    let ids: Vec<_> = repeated
+        .stderr
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("warning: [")?
+                .split_once(']')
+                .map(|(id, _)| id)
+        })
+        .collect();
+    assert_eq!(ids.len(), 2, "{}", repeated.stderr);
+    assert_ne!(ids[0], ids[1]);
+    for (index, id) in ids.into_iter().enumerate() {
         let mut command = Command::new(&binary);
         clean_cargo_package_env(&mut command);
-        let explained = CommandOutput::from_output(
+        let replay = CommandOutput::from_output(
             command
                 .args(["-e", "panic", "--explain", id])
                 .current_dir(&root)
                 .output()
                 .unwrap(),
         );
-        assert!(explained.status.success(), "{}", explained.stderr);
-        let steps: Vec<_> = explained
+        assert!(replay.status.success(), "{}", replay.stderr);
+        let first_step = replay
             .stderr
+            .split_once("note: effect trace step 1/4")
+            .unwrap()
+            .1;
+        let line = original
             .lines()
-            .filter(|line| line.starts_with("note: effect trace step"))
-            .collect();
-        assert_eq!(steps.len(), 4, "{}", explained.stderr);
-        assert!(steps[0].ends_with("root --direct-call-> join"));
-        assert!(steps[3].ends_with("shared --direct-call-> documented"));
-        let branch = steps[1].split_once("join --direct-call-> ").unwrap().1;
-        assert!(steps[2].ends_with(&format!("{branch} --direct-call-> shared")));
-        branches.insert(branch.to_owned());
+            .position(|line| line == "    join();")
+            .unwrap()
+            + 1
+            + index;
+        assert!(
+            first_step
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("src/lib.rs:{line}:")),
+            "{}",
+            replay.stderr
+        );
     }
-    assert_eq!(branches.into_iter().collect::<Vec<_>>(), ["left", "right"]);
+}
+
+#[test]
+fn distinct_concrete_root_calls_share_a_state_budget() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("root_calls");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/obligation_diamond"),
+        &root,
+    )
+    .unwrap();
+    fs::write(root.join("src/lib.rs"),
+        "fn leaf(flag: bool) { assert!(flag); }\npub fn root(flag: bool) {\n    leaf(flag);\n    leaf(!flag);\n}\n"
+    ).unwrap();
+    fs::write(root.join("sniff-test.toml"),
+        "[analysis]\ntrace-state-budget = 2\n[panic.lints]\ninvocation = \"warn\"\n[panic.coverage]\nanalysis-incomplete = \"deny\"\n"
+    ).unwrap();
+    let _guard = lock_nested_cargo();
+    let case = Case::new().args(&["-e", "panic"]);
+    let output = run_cargo_sniff_test(&binary, &root, "distinct concrete root calls", &case);
+    assert!(output.status.success(), "{}", output.stderr);
+    let ids = output
+        .stderr
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("warning: [")?
+                .split_once(']')
+                .map(|(id, _)| id)
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(ids.len(), 2, "{}", output.stderr);
 }
 
 #[test]

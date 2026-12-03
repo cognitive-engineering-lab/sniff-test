@@ -11,6 +11,7 @@ use sniff_test_core::artifact_cache::ArtifactScope;
 use sniff_test_core::config::SniffTestConfig;
 use sniff_test_core::effects::EffectSelection;
 use sniff_test_core::namespace::canonical_namespace;
+use sniff_test_core::report::TraceProjection;
 use sniff_test_core::report_roots::select_report_roots_with_items;
 use sniff_test_effects::selected_effect_objects;
 
@@ -119,23 +120,30 @@ pub(crate) fn analyze_crate(
     }
     let crate_name = analysis.crate_name.clone();
     let emit_diagnostics = args.under_cargo || args.message_format == MessageFormat::Human;
-    let mut trace_config = config.clone();
-    if args.explain.is_some() {
-        trace_config.analysis.show_full_stack_trace = true;
-    }
-    let interpreted_findings = match interpret_workspace(
-        tcx,
-        &analysis.facts,
-        analysis.local_stable_crate_id,
-        &analysis.dependencies,
-        metadata_loader,
-        &selection.roots,
-        &trace_config,
-        package.version.as_deref(),
-        &effects,
-        &cli_effects,
-        &item_effects,
-    ) {
+    let projection = if args.explain.is_some()
+        || (args.message_format == MessageFormat::Human && !config.analysis.show_full_stack_trace)
+    {
+        TraceProjection::Compact
+    } else {
+        TraceProjection::Full
+    };
+    let interpret = |projection| {
+        interpret_workspace(
+            tcx,
+            &analysis.facts,
+            analysis.local_stable_crate_id,
+            &analysis.dependencies,
+            metadata_loader,
+            &selection.roots,
+            config,
+            projection,
+            package.version.as_deref(),
+            &effects,
+            &cli_effects,
+            &item_effects,
+        )
+    };
+    let interpreted_findings = match interpret(projection) {
         Ok(findings) => findings,
         Err(error) => {
             emit_tool_error(tcx, format!("failed to trace effects: {error}"));
@@ -155,7 +163,7 @@ pub(crate) fn analyze_crate(
     if args.explain.is_none() {
         fulfill_item_expectations(tcx, &item_lints.expectations, &findings);
     }
-    let report = build_report_with_item_lints(
+    let mut report = build_report_with_item_lints(
         crate_name,
         rustc_version,
         config,
@@ -165,6 +173,36 @@ pub(crate) fn analyze_crate(
         &root_codes,
     );
     if let Some(trace_id) = &args.explain {
+        if let Some(selected) = report
+            .findings
+            .iter_mut()
+            .find(|item| item.finding.trace_id.as_ref() == Some(trace_id))
+            && let Some(ticket) = selected.finding.witness
+        {
+            let replay = match interpret(TraceProjection::Replay(ticket)) {
+                Ok(findings) => findings,
+                Err(error) => {
+                    emit_tool_error(tcx, format!("failed to replay effect: {error}"));
+                    return;
+                }
+            };
+            let original = &selected.finding;
+            let Some(mut finding) = replay.into_iter().find(|candidate| {
+                candidate.witness == Some(ticket)
+                    && candidate.root == original.root
+                    && candidate.kind == original.kind
+                    && candidate.reason == original.reason
+                    && candidate.source_order == original.source_order
+                    && candidate.target == original.target
+                    && candidate.requirements == original.requirements
+                    && candidate.missing_requirements == original.missing_requirements
+            }) else {
+                emit_tool_error(tcx, "the selected diagnostic witness could not be replayed");
+                return;
+            };
+            finding.trace_id = selected.finding.trace_id.take();
+            selected.finding = finding;
+        }
         if emit_explanation(tcx, &report, trace_id)
             && let Some(marker) = &args.explain_match_marker
             && let Err(error) = std::fs::write(marker, "matched")

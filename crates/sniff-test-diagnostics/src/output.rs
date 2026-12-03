@@ -147,6 +147,7 @@ pub fn emit_explanation(tcx: TyCtxt<'_>, report: &AnalysisArtifactReport, trace_
         .findings
         .iter()
         .filter(|finding| finding.finding.trace_id.as_deref() == Some(trace_id))
+        .take(1)
         .cloned()
         .collect::<Vec<_>>();
     if selected.is_empty() {

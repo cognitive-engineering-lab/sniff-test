@@ -167,6 +167,9 @@ pub enum TraceOutcome<O> {
 
 #[derive(Clone, Debug)]
 pub struct EffectTrace<O, S, T> {
+    /// Source hop of each path composed entirely of visible calls in one crate.
+    /// Such paths need just their outer call and source call for compact diagnostics.
+    pub(crate) compact_sources: Option<Vec<Option<TraceNodeId>>>,
     pub(crate) nodes: Vec<TraceNode<O, S>>,
     pub(crate) edges: Vec<TraceEdge>,
     /// Additional invocation edges parallel to a node's primary predecessor.
@@ -180,6 +183,7 @@ pub struct EffectTrace<O, S, T> {
 impl<O, S, T> Default for EffectTrace<O, S, T> {
     fn default() -> Self {
         Self {
+            compact_sources: None,
             nodes: Vec::new(),
             edges: Vec::new(),
             siblings: FxHashMap::default(),

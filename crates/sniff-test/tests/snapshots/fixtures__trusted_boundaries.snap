@@ -21,7 +21,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:24:5: 24:17: trusted_boundaries::trusted_through_fn_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0000355a46",
+    "trace-id": "0000814a0f",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -45,7 +45,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:24:5: 24:17: trusted_boundaries::trusted_through_fn_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0000f62b64",
+    "trace-id": "00001afd5e",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -69,7 +69,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:77:5: 77:15: trusted_boundaries::trusted_unresolved_wrapper --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0001c84da0",
+    "trace-id": "00019c92e6",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -93,7 +93,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:77:5: 77:15: trusted_boundaries::trusted_unresolved_wrapper --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0001aad118",
+    "trace-id": "0001aa1718",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -117,7 +117,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:33:14: 33:22: trusted_boundaries::trusted_unsafe_through_fn_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "000262b696",
+    "trace-id": "0002e513b7",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -146,7 +146,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:33:14: 33:22: trusted_boundaries::trusted_unsafe_through_fn_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "00022a0e16"
+    "trace-id": "00028b97c8"
   },
   {
     "effect": "safety",
@@ -166,7 +166,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:33:14: 33:22: trusted_boundaries::trusted_unsafe_through_fn_pointer --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "0002e11a5c",
+    "trace-id": "0002cdc908",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -191,7 +191,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:28:14: 28:29: trusted_boundaries::trusted_unsafe_without_docs --direct-call-> trusted_boundaries::unsafe_helper"
     ],
-    "trace-id": "000324f731"
+    "trace-id": "0003f2fde4"
   },
   {
     "effect": "panic",
@@ -215,7 +215,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:6:5: 6:29: trusted_boundaries::trusted_with_docs --direct-call-> trusted_boundaries::trusted_doc_helper"
     ],
-    "trace-id": "000488e7e1"
+    "trace-id": "00043cfe72"
   },
   {
     "effect": "panic",
@@ -235,7 +235,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:81:5: 81:15: trusted_boundaries::untrusted_unresolved_wrapper --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "000573b23c",
+    "trace-id": "0005cdbe72",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"
@@ -259,7 +259,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:81:5: 81:15: trusted_boundaries::untrusted_unresolved_wrapper --indirect-call-> indirect call through a function pointer"
     ],
-    "trace-id": "00050e9e21",
+    "trace-id": "0005c6c289",
     "unresolved-call": {
       "coverage": "none",
       "mechanism": "function-pointer"

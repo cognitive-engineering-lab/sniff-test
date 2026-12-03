@@ -63,6 +63,10 @@ pub struct Finding {
     #[serde(skip)]
     pub source_order: Option<FindingSourceOrder>,
     #[serde(skip)]
+    pub witness: Option<usize>,
+    #[serde(skip)]
+    pub containment_order: Option<std::sync::Arc<FindingTraceStepOrder>>,
+    #[serde(skip)]
     pub trace_order: Vec<std::sync::Arc<FindingTraceStepOrder>>,
     #[serde(skip)]
     pub effect_span: Option<Span>,
@@ -114,6 +118,8 @@ impl Finding {
             requirements: Vec::new(),
             diagnostic,
             source_order: None,
+            witness: None,
+            containment_order: None,
             trace_order: Vec::new(),
             effect_span: None,
             local_boundary_span: None,
@@ -209,6 +215,16 @@ pub struct FindingTraceStepOrder {
 }
 
 impl FindingTraceStepOrder {
+    fn identity(&self) -> impl std::fmt::Debug + '_ {
+        let range = self.source.as_ref().map(|s| (s.byte_start, s.byte_end));
+        (
+            &self.caller,
+            self.kind,
+            range,
+            range.is_none().then_some(self.call),
+        )
+    }
+
     #[must_use]
     pub fn new(
         source: Option<&SourceFileFact>,
@@ -301,7 +317,6 @@ fn assign_trace_ids(findings: &mut [ResolvedFinding], root_codes: &BTreeMap<Stri
     // Hash semantic report data, not the compact/full diagnostic presentation.
     let namespace = Uuid::new_v5(&Uuid::NAMESPACE_DNS, b"sniff-test.trace");
     let mut identity = String::new();
-    let mut edges = Vec::new();
     let hashes = findings
         .iter()
         .map(|resolved| {
@@ -309,13 +324,14 @@ fn assign_trace_ids(findings: &mut [ResolvedFinding], root_codes: &BTreeMap<Stri
             if finding.trace_order.is_empty() {
                 return None;
             }
-            edges.clear();
-            edges.extend(finding.trace.iter().map(|step| {
-                step.as_bytes()
-                    .windows(2)
-                    .position(|pair| pair[0] == b':' && pair[1].is_ascii_digit())
-                    .map_or(step.as_str(), |index| &step[index..])
-            }));
+            let endpoints = (
+                finding.trace_order.first().map(|step| step.identity()),
+                finding
+                    .containment_order
+                    .as_ref()
+                    .map(|step| step.identity()),
+                finding.trace_order.last().map(|step| step.identity()),
+            );
             let source_bytes = finding
                 .source_order
                 .as_ref()
@@ -329,7 +345,7 @@ fn assign_trace_ids(findings: &mut [ResolvedFinding], root_codes: &BTreeMap<Stri
                 finding.kind,
                 finding.root_span,
                 source_bytes,
-                edges,
+                endpoints,
                 finding.function,
                 finding.target,
                 finding.requirements,

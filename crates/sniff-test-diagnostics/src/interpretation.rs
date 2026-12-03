@@ -18,6 +18,7 @@ use sniff_test_core::compiler::source::CachedSourceMap;
 use sniff_test_core::config::{EffectDocMatching, SniffTestConfig};
 use sniff_test_core::effects::{Effect, EffectMetadata};
 use sniff_test_core::namespace::canonical_namespace;
+use sniff_test_core::report::TraceProjection;
 use sniff_test_core::report::{EffectReportError, trace_selected_workspace};
 use sniff_test_core::report_model::{
     EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedFinding,
@@ -53,6 +54,7 @@ pub fn interpret_workspace<'tcx>(
     metadata_loader: &dyn rustc_metadata::creader::MetadataLoader,
     report_roots: &[ReportRoot<'tcx>],
     config: &SniffTestConfig,
+    projection: TraceProjection,
     package_version: Option<&str>,
     effects: &[Box<dyn Effect + '_>],
     cli_effects: &BTreeSet<EffectKey>,
@@ -103,6 +105,25 @@ pub fn interpret_workspace<'tcx>(
             .collect::<Vec<_>>(),
     )
     .map_err(|error| EffectReportError::new(error.to_string()))?;
+    let sources = SourceResolver {
+        tcx,
+        cache: CachedSourceMap::new(tcx.sess.source_map()),
+        rendered_steps: RenderedTraceCache::default(),
+        local,
+        local_stable_crate_id,
+        dependencies,
+    };
+
+    let containment = RefCell::new(HashMap::new());
+    let can_contain = |caller, call| {
+        *containment
+            .borrow_mut()
+            .entry((caller, call))
+            .or_insert_with(|| {
+                sources.owner(caller).scope == OwnerScope::Workspace
+                    && sources.call_span(caller, call).is_some()
+            })
+    };
     let result = trace_selected_workspace(
         local,
         local_stable_crate_id,
@@ -115,21 +136,16 @@ pub fn interpret_workspace<'tcx>(
         cli_effects,
         item_effects,
         &crate_names,
+        projection,
+        Some(&can_contain),
     )?;
-    let sources = SourceResolver {
-        tcx,
-        cache: CachedSourceMap::new(tcx.sess.source_map()),
-        rendered_steps: RenderedTraceCache::default(),
-        local,
-        local_stable_crate_id,
-        dependencies,
-    };
-
     Ok(adapt_result(
         &sources,
         result,
-        config.analysis.show_full_stack_trace,
+        matches!(projection, TraceProjection::Replay(_))
+            || matches!(projection, TraceProjection::Full) && config.analysis.show_full_stack_trace,
         config.analysis.effect_doc_matching,
+        projection,
     ))
 }
 
@@ -154,10 +170,11 @@ fn adapt_result(
     result: Vec<RootInterpretation>,
     show_full_stack_trace: bool,
     effect_doc_matching: EffectDocMatching,
+    projection: TraceProjection,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
     for root in result {
-        findings.extend(root.findings.into_iter().map(|finding| {
+        findings.extend(root.findings.into_iter().filter(|finding| !matches!(projection, TraceProjection::Replay(ticket) if finding.trace.witness != Some(ticket))).map(|finding| {
             adapt_finding(
                 sources,
                 &root.root,
@@ -168,6 +185,15 @@ fn adapt_result(
         }));
         for (effect, completeness) in root.completeness.effects {
             for reason in completeness.reasons {
+                let trace = match &reason {
+                    IncompleteReason::TraceDepth { frontier, .. }
+                    | IncompleteReason::TraceStateBudget { frontier, .. } => &frontier.trace,
+                    IncompleteReason::MissingBody { trace, .. } => trace,
+                };
+                if matches!(projection, TraceProjection::Replay(ticket) if trace.witness != Some(ticket))
+                {
+                    continue;
+                }
                 findings.push(adapt_incomplete(
                     sources,
                     &root.root,
@@ -261,11 +287,14 @@ fn adapt_finding(
         }
         _ => None,
     };
-    let local_boundary_span = (owner.scope == OwnerScope::Dependency)
-        .then(|| report_root_containment_span(sources, &finding.trace))
-        .flatten();
+    let containment = containment_site(sources, &finding.trace);
+    let local_boundary_span = containment
+        .filter(|_| owner.scope == OwnerScope::Dependency)
+        .map(|(_, span)| span);
 
     Finding {
+        witness: finding.trace.witness,
+        containment_order: containment.map(|(step, _)| rendered_trace_step(sources, step).1),
         root: Some(root.path.clone()),
         root_kind: Some(root.kind),
         root_span: root_span.map(|span| render_span(sources.tcx, span)),
@@ -990,6 +1019,9 @@ fn decorate_finding(
             writer.source(effect, false);
         }
         InterpretedFindingKind::UndocumentedInvocation { .. } => {
+            if show_full_stack_trace {
+                add_finding_trace_notes(sources, writer.diagnostic, finding, true);
+            }
             writer
                 .diagnostic
                 .messages
@@ -1140,10 +1172,18 @@ fn report_root_containment_span(
     sources: &SourceResolver<'_, '_>,
     trace: &InterpretedTrace,
 ) -> Option<Span> {
+    containment_site(sources, trace).map(|(_, span)| span)
+}
+
+fn containment_site<'a>(
+    sources: &SourceResolver<'_, '_>,
+    trace: &'a InterpretedTrace,
+) -> Option<(&'a Arc<InterpretedTraceStep>, Span)> {
     trace.steps.iter().find_map(|step| {
         (step.marker_call.is_some() && sources.owner(step.caller).scope == OwnerScope::Workspace)
             .then(|| sources.marker_call_span(step))
             .flatten()
+            .map(|span| (step, span))
     })
 }
 
@@ -1488,6 +1528,7 @@ fn adapt_incomplete(
     } = incomplete_finding_parts(root, domain, reason);
     let (effect_span, source_error) = sources.resolve(range.as_ref());
     let root_span = sources.function_span(root.function);
+    let witness = trace.witness;
     let rendered_trace = render_trace(sources, &trace);
     let trace_order = finding_trace_order(sources, &trace);
     let mut diagnostic = FindingDiagnostic {
@@ -1536,6 +1577,7 @@ fn adapt_incomplete(
         span: effect_span.map(|span| render_span(sources.tcx, span)),
         owner: owner_function.map(|function| sources.owner(function)),
         trace: rendered_trace,
+        witness,
         ..Finding::new(kind, reason, diagnostic)
     }
     .with_source_order(
@@ -1839,7 +1881,7 @@ fn add_trace_notes(
                 diagnostic.messages.push(DiagnosticMessage::Note(note));
             }
         }
-    } else if trace.steps.len() > 1 || matches!(presentation, TracePresentation::SourceFinding) {
+    } else if trace.full_len() > 1 || matches!(presentation, TracePresentation::SourceFinding) {
         let first = &trace.steps[0];
         let last = trace.steps.last().expect("trace is non-empty");
         let target = last
@@ -2170,14 +2212,21 @@ impl SourceResolver<'_, '_> {
     }
 
     fn marker_call_span(&self, step: &InterpretedTraceStep) -> Option<Span> {
-        let marker_call = step.marker_call?;
+        self.call_span(step.caller, step.marker_call?)
+    }
+
+    fn call_span(
+        &self,
+        caller: FunctionId,
+        marker_call: sniff_test_core::artifact::CallId,
+    ) -> Option<Span> {
         let artifacts = std::iter::once(self.local).chain(
             self.dependencies
                 .artifacts()
                 .map(|artifact| &artifact.facts),
         );
-        let exact = exact_function_body_in(artifacts, step.caller);
-        let call = select_marker_call(exact, self.function_body(step.caller), marker_call)?;
+        let exact = exact_function_body_in(artifacts, caller);
+        let call = select_marker_call(exact, self.function_body(caller), marker_call)?;
         self.resolve(call.source_range.as_ref()).0
     }
 
@@ -2643,7 +2692,11 @@ mod tests {
             source_range: None,
             contract_source_range: None,
             marker_evidence: None,
-            trace: InterpretedTrace { steps: Vec::new() },
+            trace: InterpretedTrace {
+                omitted_steps: 0,
+                witness: None,
+                steps: Vec::new(),
+            },
             missing_requirements: Vec::new(),
             requirements: Vec::new(),
         };
@@ -2745,6 +2798,8 @@ mod tests {
         let helper = function(2);
         let source = function(3);
         let trace = InterpretedTrace {
+            omitted_steps: 0,
+            witness: None,
             steps: vec![
                 std::sync::Arc::new(InterpretedTraceStep {
                     caller: root,
@@ -2784,6 +2839,8 @@ mod tests {
             FunctionId::generic(hash)
         };
         let trace = InterpretedTrace {
+            omitted_steps: 0,
+            witness: None,
             steps: vec![
                 std::sync::Arc::new(InterpretedTraceStep {
                     caller: function(1),
@@ -2835,6 +2892,8 @@ mod tests {
             "ops::<impl core::ops::bit::BitOrAssign<&bitvec::slice::BitSlice<T2, O2>> for bitvec::slice::BitSlice<T1, O1>>::bitor_assign",
         ];
         let trace = InterpretedTrace {
+            omitted_steps: 0,
+            witness: None,
             steps: paths
                 .iter()
                 .enumerate()
@@ -2862,6 +2921,8 @@ mod tests {
         let first = "x::<impl a::TraitA for x::Foo<T>>::run";
         let second = "x::<impl b::TraitB for x::Foo<T>>::run";
         let collision = InterpretedTrace {
+            omitted_steps: 0,
+            witness: None,
             steps: [first, second]
                 .into_iter()
                 .enumerate()

@@ -14,8 +14,8 @@ use std::sync::Arc;
 use rustc_data_structures::fx::{FxHashMap, FxHasher};
 
 use crate::trace::{
-    EffectTrace, FunctionId, PropagationEdge, RootRoutes, TerminationSite, TraceEdge, TraceNodeId,
-    TraceOptions,
+    ContainmentCheck, EffectTrace, FunctionId, PropagationEdge, RootRoutes, TerminationSite,
+    TraceEdge, TraceNodeId, TraceOptions,
 };
 
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
@@ -127,7 +127,17 @@ pub fn trace_workspace(
         &cli_effects,
         &BTreeMap::new(),
         &BTreeMap::new(),
+        TraceProjection::Full,
+        None,
     )
+}
+
+#[derive(Clone, Copy, Default)]
+pub enum TraceProjection {
+    #[default]
+    Full,
+    Compact,
+    Replay(usize),
 }
 
 #[allow(
@@ -147,6 +157,8 @@ pub fn trace_selected_workspace(
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
+    projection: TraceProjection,
+    can_contain: Option<&ContainmentCheck<'_>>,
 ) -> Result<Vec<RootInterpretation>, EffectReportError> {
     let source_filter = EffectSourceFilter::from_config(&config.analysis);
     let source_context = SourceFilterContext {
@@ -208,11 +220,16 @@ pub fn trace_selected_workspace(
         &all_metadata,
     );
 
-    let mut trace_steps = TraceStepCache::default();
+    let mut trace_steps = TraceStepCache {
+        can_contain,
+        projection,
+        ..Default::default()
+    };
     roots
         .iter()
         .cloned()
         .map(|root| {
+            trace_steps.next_witness = 0;
             let effects = effects
                 .iter()
                 .filter(|effect| {
@@ -293,7 +310,18 @@ pub fn trace_selected_workspace(
                 .map(|(effect, tracked)| {
                     (
                         effect.clone(),
-                        crate::trace::trace_effect(&graph, tracked, effect, trace_options, &routes),
+                        crate::trace::trace_with_projection(
+                            &graph,
+                            tracked,
+                            effect,
+                            trace_options,
+                            &routes,
+                            if matches!(projection, TraceProjection::Full) {
+                                None
+                            } else {
+                                can_contain
+                            },
+                        ),
                     )
                 })
                 .collect::<BTreeMap<_, ConcreteTrace>>();
@@ -355,6 +383,7 @@ pub fn trace_selected_workspace(
                             concrete,
                             trace,
                             root_function,
+                            &mut trace_steps,
                         ));
                     }
                 }
@@ -390,6 +419,7 @@ pub fn trace_selected_workspace(
                         |invocation| concrete.is_ignored_invocation(invocation),
                         &source_filter,
                         &source_context,
+                        &mut trace_steps,
                     ));
                 }
                 if !marker_claims.is_empty() {
@@ -403,6 +433,7 @@ pub fn trace_selected_workspace(
                         &marker_claims,
                         &selected_metadata,
                         root_function,
+                        &mut trace_steps,
                     ));
                 }
                 findings.extend(obligation_findings);
@@ -427,6 +458,7 @@ pub fn trace_selected_workspace(
                         &root_functions,
                         pass_registry.requires_defining_body(effect.key()),
                         effect.config(),
+                        &mut trace_steps,
                     );
                     (
                         effect.key().clone(),
@@ -437,6 +469,7 @@ pub fn trace_selected_workspace(
                             &root_functions,
                             trace_options,
                             AdditionalCompleteness { reasons },
+                            &mut trace_steps,
                         ),
                     )
                 })
@@ -457,32 +490,26 @@ fn path_from_root(
     graph: &InvocationGraph,
     root: FunctionId,
     target: FunctionId,
+    detail: PathDetail<'_>,
 ) -> Option<InterpretedTrace> {
-    if root == target {
-        return Some(InterpretedTrace { steps: Vec::new() });
-    }
-    // Unrestricted lookup needs one visit per function. Parent links avoid
-    // copying every queued path and tracking unused path-dependent policy.
     let mut parents = FxHashMap::default();
     parents.insert(target, None);
     let mut queue = std::collections::VecDeque::from([target]);
     while let Some(function) = queue.pop_front() {
+        if function == root {
+            let mut cursor = root;
+            let edges = std::iter::from_fn(|| {
+                let (edge, child) = parents[&cursor]?;
+                cursor = child;
+                Some((edge, child))
+            });
+            return Some(project_path(artifact, graph, edges, detail));
+        }
         for (edge, parent) in body_parents(graph, function) {
-            let std::collections::hash_map::Entry::Vacant(entry) = parents.entry(parent) else {
-                continue;
-            };
-            entry.insert(Some((edge, function)));
-            if parent == root {
-                let mut path = Vec::new();
-                let mut cursor = root;
-                while let Some((edge, child)) = parents[&cursor] {
-                    path.push((edge, child));
-                    cursor = child;
-                }
-                path.reverse();
-                return Some(project_reverse_path(artifact, graph, path));
+            if let std::collections::hash_map::Entry::Vacant(entry) = parents.entry(parent) {
+                entry.insert(Some((edge, function)));
+                queue.push_back(parent);
             }
-            queue.push_back(parent);
         }
     }
     None
@@ -541,6 +568,10 @@ impl<Trust: Fn(FunctionId) -> bool> RouteAttribution<Trust> {
     }
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "route policy and witness projection are independent inputs"
+)]
 fn audited_path_from_root(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
@@ -549,6 +580,7 @@ fn audited_path_from_root(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
+    detail: PathDetail<'_>,
 ) -> Option<InterpretedTrace> {
     path_from_root_until(
         artifact,
@@ -559,9 +591,14 @@ fn audited_path_from_root(
         is_opaque,
         attribution,
         is_ignored_invocation,
+        detail,
     )
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "route policy and witness projection are independent inputs"
+)]
 fn path_from_root_until(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
@@ -571,15 +608,23 @@ fn path_from_root_until(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
+    detail: PathDetail<'_>,
 ) -> Option<InterpretedTrace> {
-    let mut queue = std::collections::VecDeque::from([(target, Vec::new(), provenance)]);
+    let mut links: Vec<(PropagationEdge, FunctionId, Option<usize>)> = Vec::new();
+    let mut queue = std::collections::VecDeque::from([(target, None, provenance)]);
     let mut visited = BTreeSet::new();
-    while let Some((function, path, provenance)) = queue.pop_front() {
+    while let Some((function, link, provenance)) = queue.pop_front() {
         if !visited.insert((function, provenance.clone())) || is_opaque(function, &provenance) {
             continue;
         }
         if function == root {
-            return Some(project_reverse_path(artifact, graph, path));
+            let mut cursor: Option<usize> = link;
+            let edges = std::iter::from_fn(|| {
+                let (edge, child, next) = links[cursor?];
+                cursor = next;
+                Some((edge, child))
+            });
+            return Some(project_path(artifact, graph, edges, detail));
         }
         for (edge, parent) in body_parents(graph, function) {
             let mut next = provenance.clone();
@@ -590,48 +635,88 @@ fn path_from_root_until(
                 next.cross_invocation(graph, invocation, function);
             }
             attribution.enter_caller(&mut next, graph, parent, edge);
-            let mut next_path = path.clone();
-            next_path.push((edge, function));
-            queue.push_back((parent, next_path, next));
+            let next_link = links.len();
+            links.push((edge, function, link));
+            queue.push_back((parent, Some(next_link), next));
         }
     }
     None
 }
 
-fn project_reverse_path(
+fn project_path(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
-    path: Vec<(PropagationEdge, FunctionId)>,
+    edges: impl IntoIterator<Item = (PropagationEdge, FunctionId)>,
+    detail: PathDetail<'_>,
 ) -> InterpretedTrace {
-    let mut trace = InterpretedTrace { steps: Vec::new() };
-    for (edge, child) in path.into_iter().rev() {
-        match edge {
-            PropagationEdge::Invocation(invocation) => {
-                if let Some(source) = graph.source_edge(invocation, child) {
-                    append_call_trace(
-                        artifact,
-                        graph.stable_function(graph.caller(invocation)),
-                        source,
-                        &mut trace,
-                    );
-                }
+    let mut trace = InterpretedTrace {
+        omitted_steps: 0,
+        witness: None,
+        steps: Vec::new(),
+    };
+    trace.witness = detail.ticket;
+    let mut append = |(edge, child)| match edge {
+        PropagationEdge::Invocation(invocation) => {
+            if let Some(source) = graph.source_edge(invocation, child) {
+                append_call_trace(
+                    artifact,
+                    graph.stable_function(graph.caller(invocation)),
+                    source,
+                    &mut trace,
+                );
             }
-            PropagationEdge::TransparentBody(transparent) => {
-                let parent = graph.transparent_parent(transparent);
-                let source = graph.transparent_source(transparent);
-                trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
-                    caller: graph.stable_function(parent),
-                    caller_path: display_path(artifact, graph.stable_function(parent)),
-                    call: source.id,
-                    marker_call: None,
-                    kind: InterpretedTraceStepKind::Reachability(source.kind),
-                    source_range: source.source_range.clone(),
-                    target: Some(graph.stable_function(child)),
-                    target_path: Some(display_path(artifact, graph.stable_function(child))),
-                }));
-            }
-            PropagationEdge::Handoff => unreachable!("handoff edges are not graph paths"),
         }
+        PropagationEdge::TransparentBody(transparent) => {
+            let parent = graph.transparent_parent(transparent);
+            let source = graph.transparent_source(transparent);
+            trace.steps.push(std::sync::Arc::new(InterpretedTraceStep {
+                caller: graph.stable_function(parent),
+                caller_path: display_path(artifact, graph.stable_function(parent)),
+                call: source.id,
+                marker_call: None,
+                kind: InterpretedTraceStepKind::Reachability(source.kind),
+                source_range: source.source_range.clone(),
+                target: Some(graph.stable_function(child)),
+                target_path: Some(display_path(artifact, graph.stable_function(child))),
+            }));
+        }
+        PropagationEdge::Handoff => unreachable!("handoff edges are not graph paths"),
+    };
+    if let Some(can_contain) = detail.compact {
+        let mut total = 0;
+        let mut first = None;
+        let mut containment = None;
+        let mut last = None;
+        for hop @ (edge, child) in edges {
+            match edge {
+                PropagationEdge::Invocation(invocation) => {
+                    let Some(call) = graph.source_edge(invocation, child) else {
+                        continue;
+                    };
+                    total += call.macro_expansions.len() + 1;
+                    if containment.is_none()
+                        && can_contain(graph.stable_function(graph.caller(invocation)), call.id)
+                    {
+                        containment = Some(hop);
+                    }
+                }
+                PropagationEdge::TransparentBody(_) => total += 1,
+                PropagationEdge::Handoff => unreachable!("handoffs end the path"),
+            }
+            first.get_or_insert(hop);
+            last = Some(hop);
+        }
+        // Include the same hop only once, even for a single-step path.
+        let mut previous = None;
+        for hop in [first, containment, last].into_iter().flatten() {
+            if Some(hop) != previous {
+                append(hop);
+                previous = Some(hop);
+            }
+        }
+        trace.omitted_steps = total - trace.steps.len();
+    } else {
+        edges.into_iter().for_each(append);
     }
     trace
 }
@@ -929,6 +1014,42 @@ fn active_node_findings(
     findings
 }
 
+fn concrete_path(
+    artifact: &ArtifactFacts,
+    graph: &InvocationGraph,
+    trace: &ConcreteTrace,
+    node: TraceNodeId,
+    trace_steps: &mut TraceStepCache<'_>,
+) -> Option<InterpretedTrace> {
+    let (ticket, replay) = trace_steps.witness();
+    if !trace_steps.selected(ticket) {
+        return None;
+    }
+    let mut trace_path = if replay || ticket.is_none() {
+        trace_path_cached(artifact, graph, trace, node, trace_steps)
+    } else if let Some((outer, source)) = compact_endpoints(trace, node)
+        && trace_steps.contains(graph, trace, outer)
+    {
+        render_trace_edges(
+            artifact,
+            graph,
+            trace,
+            std::iter::once(outer).chain((outer != source).then_some(source)),
+            trace_steps,
+        )
+    } else {
+        let edges = diagnostic_edges(
+            graph,
+            trace,
+            shortest_predecessors(graph, trace, node, None),
+            trace_steps,
+        );
+        render_trace_edges(artifact, graph, trace, edges, trace_steps)
+    };
+    trace_path.witness = ticket;
+    Some(trace_path)
+}
+
 /// Projects every registered effect from the common fact vocabulary emitted
 /// by its compiler passes; presentation compatibility is applied later.
 #[allow(clippy::too_many_arguments, reason = "report inputs remain explicit")]
@@ -951,7 +1072,7 @@ fn concrete_node_finding(
     let TrackedOrigin::Concrete(origin) = *trace_node.origin() else {
         return None;
     };
-    let mut trace_path = trace_path_cached(artifact, graph, trace, node, trace_steps);
+    let mut trace_path = concrete_path(artifact, graph, trace, node, trace_steps)?;
     match origin {
         ConcreteSource::Effect { owner, effect } => {
             let (body, fact) = effect_fact(artifact, owner, effect)?;
@@ -1034,6 +1155,10 @@ fn concrete_node_finding(
     }
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "route policy and witness projection are independent inputs"
+)]
 fn justified_undocumented_invocation_findings(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
@@ -1042,6 +1167,7 @@ fn justified_undocumented_invocation_findings(
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
     trace: &ConcreteTrace,
     root_function: crate::trace::FunctionId,
+    cache: &mut TraceStepCache<'_>,
 ) -> Vec<InterpretedFinding> {
     trace
         .handled()
@@ -1076,6 +1202,7 @@ fn justified_undocumented_invocation_findings(
                 |function, provenance| concrete.is_opaque_on_path(function, provenance),
                 RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
                 |candidate| concrete.is_ignored_invocation(candidate),
+                cache.path_detail(),
             )?;
             append_call_trace(
                 artifact,
@@ -1137,6 +1264,7 @@ fn unresolved_call_target_findings(
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool + Copy,
     source_filter: &EffectSourceFilter<'_>,
     source_context: &SourceFilterContext<'_>,
+    cache: &mut TraceStepCache<'_>,
 ) -> Vec<InterpretedFinding> {
     graph
         .invocations()
@@ -1171,6 +1299,7 @@ fn unresolved_call_target_findings(
                 is_opaque,
                 RouteAttribution::Coverage(is_trusted_coverage_body),
                 is_ignored_invocation,
+                cache.path_detail(),
             ) else {
                 return Vec::new();
             };
@@ -1335,7 +1464,7 @@ fn obligation_node_findings<C, O: Clone, S, T>(
         return None;
     }
     let mut findings = Vec::new();
-    for_each_obligation_path(trace, node, |edges| {
+    let mut project = |edges: &[TraceEdge], ticket, cache: &mut TraceStepCache| {
         let source = edges
             .iter()
             .rev()
@@ -1355,7 +1484,8 @@ fn obligation_node_findings<C, O: Clone, S, T>(
                 marker_probing,
             )
         });
-        let path = render_trace_edges(artifact, graph, trace, edges.iter().copied(), trace_steps);
+        let mut path = render_trace_edges(artifact, graph, trace, edges.iter().copied(), cache);
+        path.witness = ticket;
         findings.extend(obligation_path_findings(
             artifact,
             metadata,
@@ -1365,6 +1495,32 @@ fn obligation_node_findings<C, O: Clone, S, T>(
             path,
             marker_evidence,
         ));
+    };
+    let hops = match trace_steps.projection {
+        TraceProjection::Full => trace.predecessors(node).collect(),
+        _ => diagnostic_hops(graph, trace, node, trace_steps),
+    };
+    for_each_obligation_path(trace, hops, |edges| {
+        let (ticket, replay) = trace_steps.witness();
+        if !trace_steps.selected(ticket) {
+            return;
+        }
+        if replay {
+            let mut chosen = edges.iter().copied().peekable();
+            let path: Vec<_> = shortest_predecessors(graph, trace, node, None)
+                .map(|edge| {
+                    chosen
+                        .next_if(|choice| choice.to() == edge.to())
+                        .unwrap_or(edge)
+                })
+                .collect();
+            project(&path, ticket, trace_steps);
+        } else if ticket.is_some() {
+            let compact = diagnostic_edges(graph, trace, edges.iter().copied(), trace_steps);
+            project(&compact, ticket, trace_steps);
+        } else {
+            project(edges, ticket, trace_steps);
+        }
     });
     Some(findings)
 }
@@ -1373,10 +1529,9 @@ fn obligation_node_findings<C, O: Clone, S, T>(
 /// All alternatives in a hop reconnect to the same predecessor node.
 fn for_each_obligation_path<O, S, T>(
     trace: &EffectTrace<O, S, T>,
-    node: TraceNodeId,
+    mut path: Vec<TraceEdge>,
     mut emit: impl FnMut(&[TraceEdge]),
 ) {
-    let mut path: Vec<_> = trace.predecessors(node).collect();
     let mut alternatives: Vec<_> = path
         .iter()
         .enumerate()
@@ -1615,6 +1770,7 @@ fn missing_body_reasons(
     roots: &[FunctionId],
     requires_defining_body: bool,
     effect_config: &EffectConfig,
+    cache: &mut TraceStepCache<'_>,
 ) -> Vec<IncompleteReason> {
     let is_trusted = |function: FunctionId, path: &EffectProvenance| {
         trusted_boundary(graph.stable_function(function), namespaces, effect_config)
@@ -1672,9 +1828,10 @@ fn missing_body_reasons(
                         is_trusted,
                         RouteAttribution::Coverage(is_trusted_body),
                         |_| false,
+                        cache.path_detail(),
                     )
                 })
-                .min_by_key(|trace| trace.steps.len())
+                .min_by_key(InterpretedTrace::full_len)
             else {
                 continue;
             };
@@ -1713,9 +1870,8 @@ fn missing_body_boundary_is_shorter(
 ) -> bool {
     candidate
         .trace
-        .steps
-        .len()
-        .cmp(&current.trace.steps.len())
+        .full_len()
+        .cmp(&current.trace.full_len())
         .then_with(|| candidate.path.cmp(&current.path))
         .is_lt()
 }
@@ -1764,8 +1920,9 @@ fn completeness<O: Clone, S, T>(
     roots: &[FunctionId],
     options: TraceOptions,
     additional: AdditionalCompleteness,
+    cache: &mut TraceStepCache<'_>,
 ) -> DomainCompleteness {
-    let mut reasons = trace_limit_reasons(artifact, trace, graph, roots, options, |_| true);
+    let mut reasons = trace_limit_reasons(artifact, trace, graph, roots, options, |_| true, cache);
     reasons.extend(additional.reasons);
     DomainCompleteness {
         complete: reasons.is_empty(),
@@ -1780,8 +1937,8 @@ fn trace_limit_reasons<O: Clone, S, T>(
     roots: &[FunctionId],
     options: TraceOptions,
     includes_state: impl Fn(&S) -> bool,
+    cache: &mut TraceStepCache<'_>,
 ) -> Vec<IncompleteReason> {
-    let mut root_paths = HashMap::new();
     [
         (
             crate::trace::UnknownBoundaryKind::TraceDepth,
@@ -1794,6 +1951,8 @@ fn trace_limit_reasons<O: Clone, S, T>(
     ]
     .into_iter()
     .filter_map(|(boundary_kind, limit)| {
+        let detail = cache.path_detail();
+        let mut root_paths = HashMap::new();
         trace
             .unknown()
             .filter(|unknown| {
@@ -1805,11 +1964,21 @@ fn trace_limit_reasons<O: Clone, S, T>(
                         .iter()
                         .copied()
                         .filter_map(|root| {
-                            path_from_root(artifact, graph, root, unknown.function())
+                            path_from_root(
+                                artifact,
+                                graph,
+                                root,
+                                unknown.function(),
+                                PathDetail {
+                                    compact: cache.can_contain,
+                                    ticket: None,
+                                },
+                            )
+                            .map(|path| (root, path))
                         })
-                        .min_by_key(|path| path.steps.len())
+                        .min_by_key(|(_, path)| path.full_len())
                 });
-                let length = path.as_ref()?.steps.len()
+                let length = path.as_ref()?.1.full_len()
                     + unknown.node().map_or(0, |node| {
                         shortest_predecessors(graph, trace, node, None)
                             .map(|edge| edge_length(graph, trace, edge))
@@ -1825,16 +1994,23 @@ fn trace_limit_reasons<O: Clone, S, T>(
                 })
             })
             .map(|(unknown, _)| {
+                let (root, prefix) = root_paths[&unknown.function()]
+                    .as_ref()
+                    .expect("reachable frontier");
+                let prefix = if detail.compact.is_some() {
+                    prefix.clone()
+                } else {
+                    path_from_root(artifact, graph, *root, unknown.function(), detail)
+                        .expect("reachable frontier")
+                };
                 trace_frontier(
                     artifact,
                     graph,
                     trace,
-                    root_paths[&unknown.function()]
-                        .as_ref()
-                        .expect("reachable frontier")
-                        .clone(),
+                    prefix,
                     unknown.node(),
                     unknown.function(),
+                    detail,
                 )
             })
             .map(|frontier| match limit {
@@ -1863,9 +2039,12 @@ fn trace_frontier<O: Clone, S, T>(
     mut path: InterpretedTrace,
     node: Option<crate::trace::TraceNodeId>,
     function: FunctionId,
+    detail: PathDetail<'_>,
 ) -> TraceFrontier {
+    path.witness = detail.ticket;
     if let Some(node) = node {
-        let mut traced = trace_path(artifact, graph, trace, node);
+        let mut traced = project_suffix(artifact, graph, trace, node, None, detail);
+        path.omitted_steps += traced.omitted_steps;
         path.steps.append(&mut traced.steps);
     }
     let function = graph.stable_function(function);
@@ -1923,7 +2102,10 @@ fn shortest_predecessors<'a, O, S, T>(
 /// body-local call, concrete target and kind identify the source projection;
 /// graph-local invocation IDs deliberately do not appear in this key.
 #[derive(Default)]
-struct TraceStepCache {
+struct TraceStepCache<'a> {
+    can_contain: Option<&'a ContainmentCheck<'a>>,
+    projection: TraceProjection,
+    next_witness: usize,
     edges: FxHashMap<
         (
             StableFunctionId,
@@ -1935,13 +2117,180 @@ struct TraceStepCache {
     >,
 }
 
-fn trace_path<O: Clone, S, T>(
+#[derive(Clone, Copy, Default)]
+struct PathDetail<'a> {
+    ticket: Option<usize>,
+    compact: Option<&'a ContainmentCheck<'a>>,
+}
+
+impl<'a> TraceStepCache<'a> {
+    fn path_detail(&mut self) -> PathDetail<'a> {
+        let (ticket, replay) = self.witness();
+        PathDetail {
+            ticket,
+            compact: if ticket.is_some() && !replay {
+                self.can_contain
+            } else {
+                None
+            },
+        }
+    }
+}
+
+impl TraceStepCache<'_> {
+    fn selected(&self, ticket: Option<usize>) -> bool {
+        !matches!(self.projection, TraceProjection::Replay(selected) if ticket != Some(selected))
+    }
+
+    fn contains<O, S, T>(
+        &self,
+        graph: &InvocationGraph,
+        trace: &EffectTrace<O, S, T>,
+        edge: TraceEdge,
+    ) -> bool {
+        let PropagationEdge::Invocation(id) = edge.propagation() else {
+            return false;
+        };
+        let target = trace.node(edge.from()).unwrap().function();
+        graph.source_edge(id, target).is_some_and(|call| {
+            self.can_contain
+                .is_some_and(|check| check(graph.stable_function(graph.caller(id)), call.id))
+        })
+    }
+
+    fn witness(&mut self) -> (Option<usize>, bool) {
+        if matches!(self.projection, TraceProjection::Full) {
+            return (None, false);
+        }
+        let ordinal = self.next_witness;
+        self.next_witness += 1;
+        (
+            Some(ordinal),
+            matches!(self.projection, TraceProjection::Replay(selected) if selected == ordinal),
+        )
+    }
+}
+
+/// Vary only hops which can provide an endpoint, containment, or evidence.
+fn diagnostic_hops<O, S, T>(
+    graph: &InvocationGraph,
+    trace: &EffectTrace<O, S, T>,
+    node: TraceNodeId,
+    cache: &TraceStepCache<'_>,
+) -> Vec<TraceEdge> {
+    if let Some((outer, source)) = compact_endpoints(trace, node)
+        && trace
+            .incoming_edges(outer.to())
+            .all(|edge| cache.contains(graph, trace, edge))
+    {
+        return std::iter::once(outer)
+            .chain((source != outer).then_some(source))
+            .collect();
+    }
+    let mut last_visible = None;
+    let mut source = None;
+    for (index, hop) in trace.predecessors(node).enumerate() {
+        if trace
+            .incoming_edges(hop.to())
+            .all(|edge| edge_length(graph, trace, edge) != 0)
+        {
+            last_visible = Some(index);
+        }
+        if matches!(hop.propagation(), PropagationEdge::Invocation(_)) {
+            source = Some(index);
+        }
+    }
+    let mut need_first = true;
+    let mut need_containment = true;
+    trace
+        .predecessors(node)
+        .enumerate()
+        .filter_map(|(index, hop)| {
+            let choices = || trace.incoming_edges(hop.to());
+            let visible = |edge| edge_length(graph, trace, edge) != 0;
+            let contains = |edge| cache.contains(graph, trace, edge);
+            let first = need_first && choices().any(visible);
+            let containment = need_containment && choices().any(contains);
+            let last = last_visible.is_none_or(|last| index >= last) && choices().any(visible);
+            if first && choices().all(visible) {
+                need_first = false;
+            }
+            if containment && choices().all(contains) {
+                need_containment = false;
+            }
+            (first || containment || last || source == Some(index)).then_some(hop)
+        })
+        .collect()
+}
+
+/// Mixed paths may contain invisible invocations, transparent bodies, and
+/// workspace-to-dependency calls. Keep their display endpoints, the first
+/// actionable workspace call, and the invocation used for marker evidence.
+fn diagnostic_edges<O, S, T>(
+    graph: &InvocationGraph,
+    trace: &EffectTrace<O, S, T>,
+    edges: impl IntoIterator<Item = TraceEdge>,
+    cache: &TraceStepCache<'_>,
+) -> Vec<TraceEdge> {
+    let (mut first, mut containment, mut source, mut last) = (None, None, None, None);
+    for (index, edge) in edges.into_iter().enumerate() {
+        if matches!(edge.propagation(), PropagationEdge::Invocation(_)) {
+            source = Some((index, edge));
+        }
+        if edge_length(graph, trace, edge) == 0 {
+            continue;
+        }
+        let indexed = (index, edge);
+        first.get_or_insert(indexed);
+        if containment.is_none() && cache.contains(graph, trace, edge) {
+            containment = Some(indexed);
+        }
+        last = Some(indexed);
+    }
+    let mut selected = [first, containment, source, last];
+    selected.sort_unstable_by_key(|edge| edge.map(|(index, _)| index));
+    let mut result = Vec::with_capacity(4);
+    for (_, edge) in selected.into_iter().flatten() {
+        if result.last() != Some(&edge) {
+            result.push(edge);
+        }
+    }
+    result
+}
+
+/// Endpoints are sufficient for a chain of ordinary visible calls in one
+/// crate. Macro, transparent, and cross-crate paths use the general projector.
+fn compact_endpoints<O, S, T>(
+    trace: &EffectTrace<O, S, T>,
+    node: TraceNodeId,
+) -> Option<(TraceEdge, TraceEdge)> {
+    let source = trace.compact_sources.as_ref()?[node.index()]?;
+    let outer = *trace.edge(trace.node(node)?.predecessor()?)?;
+    Some((outer, *trace.edge(trace.node(source)?.predecessor()?)?))
+}
+
+fn project_suffix<O: Clone, S, T>(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     trace: &EffectTrace<O, S, T>,
     node: TraceNodeId,
+    source: Option<crate::trace::InvocationId>,
+    detail: PathDetail<'_>,
 ) -> InterpretedTrace {
-    trace_path_cached(artifact, graph, trace, node, &mut TraceStepCache::default())
+    let mut cache = TraceStepCache {
+        can_contain: detail.compact,
+        ..Default::default()
+    };
+    let edges = || shortest_predecessors(graph, trace, node, source);
+    if detail.compact.is_some() {
+        let total: usize = edges().map(|edge| edge_length(graph, trace, edge)).sum();
+        let compact = diagnostic_edges(graph, trace, edges(), &cache);
+        let mut path = render_trace_edges(artifact, graph, trace, compact, &mut cache);
+        path.omitted_steps = total - path.steps.len();
+        path
+    } else {
+        render_trace_edges(artifact, graph, trace, edges(), &mut cache)
+    }
 }
 
 fn trace_path_cached<O: Clone, S, T>(
@@ -1987,7 +2336,11 @@ fn render_trace_edges<O, S, T>(
                         .edges
                         .entry((caller, source.id, stable_target, source.kind))
                         .or_insert_with(|| {
-                            let mut path = InterpretedTrace { steps: Vec::new() };
+                            let mut path = InterpretedTrace {
+                                omitted_steps: 0,
+                                witness: None,
+                                steps: Vec::new(),
+                            };
                             append_call_trace(artifact, caller, source, &mut path);
                             if let Some(last) = path.steps.last_mut() {
                                 Arc::make_mut(last).target = Some(stable_target);
@@ -2019,7 +2372,11 @@ fn render_trace_edges<O, S, T>(
             PropagationEdge::Handoff => unreachable!("handoffs end the path"),
         }
     }
-    InterpretedTrace { steps }
+    InterpretedTrace {
+        omitted_steps: 0,
+        witness: None,
+        steps,
+    }
 }
 
 fn append_call_trace(

@@ -25,7 +25,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:24:5: 24:17: dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract --indirect-call-> <dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run"
     ],
-    "trace-id": "0000f61475"
+    "trace-id": "00005a2a8e"
   },
   {
     "effect": "panic",
@@ -49,7 +49,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:24:5: 24:17: dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract --indirect-call-> <dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run"
     ],
-    "trace-id": "000014835a"
+    "trace-id": "00004c0f88"
   },
   {
     "effect": "panic",
@@ -73,7 +73,7 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:33:5: 33:17: dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations --indirect-call-> <dyn_dispatch_call_site::Panicker as dyn_dispatch_call_site::Runner>::run"
     ],
-    "trace-id": "0001b491af"
+    "trace-id": "0001187ec3"
   },
   {
     "effect": "panic",
@@ -97,6 +97,6 @@ expression: "report[\"findings\"]"
     "trace": [
       "src/lib.rs:33:5: 33:17: dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations --indirect-call-> <dyn_dispatch_call_site::SafeRunner as dyn_dispatch_call_site::Runner>::run"
     ],
-    "trace-id": "0001a5b616"
+    "trace-id": "000180bb19"
   }
 ]

@@ -7,7 +7,7 @@ stdout:
 <empty>
 stderr:
     Checking unsafe-ops v0.1.0 ([FIXTURE])
-error: [000060d362] function `asm_unjustified` may have safety effect
+error: [00005be8a5] function `asm_unjustified` may have safety effect
   --> src/lib.rs:32:1
    |
 32 | pub fn asm_unjustified() {
@@ -24,7 +24,7 @@ note: `asm_unjustified` reaches safety effect operation here
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `asm_unjustified` can have safety effect, add a `# Safety` section
 
-warning: [000180758c] function `deref_unjustified` may have safety effect
+warning: [0001177b5a] function `deref_unjustified` may have safety effect
   --> src/lib.rs:16:1
    |
 16 | pub fn deref_unjustified(ptr: *const u32) -> u32 {
