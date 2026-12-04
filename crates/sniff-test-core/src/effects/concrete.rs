@@ -597,19 +597,6 @@ impl<'annotations> ConcreteEffect<'annotations> {
             .find(|comment| comment.has_justification())
             .map(SiteCommentAnnotation::id)
     }
-
-    fn invocation_justification(
-        &self,
-        invocation: InvocationId,
-        target: FunctionId,
-    ) -> Option<AnnotationId> {
-        let mut calls = self.graph.raw_calls_reaching(invocation, target);
-        let selected = self.raw_call_justification(invocation, calls.next()?)?;
-        for call in calls {
-            self.raw_call_justification(invocation, call)?;
-        }
-        Some(selected)
-    }
 }
 
 impl ConcreteEffect<'_> {
@@ -639,6 +626,7 @@ impl ConcreteEffect<'_> {
         &self,
         state: &ConcreteEffectState,
         edge: PropagationEdge,
+        call: Option<CallId>,
     ) -> Propagation<ConcreteEffectState> {
         if !self.const_boundary_policy.allows(edge, self.graph) {
             return Propagation::Ignore;
@@ -662,13 +650,13 @@ impl ConcreteEffect<'_> {
                 // never to a different future manually polled inside that payload.
                 next.invocation_guarantee = None;
                 next.provenance
-                    .cross_invocation(self.graph, invocation, state.current_function);
+                    .cross_call(self.graph, invocation, state.current_function, call);
                 if next
                     .provenance
                     .allows(self.graph, EvidenceContext::InvocationComment)
                 {
                     next.invocation_justification =
-                        self.invocation_justification(invocation, state.current_function);
+                        call.and_then(|id| self.raw_call_justification(invocation, id));
                 }
                 self.graph.invocation(invocation).caller()
             }

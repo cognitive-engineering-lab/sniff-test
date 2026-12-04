@@ -611,6 +611,22 @@ impl InvocationGraph {
     }
 
     #[must_use]
+    pub(crate) fn call_edge(
+        &self,
+        invocation: InvocationId,
+        target: FunctionId,
+        call: Option<CallId>,
+    ) -> Option<&CallFact> {
+        match call {
+            Some(id) => self
+                .source_edges(invocation)
+                .iter()
+                .find(|edge| edge.id == id),
+            None => self.source_edge(invocation, target),
+        }
+    }
+
+    #[must_use]
     pub fn source_edges(&self, invocation: InvocationId) -> &[CallFact] {
         &self.invocation(invocation).raw_edges
     }
@@ -638,6 +654,17 @@ impl InvocationGraph {
                 call.kind == CallKindFact::ModeledCall
                     && call.invocation_guarantee == Some(guarantee)
             })
+    }
+
+    /// Occurrences reaching this target, including a modeled invocation with no raw call.
+    pub(crate) fn call_occurrences(
+        &self,
+        invocation: InvocationId,
+        target: FunctionId,
+    ) -> impl Iterator<Item = Option<CallId>> + '_ {
+        let mut calls = self.raw_calls_reaching(invocation, target).peekable();
+        let modeled = calls.peek().is_none().then_some(None);
+        calls.map(Some).chain(modeled)
     }
 
     pub fn raw_calls_reaching(

@@ -4,8 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::trace::{
-    EdgeScope, EffectSeed, EffectTrace, FunctionId, InvocationId, Propagation, PropagationEdge,
-    RootRoutes, TraceNodeId, TraceSite,
+    EffectTrace, FunctionId, InvocationId, Propagation, PropagationEdge, TraceNodeId,
 };
 
 use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
@@ -51,13 +50,16 @@ pub struct ObligationState {
 pub enum ObligationTermination {
     Satisfaction(AnnotationId),
     TrustedBoundary,
-    ContractBoundary,
 }
 
 impl ObligationState {
     #[must_use]
     pub fn provenance(&self) -> &EffectProvenance {
         &self.provenance
+    }
+
+    pub(crate) fn termination(&self) -> Option<ObligationTermination> {
+        self.termination
     }
 
     #[must_use]
@@ -86,8 +88,9 @@ pub struct ObligationMarkerUse {
     annotation: AnnotationId,
     effect: EffectKey,
     invocation: InvocationId,
+    pub(crate) call: Option<CallId>,
     source_invocation: InvocationId,
-    source_calls: BTreeSet<CallId>,
+    source_call: Option<CallId>,
     node: TraceNodeId,
 }
 
@@ -109,7 +112,7 @@ impl ObligationMarkerUse {
 
     #[must_use]
     pub fn source_calls(&self) -> impl ExactSizeIterator<Item = CallId> + '_ {
-        self.source_calls.iter().copied()
+        self.source_call.into_iter()
     }
 
     #[must_use]
@@ -155,7 +158,6 @@ pub struct ObligationTracker<'annotations> {
     graph: &'annotations InvocationGraph,
     contracts: Vec<ObligationContract>,
     selected_callers: Option<Vec<bool>>,
-    selected_definition_contracts: Option<BTreeSet<ContractId>>,
     boundary_contracts: BTreeMap<EffectKey, Vec<Option<ContractId>>>,
     obligations: BTreeMap<ObligationId, Obligation>,
     effect_doc_matching: EffectDocMatching,
@@ -265,7 +267,6 @@ impl<'annotations> ObligationTracker<'annotations> {
                 })
                 .collect()
         });
-        let mut selected_definition_contracts = source_filter.map(|_| BTreeSet::new());
         let mut obligations = BTreeMap::new();
         // Preserve annotation order and distinct requirement variants sharing
         // an ID; selecting targets must not change obligation construction.
@@ -277,14 +278,6 @@ impl<'annotations> ObligationTracker<'annotations> {
                 continue;
             };
             let id = ContractId(annotation.id());
-            if source_filter
-                .is_some_and(|(filter, context)| filter.allows(annotation.owner(), context))
-            {
-                selected_definition_contracts
-                    .as_mut()
-                    .expect("filtered contract set")
-                    .insert(id);
-            }
             let contract_obligations = collect_obligations(annotation, id, &mut obligations);
             contracts.push(ObligationContract {
                 id,
@@ -298,7 +291,6 @@ impl<'annotations> ObligationTracker<'annotations> {
             graph,
             contracts,
             selected_callers,
-            selected_definition_contracts,
             boundary_contracts,
             obligations,
             effect_doc_matching,
@@ -312,12 +304,11 @@ impl<'annotations> ObligationTracker<'annotations> {
     }
 
     /// Every function carrying one of this effect's contracts, in contract
-    /// order. Seed states are built by [`Self::seed_at`].
+    /// order.
     pub fn contract_sites<'a>(
         &'a self,
         effect: &'a EffectKey,
-        routes: &'a RootRoutes<'_>,
-    ) -> impl Iterator<Item = (ContractId, FunctionId)> + 'a {
+    ) -> impl Iterator<Item = (&'a ObligationContract, FunctionId)> + 'a {
         self.contracts
             .iter()
             .filter(move |contract| &contract.effect == effect)
@@ -325,77 +316,30 @@ impl<'annotations> ObligationTracker<'annotations> {
                 contract
                     .functions
                     .iter()
-                    .map(move |&function| (contract.id, function))
-            })
-            .filter(move |&(contract, function)| {
-                self.source_site_allowed(contract, function, routes)
+                    .map(move |&function| (contract, function))
             })
     }
 
-    /// A contract site is useful only if its first invocation can enter a
-    /// selected caller. A contract without an invocation keeps its defining
-    /// crate as its source.
-    #[must_use]
-    pub fn source_site_allowed(
+    pub(crate) fn allows_transparent_edge(
         &self,
-        contract: ContractId,
-        function: FunctionId,
-        routes: &RootRoutes<'_>,
+        effect: &EffectKey,
+        edge: PropagationEdge,
+        parent: FunctionId,
     ) -> bool {
-        let Some(selected_callers) = &self.selected_callers else {
-            return true;
-        };
-        let mut pending = vec![function];
-        let mut visited = BTreeSet::new();
-        let mut has_invocation = false;
-        while let Some(current) = pending.pop() {
-            if !visited.insert(current) {
-                continue;
-            }
-            for (edge, caller) in routes.parents(current, EdgeScope::Signature) {
-                match edge {
-                    PropagationEdge::Invocation(_) => {
-                        has_invocation = true;
-                        if selected_callers[caller.index()] {
-                            return true;
-                        }
-                    }
-                    PropagationEdge::TransparentBody(_) => pending.push(caller),
-                }
-            }
-        }
-        !has_invocation
-            && self
-                .selected_definition_contracts
-                .as_ref()
-                .is_some_and(|selected| selected.contains(&contract))
+        let policy = &self.policies[effect];
+        policy.const_boundary_policy.allows(edge, self.graph)
+            && !policy.ignored_functions.contains(&parent)
+    }
+
+    pub(crate) fn caller_selected(&self, caller: FunctionId) -> bool {
+        self.selected_callers
+            .as_ref()
+            .is_none_or(|selected| selected[caller.index()])
     }
 
     #[must_use]
     pub fn contract(&self, id: ContractId) -> Option<&ObligationContract> {
         self.contracts.iter().find(|contract| contract.id == id)
-    }
-
-    fn contract_boundary(
-        &self,
-        function: FunctionId,
-        effect: &EffectKey,
-        current: Option<&ObligationState>,
-    ) -> bool {
-        if current.is_some_and(|state| {
-            !state
-                .provenance
-                .allows(self.graph, EvidenceContext::ContractBoundary)
-        }) {
-            return false;
-        }
-        let Some(contract) = self.boundary_contract(function, effect) else {
-            return false;
-        };
-        if current.is_some_and(|state| state.contract == contract && !state.crossed_invocation) {
-            return false;
-        }
-        true
     }
 
     #[must_use]
@@ -410,42 +354,21 @@ impl<'annotations> ObligationTracker<'annotations> {
     }
 
     #[must_use]
-    pub fn seed_at(
+    pub(crate) fn invocation_state(
         &self,
-        contract_id: ContractId,
-        function: FunctionId,
-        provenance: Option<EffectProvenance>,
-    ) -> Option<EffectSeed<ContractId, ObligationState>> {
-        let contract = self.contract(contract_id)?;
-        if !contract.applies_to(function) {
-            return None;
+        contract: &ObligationContract,
+        target: FunctionId,
+        caller: FunctionId,
+    ) -> ObligationState {
+        ObligationState {
+            effect: contract.effect.clone(),
+            contract: contract.id,
+            current_function: target,
+            crossed_invocation: false,
+            remaining: contract.obligations.clone(),
+            termination: None,
+            provenance: EffectProvenance::for_body_context(self.graph, caller),
         }
-        let provenance = match provenance {
-            Some(inherited) => inherited,
-            None => {
-                let annotation = self
-                    .annotations
-                    .effective_contract(self.graph, function, &contract.effect)
-                    .filter(|annotation| annotation.id() == contract_id.annotation())?;
-                EffectProvenance::for_contract(
-                    function,
-                    annotation.owner().def_path_hash.stable_crate_id(),
-                )
-            }
-        };
-        Some(EffectSeed::new(
-            contract_id,
-            function,
-            ObligationState {
-                effect: contract.effect.clone(),
-                contract: contract.id,
-                current_function: function,
-                crossed_invocation: false,
-                remaining: contract.obligations.clone(),
-                termination: None,
-                provenance,
-            },
-        ))
     }
 
     #[must_use]
@@ -516,6 +439,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         &self,
         state: &ObligationState,
         invocation: InvocationId,
+        call: Option<CallId>,
         record_markers: bool,
     ) -> Option<ObligationInvocationTransition> {
         if self.is_ignored_invocation(&state.effect, invocation) {
@@ -523,17 +447,14 @@ impl<'annotations> ObligationTracker<'annotations> {
         }
         let mut next = state.clone();
         next.termination = None;
-        let relevant_calls = self
-            .graph
-            .raw_calls_reaching(invocation, state.current_function);
         next.crossed_invocation = true;
         next.provenance
-            .cross_invocation(self.graph, invocation, state.current_function);
+            .cross_call(self.graph, invocation, state.current_function, call);
         let mut markers = Vec::new();
         let accepts_evidence = next
             .provenance
             .allows(self.graph, EvidenceContext::InvocationComment);
-        for call in relevant_calls.filter(|_| accepts_evidence) {
+        if let Some(call) = call.filter(|_| accepts_evidence) {
             for comment in self
                 .annotations
                 .comments_at_raw_call(invocation, call, &state.effect)
@@ -584,6 +505,7 @@ impl ObligationTracker<'_> {
         &self,
         state: &ObligationState,
         edge: PropagationEdge,
+        call: Option<CallId>,
     ) -> Propagation<ObligationState> {
         if self
             .policies
@@ -593,17 +515,11 @@ impl ObligationTracker<'_> {
             return Propagation::Ignore;
         }
         let mut next = if let PropagationEdge::Invocation(invocation) = edge {
-            if !state.crossed_invocation
-                && self.selected_callers.as_ref().is_some_and(|selected| {
-                    !selected[self.graph.invocation(invocation).caller().index()]
-                })
-            {
-                return Propagation::Ignore;
-            }
             if self.crosses_non_applicable_declaration(state, invocation) {
                 return Propagation::Ignore;
             }
-            let Some(transition) = self.invocation_transition(state, invocation, false) else {
+            let Some(transition) = self.invocation_transition(state, invocation, call, false)
+            else {
                 return Propagation::Ignore;
             };
             let next = transition.state;
@@ -633,37 +549,15 @@ impl ObligationTracker<'_> {
             return Propagation::Ignore;
         }
         next.current_function = parent;
-        next.provenance.enter_caller(
-            self.graph,
-            parent,
-            edge,
-            self.trusts_function(&state.effect, parent),
-        );
-        Propagation::Follow(next)
-    }
-
-    #[must_use]
-    pub fn terminate(
-        &self,
-        state: &ObligationState,
-        site: TraceSite<'_, ContractId>,
-    ) -> Option<ObligationTermination> {
-        match site {
-            TraceSite::Function(function)
-                if self.contract_boundary(function, &state.effect, Some(state)) =>
-            {
-                Some(ObligationTermination::ContractBoundary)
-            }
-            TraceSite::Invocation(_)
-                if matches!(
-                    state.termination,
-                    Some(ObligationTermination::Satisfaction(_))
-                ) =>
-            {
-                state.termination
-            }
-            TraceSite::Function(_) | TraceSite::Source(_) | TraceSite::Invocation(_) => None,
+        if state.crossed_invocation {
+            next.provenance.enter_caller(
+                self.graph,
+                parent,
+                edge,
+                self.trusts_function(&state.effect, parent),
+            );
         }
+        Propagation::Follow(next)
     }
 }
 
@@ -697,7 +591,11 @@ fn collect_obligations(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrackedOrigin {
     Concrete(ConcreteSource),
-    Contract(ContractId),
+    DocumentedInvocation {
+        contract: ContractId,
+        invocation: InvocationId,
+        call: Option<CallId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -763,48 +661,37 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
             return Vec::new();
         }
         let mut uses = Vec::new();
-        for &(node, invocation) in &trace.obligation_invocations {
+        for &(node, invocation, call) in &trace.obligation_invocations {
             let Some(state) = trace.node(node).and_then(|node| node.state().obligation()) else {
                 continue;
             };
             let Some(transition) = self
                 .obligations
-                .invocation_transition(state, invocation, true)
+                .invocation_transition(state, invocation, call, true)
             else {
                 continue;
             };
             if transition.markers.is_empty() {
                 continue;
             }
-            let mut record = |source_invocation, target| {
-                let source_calls: BTreeSet<_> = self
-                    .obligations
-                    .graph
-                    .raw_calls_reaching(source_invocation, target)
-                    .collect();
-                for &annotation in &transition.markers {
-                    uses.push(ObligationMarkerUse {
-                        annotation,
-                        effect: state.effect.clone(),
-                        invocation,
-                        source_invocation,
-                        source_calls: source_calls.clone(),
-                        node,
-                    });
-                }
+            let TrackedOrigin::DocumentedInvocation {
+                invocation: source_invocation,
+                call: source_call,
+                ..
+            } = *trace.nodes[node.index()].origin()
+            else {
+                unreachable!()
             };
-            if state.crossed_invocation {
-                let source = trace.node(node).unwrap().sites.source;
-                let Some(crate::trace::PropagatedSite {
-                    edge: PropagationEdge::Invocation(invocation),
-                    target,
-                }) = source
-                else {
-                    unreachable!("a crossed obligation retains its source invocation");
-                };
-                record(invocation, target);
-            } else {
-                record(invocation, state.current_function);
+            for annotation in transition.markers {
+                uses.push(ObligationMarkerUse {
+                    annotation,
+                    effect: state.effect.clone(),
+                    invocation,
+                    call,
+                    source_invocation,
+                    source_call,
+                    node,
+                });
             }
         }
         uses.sort();

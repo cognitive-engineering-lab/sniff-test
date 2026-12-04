@@ -74,8 +74,6 @@ use crate::source_overrides::ResolvedSourceOverrides;
 use crate::workspace::ArtifactAnalysisGraph;
 
 mod markers;
-#[cfg(test)]
-use markers::{SourceEffectGroup, obligation_effect_groups};
 use markers::{collect_marker_claims, marker_ambiguities};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -335,7 +333,6 @@ pub fn trace_selected_workspace(
                             metadata,
                             &tracked_effects[effect],
                             trace,
-                            root_function,
                             active_nodes[effect].nodes(root_function),
                             &root,
                             marker_probing,
@@ -476,7 +473,7 @@ impl<Trust: Fn(FunctionId) -> bool> RouteAttribution<Trust> {
     fn seed(&self, graph: &InvocationGraph, origin: FunctionId) -> EffectProvenance {
         match self {
             Self::Definition(_) => EffectProvenance::new(graph, origin),
-            Self::Coverage(_) => EffectProvenance::for_coverage(graph, origin),
+            Self::Coverage(_) => EffectProvenance::for_body_context(graph, origin),
         }
     }
 
@@ -620,6 +617,7 @@ fn audited_routes(
             let mut next_sites = sites;
             let mut next_distance = distance;
             let hop = PropagatedSite {
+                call: None,
                 edge,
                 target: function,
             };
@@ -897,7 +895,6 @@ fn active_node_findings(
     metadata: &EffectMetadata,
     tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
     trace: &EffectTrace,
-    root_function: crate::trace::FunctionId,
     active_nodes: &[TraceNodeId],
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
@@ -931,7 +928,6 @@ fn active_node_findings(
                     tracked,
                     metadata,
                     trace,
-                    root_function,
                     node,
                     root,
                     marker_probing,
@@ -1373,7 +1369,6 @@ fn obligation_node_findings<C>(
     tracked: &TrackedEffect<'_, '_, C>,
     metadata: &EffectMetadata,
     trace: &EffectTrace,
-    root_function: crate::trace::FunctionId,
     node: TraceNodeId,
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
@@ -1383,7 +1378,7 @@ fn obligation_node_findings<C>(
     let state = trace_node.state().obligation()?;
     let contract = tracked.obligations().contract(state.contract())?;
     let annotation = annotations.contract(contract.id().annotation())?;
-    if contract.applies_to(root_function) {
+    if !state.crossed_invocation() {
         return None;
     }
     let marker_evidence = trace_node.sites.source.and_then(|source| {
@@ -1394,7 +1389,9 @@ fn obligation_node_findings<C>(
             artifact,
             graph,
             Some(invocation),
-            graph.raw_calls_reaching(invocation, source.target),
+            graph
+                .raw_calls_reaching(invocation, source.target)
+                .filter(|id| source.call.is_none_or(|call| call == *id)),
             AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
             marker_probing,
         )
@@ -1658,7 +1655,7 @@ fn missing_body_reasons(
                 .copied()
                 .filter_map(|root| {
                     let source = graph.function(target.function)?;
-                    let mut provenance = EffectProvenance::for_coverage(graph, source);
+                    let mut provenance = EffectProvenance::for_body_context(graph, source);
                     if let Some(invocation) = graph.invocation_for_raw_call(body.function, call.id)
                     {
                         provenance.cross_invocation(graph, invocation, source);
@@ -1809,7 +1806,7 @@ impl<'a> SiteRenderer<'a> {
                 let target = graph.stable_function(site.target);
                 match site.edge {
                     PropagationEdge::Invocation(invocation) => {
-                        let edge = graph.source_edge(invocation, site.target)?;
+                        let edge = graph.call_edge(invocation, site.target, site.call)?;
                         let caller = graph.stable_function(graph.caller(invocation));
                         let mut presentation =
                             render_call_site(artifact, caller, edge, self.can_contain);

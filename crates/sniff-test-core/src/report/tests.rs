@@ -471,7 +471,12 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
             .collect::<BTreeSet<_>>();
         let contract_seeds = trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| {
+                matches!(
+                    node.origin(),
+                    super::TrackedOrigin::DocumentedInvocation { .. }
+                )
+            })
             .count();
         (callers, contract_seeds)
     };
@@ -502,7 +507,10 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
         &graph,
         &[graph.function(documented).expect("contract root")],
     );
-    assert!(trace_sources(Some(vec![String::from("leaf")]), &uncalled).1 > 0);
+    assert_eq!(
+        trace_sources(Some(vec![String::from("leaf")]), &uncalled).1,
+        0
+    );
     assert_eq!(
         trace_sources(Some(vec![String::from("app")]), &uncalled).1,
         0
@@ -522,7 +530,10 @@ fn documented_operation_stops_at_contract_and_only_obligation_reaches_caller() {
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ))
             .count(),
         2,
     );
@@ -570,7 +581,10 @@ fn locally_justified_operation_still_exposes_documented_contract() {
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ))
             .count(),
         2
     );
@@ -582,50 +596,61 @@ fn documented_contract_without_an_operation_still_gets_a_seed() {
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ))
             .count(),
         2
     );
 }
 
 #[test]
-fn caller_contract_stops_prior_obligation_and_starts_its_own() {
+fn uncalled_root_contract_stops_the_incoming_obligation() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::CallerContract);
     assert!(trace.handled().any(|handled| matches!(
-        handled.termination(),
-        super::TrackedTermination::Obligation(
-            crate::effects::obligation::ObligationTermination::ContractBoundary
+        (handled.origin(), handled.termination()),
+        (
+            super::TrackedOrigin::DocumentedInvocation { .. },
+            super::TrackedTermination::ContractBoundary
         )
     )));
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ))
             .count(),
-        3
+        2
     );
 }
 
 #[test]
-fn independent_contract_reaches_caller_contract_before_its_seed() {
+fn documentation_only_call_stops_at_the_callers_contract() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::DocumentationChain);
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ))
             .count(),
-        3,
+        2,
     );
     assert!(trace.handled().any(|handled| matches!(
-        handled.termination(),
-        super::TrackedTermination::Obligation(
-            crate::effects::obligation::ObligationTermination::ContractBoundary
+        (handled.origin(), handled.termination()),
+        (
+            super::TrackedOrigin::DocumentedInvocation { .. },
+            super::TrackedTermination::ContractBoundary
         )
     )));
 }
 
 #[test]
-fn distinct_operations_share_equivalent_contract_handoff() {
+fn distinct_operations_stop_at_one_contract() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::DistinctOperations);
     assert_eq!(
         trace
@@ -640,10 +665,10 @@ fn distinct_operations_share_equivalent_contract_handoff() {
     assert_eq!(
         trace
             .nodes()
-            .filter(
-                |node| matches!(node.origin(), super::TrackedOrigin::Contract(_))
-                    && node.sites == crate::trace::PropagationSites::default()
-            )
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ) && node.sites == crate::trace::PropagationSites::default())
             .count(),
         1
     );
@@ -662,7 +687,10 @@ fn many_operations_share_one_documentation_traversal() {
     assert_eq!(
         trace
             .nodes()
-            .filter(|node| matches!(node.origin(), super::TrackedOrigin::Contract(_)))
+            .filter(|node| matches!(
+                node.origin(),
+                super::TrackedOrigin::DocumentedInvocation { .. }
+            ))
             .count(),
         2
     );
@@ -670,7 +698,7 @@ fn many_operations_share_one_documentation_traversal() {
 }
 
 #[test]
-fn concrete_handoffs_share_the_contract_owners_state() {
+fn documented_call_starts_with_its_callers_provenance() {
     use std::collections::BTreeSet;
 
     for (scenario, effective_crates) in [
@@ -684,7 +712,7 @@ fn concrete_handoffs_share_the_contract_owners_state() {
         ),
     ] {
         let (trace, _) = contract_boundary_trace(scenario);
-        let handoffs = trace
+        let stops = trace
             .handled()
             .filter(|handled| {
                 matches!(
@@ -694,8 +722,8 @@ fn concrete_handoffs_share_the_contract_owners_state() {
             })
             .map(|handled| handled.node().unwrap())
             .collect::<Vec<_>>();
-        assert_eq!(handoffs.len(), 2);
-        let incoming = handoffs
+        assert_eq!(stops.len(), 2);
+        let incoming = stops
             .iter()
             .map(|&node| {
                 let super::TrackedState::Concrete(state) = trace.node(node).unwrap().state() else {
@@ -724,7 +752,13 @@ fn concrete_handoffs_share_the_contract_owners_state() {
         let start = starts[0];
         let provenance = start.state().obligation().unwrap().provenance();
         assert_eq!(provenance.effective_crate(), 9_970);
-        assert_eq!(provenance.origin, start.function());
+        assert_eq!(
+            provenance.origin,
+            trace
+                .node(trace.escaped().next().unwrap().1)
+                .unwrap()
+                .function()
+        );
     }
 }
 
@@ -753,38 +787,25 @@ fn recursive_obligation_callers_only_stop_on_repeated_state() {
 }
 
 #[test]
-fn contract_cycle_keeps_stage_two_handoff_lineage() {
+fn contract_cycle_has_two_finite_invocation_origins() {
     let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::ContractCycle);
     assert!(trace.handled().any(|handled| matches!(
-        handled.termination(),
-        super::TrackedTermination::Obligation(
-            crate::effects::obligation::ObligationTermination::ContractBoundary
+        (handled.origin(), handled.termination()),
+        (
+            super::TrackedOrigin::DocumentedInvocation { .. },
+            super::TrackedTermination::ContractBoundary
         )
     )));
     assert!(trace.nodes().count() < 100);
-    let starts: Vec<_> = trace
+    let origins: std::collections::HashSet<_> = trace
         .nodes()
-        .filter(|node| node.sites == crate::trace::PropagationSites::default())
-        .filter_map(|node| node.state().obligation())
-        .collect();
-    let inherited = trace
-        .handled()
-        .find_map(|handled| {
-            matches!(
-                handled.termination(),
-                super::TrackedTermination::Obligation(
-                    crate::effects::obligation::ObligationTermination::ContractBoundary
-                )
-            )
-            .then_some(handled.node().unwrap())
+        .filter_map(|node| match node.origin() {
+            super::TrackedOrigin::DocumentedInvocation { invocation, .. } => Some(invocation),
+            _ => None,
         })
-        .unwrap();
-    let prior = trace.node(inherited).unwrap().state().obligation().unwrap();
-    assert!(
-        starts
-            .iter()
-            .any(|state| state.provenance() == prior.provenance())
-    );
+        .collect();
+    assert_eq!(origins.len(), 2);
+    assert_eq!(trace.escaped().count(), 0);
     assert_eq!(trace.unknown().count(), 0);
 }
 
@@ -855,7 +876,6 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         &EffectMetadata::of::<Allocation>(),
         &tracked,
         &trace,
-        graph.function(root).expect("root function"),
         super::ActiveRootNodeIndex::new(
             &trace,
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
@@ -971,7 +991,6 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
             &EffectMetadata::of::<Allocation>(),
             &tracked,
             &trace,
-            graph.function(root).expect("root function"),
             super::ActiveRootNodeIndex::new(
                 &trace,
                 &crate::trace::RootRoutes::new(
@@ -2465,7 +2484,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
     let routes = RootRoutes::new(&graph, &[root_id]);
     let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
     assert_eq!(trace.unknown().count(), 0);
-    assert_eq!(trace.nodes().len(), 14); // Seed, three source call sites, ten findings.
+    assert_eq!(trace.nodes().len(), 17); // Four originating calls, three open calls, ten root states.
     let uses = tracked.obligation_marker_uses(&trace);
     let upstream = graph.invocation_for_raw_call(root, CallId::new(2)).unwrap();
     let sources: Vec<_> = uses
@@ -2482,7 +2501,6 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
         &EffectMetadata::of::<Safety>(),
         &tracked,
         &trace,
-        root_id,
         super::ActiveRootNodeIndex::new(&trace, &routes, graph.function_count()).nodes(root_id),
         &InterpretationRoot {
             function: root,
@@ -2679,24 +2697,11 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         comments.contract_count(&super::ReportEffect::Safety.key()),
         1
     );
-    assert_eq!(uses.len(), 1, "marker uses: {uses:#?}");
-    assert_eq!(
-        uses[0].source_calls().collect::<Vec<_>>(),
-        vec![CallId::new(0), CallId::new(1)],
-    );
-    assert_eq!(
-        super::obligation_effect_groups(
-            &graph,
-            concrete_effects.get(&safety_key),
-            &safety_key,
-            uses[0].source_invocation(),
-            uses[0].source_calls(),
-        ),
-        vec![
-            super::SourceEffectGroup::Invocation(uses[0].source_invocation(), CallId::new(0),),
-            super::SourceEffectGroup::Invocation(uses[0].source_invocation(), CallId::new(1),),
-        ],
-    );
+    let calls: Vec<_> = uses
+        .iter()
+        .map(|usage| usage.source_calls().collect::<Vec<_>>())
+        .collect();
+    assert_eq!(calls, [vec![CallId::new(0)], vec![CallId::new(1)]]);
     let claims = super::collect_marker_claims(
         &artifact,
         &graph,
@@ -3329,16 +3334,12 @@ fn report_root_does_not_owe_or_duplicate_effective_trait_contracts() {
     let contract = obligations
         .boundary_contract(implementation_graph, &key)
         .unwrap();
-    let seed = obligations
-        .seed_at(contract, implementation_graph, None)
-        .unwrap();
     assert_eq!(
-        seed.state.provenance().effective_crate(),
-        declaration.def_path_hash.stable_crate_id(),
-    );
-    assert_ne!(
-        seed.state.provenance().effective_crate(),
-        implementation.def_path_hash.stable_crate_id(),
+        contract.annotation(),
+        annotations
+            .effective_contract(&graph, implementation_graph, &key)
+            .unwrap()
+            .id()
     );
     let mut config = crate::config::test_config();
     config.analysis.marker_probing = MarkerProbing::SourceCallsite;
@@ -4383,18 +4384,19 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
         let seeds = concrete.sources().collect::<Vec<_>>();
         assert_eq!(seeds.len(), 2, "guarantees must not delete source facts");
         for (index, seed) in seeds.iter().enumerate() {
-            let result = concrete.propagate(&seed.state, edge(executor));
+            let result = concrete.propagate(&seed.state, edge(executor), Some(CallId::new(0)));
             assert_eq!(
                 matches!(result, Propagation::Ignore),
                 index == 0 && !mixed_routes
             );
-            let Propagation::Follow(manual_state) = concrete.propagate(&seed.state, edge(manual))
+            let Propagation::Follow(manual_state) =
+                concrete.propagate(&seed.state, edge(manual), Some(CallId::new(0)))
             else {
                 panic!("manual polling must preserve every operation");
             };
             assert!(
                 matches!(
-                    concrete.propagate(&manual_state, edge(outer_executor)),
+                    concrete.propagate(&manual_state, edge(outer_executor), Some(CallId::new(0))),
                     Propagation::Follow(_)
                 ),
                 "executor guarantee must not hide nested manual polling"
@@ -4473,7 +4475,7 @@ fn marker_ambiguity_compares_header_count_with_distinct_groups() {
 }
 
 #[test]
-fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
+fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
     use crate::effects::obligation::{TrackedEffect, TrackedState};
     use crate::trace::RootRoutes;
 
@@ -4575,11 +4577,15 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             None,
         );
         let expected_origin = if documented {
-            graph.function(intermediate).unwrap()
+            graph.function(boundary).unwrap()
         } else {
             origin_id
         };
         for function in [root_id, graph.function(boundary).unwrap()] {
+            if documented && function == root_id {
+                assert!(!trace.nodes().any(|node| node.function() == root_id));
+                continue;
+            }
             assert!(trace.nodes().any(|node| {
                 let provenance = match node.state() {
                     TrackedState::Concrete(state) => state.provenance(),
@@ -4589,7 +4595,7 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
             }));
         }
         if documented {
-            let handoff = trace
+            let stop = trace
                 .handled()
                 .find(|handled| {
                     matches!(
@@ -4598,10 +4604,9 @@ fn untrusted_body_replaces_origin_provenance_across_contract_handoff() {
                     )
                 })
                 .unwrap();
-            let TrackedState::Concrete(source) =
-                trace.node(handoff.node().unwrap()).unwrap().state()
+            let TrackedState::Concrete(source) = trace.node(stop.node().unwrap()).unwrap().state()
             else {
-                panic!("expected concrete handoff");
+                panic!("expected concrete contract boundary");
             };
             assert_eq!(source.provenance().origin, origin_id);
         }
@@ -4825,15 +4830,10 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                             })
                     });
                     assert!(
-                        escaped_entry,
+                        escaped_entry == (!documented || consumer == 101),
                         "consumer={consumer}, documented={documented}, effect={effect_name}"
                     );
-                    // Neither trusted function covers the source crate.
-                    assert!(
-                        trace
-                            .nodes()
-                            .any(|node| node.function() == graph.function(entry).unwrap())
-                    );
+
                     let path = super::path_from_root_until(
                         &artifact,
                         &graph,
@@ -4863,11 +4863,25 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                     assert_eq!(provenance.origin, source_id);
                     assert!(provenance.allows(&graph, EvidenceContext::SourceComment));
                     for node in trace.nodes() {
-                        let origin = match node.state() {
-                            TrackedState::Concrete(s) => s.provenance().origin,
-                            TrackedState::Obligation(s) => s.provenance().origin,
-                        };
-                        assert_eq!(origin, source_id);
+                        match (node.origin(), node.state()) {
+                            (
+                                super::TrackedOrigin::DocumentedInvocation { invocation, .. },
+                                TrackedState::Obligation(state),
+                            ) => {
+                                let caller = graph.caller(*invocation);
+                                assert_eq!(state.provenance().origin, caller);
+                                if !state.crossed_invocation() {
+                                    assert_eq!(
+                                        state.provenance().effective_crate(),
+                                        graph.body_context(caller)
+                                    );
+                                }
+                            }
+                            (_, TrackedState::Concrete(state)) => {
+                                assert_eq!(state.provenance().origin, source_id)
+                            }
+                            _ => panic!("inconsistent occurrence state"),
+                        }
                     }
                 }
             }
@@ -5028,7 +5042,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
 }
 
 #[test]
-fn trusted_report_roots_discharge_implementation_and_export_their_own_contracts() {
+fn uncalled_trusted_root_discharges_its_implementation() {
     use crate::effects::obligation::TrackedEffect;
     use crate::trace::RootRoutes;
     for documented in [false, true] {
@@ -5083,7 +5097,7 @@ fn trusted_report_roots_discharge_implementation_and_export_their_own_contracts(
             &RootRoutes::new(&graph, &[root]),
             None,
         );
-        assert_eq!(trace.escaped().count(), usize::from(documented));
+        assert_eq!(trace.escaped().count(), 0);
         assert!(trace.unknown().next().is_none());
         assert!(trace.handled().next().is_some());
     }

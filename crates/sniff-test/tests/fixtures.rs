@@ -218,7 +218,7 @@ fixture_cases! {
         std_trait_impl_glob => Case::new();
     }
     "std_collection_init" => {
-        std_collection_init => Case::new();
+        std_collection_init => Case::new().denied();
     }
     "unsafe_ops" => {
         unsafe_ops => Case::new();
@@ -515,6 +515,47 @@ fn file_effect() {
         );
     }
     assert!(findings.iter().all(|finding| finding["effect"] == "file"));
+}
+
+#[test]
+fn occurrence_propagation() {
+    let messages = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "occurrence_propagation",
+        "occurrence_propagation",
+        &Case::new(),
+    );
+    let findings = messages[0]["findings"].as_array().unwrap();
+    let at = |name: &str| {
+        findings
+            .iter()
+            .filter(|finding| finding["root"] == format!("occurrence_propagation::{name}"))
+            .collect::<Vec<_>>()
+    };
+    assert!(at("outer").is_empty());
+    let outer = at("calls_outer");
+    assert_eq!(outer.len(), 1, "{findings:#?}");
+    assert_eq!(outer[0]["target"], "occurrence_propagation::outer");
+    assert!(
+        outer[0]["span"]
+            .as_str()
+            .unwrap()
+            .starts_with("src/lib.rs:25:")
+    );
+    let diamond = at("calls_diamond");
+    assert_eq!(diamond.len(), 2, "{findings:#?}");
+    let missing: BTreeSet<_> = diamond
+        .iter()
+        .map(|finding| {
+            let requirements = finding["missing-requirements"].as_array().unwrap();
+            assert_eq!(requirements.len(), 1);
+            requirements[0].as_str().unwrap().split(':').next().unwrap()
+        })
+        .collect();
+    assert_eq!(missing, BTreeSet::from(["nonzero", "positive"]));
+    assert_eq!(at("calls_repeated").len(), 1, "{findings:#?}");
 }
 
 #[test]

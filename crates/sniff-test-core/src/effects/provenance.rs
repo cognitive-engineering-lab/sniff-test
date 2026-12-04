@@ -51,15 +51,7 @@ impl EffectProvenance {
         }
     }
 
-    pub(crate) fn for_contract(function: FunctionId, owner_crate: u64) -> Self {
-        Self {
-            origin: function,
-            effective_crate: owner_crate,
-            pending_callbacks: Vec::new(),
-        }
-    }
-
-    pub(crate) fn for_coverage(graph: &InvocationGraph, origin: FunctionId) -> Self {
+    pub(crate) fn for_body_context(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             origin,
             effective_crate: graph.body_context(origin),
@@ -78,16 +70,25 @@ impl EffectProvenance {
         invocation: InvocationId,
         callee: FunctionId,
     ) {
+        self.cross_call(graph, invocation, callee, None);
+    }
+
+    pub(crate) fn cross_call(
+        &mut self,
+        graph: &InvocationGraph,
+        invocation: InvocationId,
+        callee: FunctionId,
+        call: Option<crate::artifact::CallId>,
+    ) {
         let site = graph.invocation(invocation);
         if self.pending_callbacks.is_empty() && !site.invokes_callable_parameter() {
             return;
         }
         let owner = graph.stable_function(site.caller()).def_path_hash;
         let raw_calls = graph.raw_calls_reaching(invocation, callee);
-        let routes = graph
-            .source_edges(invocation)
-            .iter()
-            .filter(|edge| raw_calls.clone().any(|id| id == edge.id));
+        let routes = graph.source_edges(invocation).iter().filter(|edge| {
+            call.is_none_or(|id| id == edge.id) && raw_calls.clone().any(|id| id == edge.id)
+        });
         if routes.clone().next().is_none() && site.invokes_callable_parameter() {
             self.pending_callbacks = vec![CallbackBoundary::Unknown];
             return;

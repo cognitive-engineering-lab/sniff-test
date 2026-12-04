@@ -23,5 +23,97 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:10:17: 10:25"
+  },
+  {
+    "anchor-span": "src/lib.rs:12:1: 12:2",
+    "containment-span": "src/lib.rs:12:1: 12:2",
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "<alloc::vec::Vec<T, A> as core::ops::drop::Drop>::drop",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::ptr::drop_in_place` with a documented `# Safety` obligation in toolchain crate `alloc`: no usable span was available for marker association",
+    "root": "safety_macro_ignores::format_and_dereference",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:3:1: 3:42",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:4254:13: 4254:91",
+    "target": "core::ptr::drop_in_place"
+  },
+  {
+    "anchor-span": "src/lib.rs:12:1: 12:2",
+    "containment-span": "src/lib.rs:12:1: 12:2",
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "<alloc::vec::Vec<T, A> as core::ops::drop::Drop>::drop",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::ptr::drop_in_place` with a documented `# Safety` obligation in toolchain crate `alloc`: no usable span was available for marker association",
+    "root": "safety_macro_ignores::format_and_dereference",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:3:1: 3:42",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:4254:13: 4254:91",
+    "target": "core::ptr::drop_in_place"
+  },
+  {
+    "anchor-span": "src/lib.rs:5:13: 5:43",
+    "containment-span": "src/lib.rs:5:13: 5:43",
+    "effect": "panic",
+    "finding": "documented-obligation",
+    "function": "<alloc::string::String as core::fmt::Write>::write_str",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// PANIC:` justification for call to `alloc::string::String::push_str` with a documented `# Panics` obligation in toolchain crate `alloc`: no usable span was available for marker association",
+    "root": "safety_macro_ignores::format_and_dereference",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:3:1: 3:42",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/string.rs:3345:9: 3345:25",
+    "target": "alloc::string::String::push_str"
+  },
+  {
+    "anchor-span": "src/lib.rs:6:31: 6:32",
+    "containment-span": "src/lib.rs:6:31: 6:32",
+    "effect": "safety",
+    "finding": "documented-obligation",
+    "function": "<alloc::vec::Vec<T, A> as core::ops::drop::Drop>::drop",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "alloc",
+      "scope": "toolchain"
+    },
+    "reason": "could not verify `// SAFETY:` justification for call to `core::ptr::drop_in_place` with a documented `# Safety` obligation in toolchain crate `alloc`: no usable span was available for marker association",
+    "root": "safety_macro_ignores::format_and_dereference",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:3:1: 3:42",
+    "source-evidence": {
+      "reason": "no-usable-source-span",
+      "status": "unverified"
+    },
+    "span": "[SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:4254:13: 4254:91",
+    "target": "core::ptr::drop_in_place"
   }
 ]

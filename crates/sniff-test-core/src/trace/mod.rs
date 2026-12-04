@@ -1,9 +1,8 @@
 //! Concrete and documentation-obligation propagation over the invocation graph.
 //!
 //! A forward walk from the report roots ([`RootRoutes`]) bounds the search.
-//! Tracing then runs a concrete pass and a documentation pass over those
-//! routes. Concrete handoffs start with the contract's provenance.
-//! Handoffs within the documentation pass retain the incoming provenance.
+//! One worklist follows concrete operations and documented invocations back to
+//! callers. Each documented invocation starts in its caller's body context.
 
 mod effect;
 mod graph;

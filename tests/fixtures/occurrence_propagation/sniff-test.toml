@@ -1,0 +1,5 @@
+[analysis]
+effect-doc-matching = "exact"
+
+[compiler]
+inline-mir = "off"

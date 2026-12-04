@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::artifact::CallId;
 use crate::trace::{EffectTrace, FunctionId, TerminationSite, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex};
@@ -56,6 +57,7 @@ pub(super) enum MarkerWitness {
     },
     Obligation {
         source: crate::trace::InvocationId,
+        call: Option<CallId>,
         effect: EffectKey,
         invocation: crate::trace::InvocationId,
         node: TraceNodeId,
@@ -67,6 +69,7 @@ pub(super) enum MarkerTraceSite {
     Source,
     Invocation {
         invocation: crate::trace::InvocationId,
+        call: Option<CallId>,
         node: TraceNodeId,
     },
 }
@@ -232,6 +235,7 @@ pub(super) fn collect_marker_claims(
             );
             let witness = MarkerWitness::Obligation {
                 source: source_invocation,
+                call: usage.call,
                 effect: effect.clone(),
                 invocation: usage.invocation(),
                 node: usage.node(),
@@ -313,7 +317,11 @@ fn marker_projection(
                 )?;
                 (graph.stable_function(endpoint), route)
             }
-            MarkerTraceSite::Invocation { invocation, node } => {
+            MarkerTraceSite::Invocation {
+                invocation,
+                node,
+                call,
+            } => {
                 let concrete = concrete_effects.get(effect)?;
                 let effect_trace = traces.get(effect)?;
                 marker_invocation_projection(
@@ -323,6 +331,7 @@ fn marker_projection(
                     root_function,
                     *invocation,
                     *node,
+                    *call,
                     renderer,
                     MarkerTraversalPolicy {
                         provenance: match effect_trace.node(*node)?.state() {
@@ -342,6 +351,7 @@ fn marker_projection(
         },
         MarkerWitness::Obligation {
             source: _,
+            call,
             effect,
             invocation,
             node,
@@ -355,6 +365,7 @@ fn marker_projection(
                 root_function,
                 *invocation,
                 *node,
+                *call,
                 effect,
                 renderer,
             )?
@@ -382,7 +393,8 @@ fn marker_projection(
 fn marker_trace_site(site: &TerminationSite, node: Option<TraceNodeId>) -> Option<MarkerTraceSite> {
     match site {
         TerminationSite::Source(_) => Some(MarkerTraceSite::Source),
-        TerminationSite::Invocation(invocation) => Some(MarkerTraceSite::Invocation {
+        TerminationSite::Invocation { invocation, call } => Some(MarkerTraceSite::Invocation {
+            call: *call,
             invocation: *invocation,
             node: node?,
         }),
@@ -402,6 +414,7 @@ fn obligation_marker_projection(
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
+    call: Option<CallId>,
     effect: &EffectKey,
     renderer: &mut SiteRenderer<'_>,
 ) -> Option<(StableFunctionId, AuditedRoute)> {
@@ -413,6 +426,7 @@ fn obligation_marker_projection(
         root_function,
         invocation,
         node,
+        call,
         renderer,
         MarkerTraversalPolicy {
             provenance: state.provenance().clone(),
@@ -437,6 +451,7 @@ fn marker_invocation_projection(
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
+    call: Option<CallId>,
     renderer: &mut SiteRenderer<'_>,
     policy: MarkerTraversalPolicy<
         impl Fn(FunctionId, &EffectProvenance) -> bool,
@@ -446,12 +461,19 @@ fn marker_invocation_projection(
 ) -> Option<(StableFunctionId, AuditedRoute)> {
     let function = graph.invocation(invocation).caller();
     let mut provenance = policy.provenance;
-    provenance.enter_caller(
-        graph,
-        function,
-        crate::trace::PropagationEdge::Invocation(invocation),
-        (policy.is_trusted_definition)(function),
-    );
+    let trace_node = effect_trace.node(node)?;
+    if trace_node
+        .state()
+        .obligation()
+        .is_none_or(|state| state.crossed_invocation())
+    {
+        provenance.enter_caller(
+            graph,
+            function,
+            crate::trace::PropagationEdge::Invocation(invocation),
+            (policy.is_trusted_definition)(function),
+        );
+    }
     let mut route = path_from_root_until(
         artifact,
         graph,
@@ -464,7 +486,7 @@ fn marker_invocation_projection(
         renderer,
     )?;
     let target = effect_trace.node(node)?.function();
-    let edge = graph.source_edge(invocation, target)?;
+    let edge = graph.call_edge(invocation, target, call)?;
     let caller = graph.stable_function(function);
     renderer.set_call_source(artifact, caller, edge, &mut route.sites);
     route.distance += edge.macro_expansions.len() + 1;

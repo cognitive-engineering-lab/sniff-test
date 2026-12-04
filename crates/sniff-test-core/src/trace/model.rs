@@ -15,6 +15,7 @@ impl TraceNodeId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PropagatedSite {
     pub edge: PropagationEdge,
+    pub call: Option<crate::artifact::CallId>,
     pub target: FunctionId,
 }
 
@@ -57,7 +58,10 @@ impl TraceNode {
 pub enum TerminationSite {
     Source(TrackedOrigin),
     Function(FunctionId),
-    Invocation(crate::trace::InvocationId),
+    Invocation {
+        invocation: InvocationId,
+        call: Option<crate::artifact::CallId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,7 +144,8 @@ pub enum TraceOutcome {
 pub struct EffectTrace {
     pub(crate) nodes: Vec<TraceNode>,
     /// Invocations where at least one marker consumed an obligation.
-    pub(crate) obligation_invocations: Vec<(TraceNodeId, InvocationId)>,
+    pub(crate) obligation_invocations:
+        Vec<(TraceNodeId, InvocationId, Option<crate::artifact::CallId>)>,
     pub(crate) handled: Vec<HandledTrace>,
     pub(crate) escaped: Vec<(TrackedOrigin, TraceNodeId)>,
     pub(crate) unknown: Vec<UnknownTrace>,
