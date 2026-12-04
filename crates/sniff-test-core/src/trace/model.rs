@@ -130,16 +130,6 @@ impl UnknownTrace {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TraceOutcome {
-    Handled(TrackedOrigin),
-    Escaped(TrackedOrigin),
-    Unknown {
-        origin: TrackedOrigin,
-        boundary: UnknownBoundary,
-    },
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct EffectTrace {
     pub(crate) nodes: Vec<TraceNode>,
@@ -149,7 +139,6 @@ pub struct EffectTrace {
     pub(crate) handled: Vec<HandledTrace>,
     pub(crate) escaped: Vec<(TrackedOrigin, TraceNodeId)>,
     pub(crate) unknown: Vec<UnknownTrace>,
-    pub(crate) outcomes: Vec<TraceOutcome>,
 }
 
 impl EffectTrace {
@@ -176,10 +165,5 @@ impl EffectTrace {
     #[must_use]
     pub fn unknown(&self) -> impl ExactSizeIterator<Item = &UnknownTrace> {
         self.unknown.iter()
-    }
-
-    #[must_use]
-    pub fn outcomes(&self) -> impl ExactSizeIterator<Item = TraceOutcome> + '_ {
-        self.outcomes.iter().cloned()
     }
 }

@@ -612,6 +612,14 @@ impl TrackedState {
             Self::Obligation(state) => Some(state),
         }
     }
+
+    #[must_use]
+    pub fn provenance(&self) -> &EffectProvenance {
+        match self {
+            Self::Concrete(state) => state.provenance(),
+            Self::Obligation(state) => state.provenance(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -619,6 +627,16 @@ pub enum TrackedTermination {
     Concrete(ConcreteTermination),
     Obligation(ObligationTermination),
     ContractBoundary,
+}
+
+impl TrackedTermination {
+    #[must_use]
+    pub const fn trusted_boundary(state: &TrackedState) -> Self {
+        match state {
+            TrackedState::Concrete(_) => Self::Concrete(ConcreteTermination::TrustedBoundary),
+            TrackedState::Obligation(_) => Self::Obligation(ObligationTermination::TrustedBoundary),
+        }
+    }
 }
 
 /// One effect-domain trace containing both compiler-discovered operations and
