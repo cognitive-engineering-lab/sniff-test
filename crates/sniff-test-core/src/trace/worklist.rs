@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 
-use crate::artifact::{CallId, EffectKey};
+use crate::artifact::EffectKey;
 use crate::compiler::invocations::InvocationGraph;
 use crate::effects::concrete::{ConcreteEffect, ConcreteEffectState};
 use crate::effects::obligation::{
@@ -180,20 +180,18 @@ impl Tracer<'_, '_, '_, '_> {
                 let state = self
                     .obligations
                     .intern(obligations.invocation_state(contract, target, caller));
-                for call in self.graph.call_occurrences(invocation, target) {
-                    let origin = TrackedOrigin::DocumentedInvocation {
-                        contract: contract.id(),
-                        invocation,
-                        call,
-                    };
-                    for root in routes.roots_for(caller, EdgeScope::Body) {
-                        self.enqueue(
-                            origin,
-                            (target, root),
-                            TrackedState::Obligation(Arc::clone(&state)),
-                            PropagationSites::default(),
-                        );
-                    }
+
+                let origin = TrackedOrigin::DocumentedInvocation {
+                    contract: contract.id(),
+                    invocation,
+                };
+                for root in routes.roots_for(caller, EdgeScope::Body) {
+                    self.enqueue(
+                        origin,
+                        (target, root),
+                        TrackedState::Obligation(Arc::clone(&state)),
+                        PropagationSites::default(),
+                    );
                 }
             }
         }
@@ -202,9 +200,7 @@ impl Tracer<'_, '_, '_, '_> {
     fn visit(&mut self, node: TraceNodeId) {
         let current = &self.trace.nodes[node.index()];
         let (origin, function) = (*current.origin(), current.function());
-        if let TrackedOrigin::DocumentedInvocation {
-            invocation, call, ..
-        } = origin
+        if let TrackedOrigin::DocumentedInvocation { invocation, .. } = origin
             && current
                 .state()
                 .obligation()
@@ -215,7 +211,6 @@ impl Tracer<'_, '_, '_, '_> {
                 invocation,
                 self.graph.caller(invocation),
                 EdgeScope::Signature,
-                call,
             );
             return;
         }
@@ -273,9 +268,7 @@ impl Tracer<'_, '_, '_, '_> {
             return;
         }
         for (edge, parent) in parents {
-            for call in self.graph.call_occurrences(edge, function) {
-                self.step(node, edge, parent, scope, call);
-            }
+            self.step(node, edge, parent, scope);
         }
     }
 
@@ -285,8 +278,8 @@ impl Tracer<'_, '_, '_, '_> {
         edge: InvocationId,
         parent: FunctionId,
         scope: EdgeScope,
-        call: Option<CallId>,
     ) {
+        let call = Some(self.graph.invocation(edge).edge().id);
         let current = &self.trace.nodes[node.index()];
         let (origin, function, root, sites) = (
             *current.origin(),
@@ -336,14 +329,12 @@ impl Tracer<'_, '_, '_, '_> {
         site: PropagatedSite,
         scope: EdgeScope,
     ) -> PropagationSites {
-        let PropagatedSite { edge, target, call } = site;
+        let edge = site.edge;
         let signature = scope == EdgeScope::Signature;
         if signature {
             sites.source.get_or_insert(site);
         }
-        let Some(call) = self.graph.call_edge(edge, target, call) else {
-            return sites;
-        };
+        let call = self.graph.invocation(edge).edge();
         if self.can_contain.is_some_and(|check| {
             check(self.graph.stable_function(self.graph.caller(edge)), call.id)
         }) {

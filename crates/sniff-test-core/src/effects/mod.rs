@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::marker::PhantomData;
 
+use crate::artifact::EffectKey;
 #[cfg(test)]
 use crate::artifact::{AnnotationFactKind, AnnotationRole};
-use crate::artifact::{CallFact, EffectKey, FunctionTargetFact};
 use serde::{Deserialize, Serialize};
 
 use crate::config::EffectConfig;
@@ -329,33 +329,6 @@ impl EffectSelection {
 impl Default for EffectSelection {
     fn default() -> Self {
         Self::all()
-    }
-}
-
-/// One raw call branch that actually produced an invocation-level effect.
-///
-/// Several rustc edges can share one source [`crate::trace::InvocationId`].
-/// The engine keeps that source identity grouped, while reporting uses these
-/// branches to avoid borrowing an unrelated target, span, or contract.
-#[derive(Clone, Debug)]
-pub struct InvocationSourceBranch {
-    edge: CallFact,
-    target: Option<FunctionTargetFact>,
-}
-
-impl InvocationSourceBranch {
-    pub(super) fn new(edge: CallFact, target: Option<FunctionTargetFact>) -> Self {
-        Self { edge, target }
-    }
-
-    #[must_use]
-    pub const fn edge(&self) -> &CallFact {
-        &self.edge
-    }
-
-    #[must_use]
-    pub const fn target(&self) -> Option<&FunctionTargetFact> {
-        self.target.as_ref()
     }
 }
 

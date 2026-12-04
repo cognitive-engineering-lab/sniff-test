@@ -238,14 +238,12 @@ fn surviving_sites(
                 .function_targets()
                 .chain(invocation.declaration_targets())
             {
-                let replaces = graph
-                    .source_edge(id, target)
-                    .is_some_and(|call| match role {
-                        SiteRole::Anchor => true,
-                        SiteRole::Containment => {
-                            can_contain(graph.stable_function(caller), call.id)
-                        }
-                    });
+                let replaces = match role {
+                    SiteRole::Anchor => true,
+                    SiteRole::Containment => {
+                        can_contain(graph.stable_function(caller), invocation.edge().id)
+                    }
+                };
                 if !replaces {
                     admit(target);
                 }

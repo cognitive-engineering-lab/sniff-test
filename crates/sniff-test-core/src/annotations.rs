@@ -535,17 +535,14 @@ impl AnnotationIndex {
         let original_count = site_comments.comments.len();
         for position in 0..original_count {
             let comment = site_comments.comments[position].clone();
-            let AnnotationTarget::Invocation { invocation, call } = comment.target else {
+            let AnnotationTarget::Invocation { invocation, .. } = comment.target else {
                 continue;
             };
             for alias in graph.invocation_aliases(invocation) {
-                let Some(projected_call) = graph.projected_raw_call(invocation, call, alias) else {
-                    continue;
-                };
                 let mut projected = comment.clone();
                 projected.target = AnnotationTarget::Invocation {
                     invocation: alias,
-                    call: projected_call,
+                    call: graph.invocation(alias).edge().id,
                 };
                 site_comments.push(projected);
             }

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use crate::trace::{FunctionId, InvocationId};
 
@@ -12,7 +12,7 @@ use crate::artifact::{
 };
 use crate::namespace::StableDefPathHash;
 
-/// A source-level invocation target.
+/// A lowered invocation edge target.
 ///
 /// Concrete targets carry effects along reachable runtime calls.
 /// `Unknown` records the unresolved implementation without inventing a callee.
@@ -38,21 +38,16 @@ pub enum UnresolvedCallTargetReason {
     Opaque,
 }
 
+/// One extracted call edge within its caller. Several invocations can share a source site.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invocation {
     id: InvocationId,
     caller: FunctionId,
     targets: Vec<CallTarget>,
-    /// Callable surface declarations represented by this source-level site.
-    /// Compiler desugarings such as `for` may place several declaration calls
-    /// at one source site; these are contract metadata, not runtime targets.
     declarations: Vec<FunctionId>,
-    raw_calls: Vec<CallId>,
-    raw_edges: Vec<CallFact>,
-    /// Every observed display alias for each stable macro expansion frame.
-    /// Grouped raw edges can name one macro definition through different
-    /// re-export paths, and policy matching must not depend on raw `CallId`.
-    macro_provenance: Vec<MacroExpansionFact>,
+    edge: CallFact,
+    /// Display aliases for the macro frames shared by this source site.
+    macro_provenance: Arc<[MacroExpansionFact]>,
 }
 
 impl Invocation {
@@ -68,13 +63,11 @@ impl Invocation {
 
     #[must_use]
     pub fn invokes_callable_parameter(&self) -> bool {
-        self.raw_edges
-            .iter()
-            .any(|edge| edge.callback_boundary.is_some())
+        self.edge.callback_boundary.is_some()
     }
 
-    pub fn raw_calls(&self) -> &[CallId] {
-        &self.raw_calls
+    pub fn edge(&self) -> &CallFact {
+        &self.edge
     }
 
     pub fn declaration_targets(&self) -> impl Iterator<Item = FunctionId> + '_ {
@@ -93,15 +86,10 @@ impl Invocation {
         &self.macro_provenance
     }
 
-    /// Whether every raw branch at this source invocation belongs to a
-    /// compiler-generated context which cannot require user-authored evidence.
+    /// Whether the compiler supplies the context for this edge.
     #[must_use]
     pub fn is_suppressed_by_compiler_context(&self) -> bool {
-        !self.raw_edges.is_empty()
-            && self
-                .raw_edges
-                .iter()
-                .all(|edge| edge.suppressed_by_compiler_context)
+        self.edge.suppressed_by_compiler_context
     }
 
     #[must_use]
@@ -127,32 +115,21 @@ impl Invocation {
     }
 
     fn unresolved_reason(&self) -> UnresolvedCallTargetReason {
-        if self
-            .raw_edges
-            .iter()
-            .any(|edge| edge.indirect_kind == Some(IndirectCallKindFact::DynamicDispatch))
-        {
+        if self.edge.indirect_kind == Some(IndirectCallKindFact::DynamicDispatch) {
             return UnresolvedCallTargetReason::DynamicDispatch;
         }
-        if self
-            .raw_edges
-            .iter()
-            .any(|edge| edge.indirect_kind == Some(IndirectCallKindFact::FunctionPointer))
-        {
+        if self.edge.indirect_kind == Some(IndirectCallKindFact::FunctionPointer) {
             return UnresolvedCallTargetReason::FunctionPointer;
         }
-        if self
-            .raw_edges
-            .iter()
-            .any(|edge| edge.declaration_target.is_some())
-        {
+        if self.edge.declaration_target.is_some() {
             return UnresolvedCallTargetReason::GenericDispatch;
         }
-        if self.raw_edges.iter().any(|edge| {
-            edge.target.function_target().is_some_and(|target| {
-                !target.attributes.is_foreign && !target.attributes.has_rust_body
-            })
-        }) {
+        if self
+            .edge
+            .target
+            .function_target()
+            .is_some_and(|target| !target.attributes.is_foreign && !target.attributes.has_rust_body)
+        {
             return UnresolvedCallTargetReason::UnavailableBody;
         }
         UnresolvedCallTargetReason::Opaque
@@ -188,12 +165,6 @@ impl FunctionLookup {
     }
 }
 
-struct ResolvedRawCall {
-    call: CallId,
-    concrete: Option<FunctionId>,
-    declaration: Option<FunctionId>,
-}
-
 /// Invocation view used by the concrete and obligation worklists.
 pub struct InvocationGraph {
     function_lookup: Arc<FunctionLookup>,
@@ -201,7 +172,7 @@ pub struct InvocationGraph {
     included_body_positions: Vec<usize>,
     contract_definitions: BTreeSet<StableDefPathHash>,
     invocations: Vec<Invocation>,
-    resolved_raw_calls: Vec<OnceLock<Vec<ResolvedRawCall>>>,
+    source_sites: BTreeMap<(FunctionId, CallSiteId), std::ops::Range<usize>>,
     invocations_by_caller_definition: BTreeMap<StableDefPathHash, Vec<InvocationId>>,
     incoming: Vec<Vec<InvocationId>>,
     contract_visible_incoming: Vec<Vec<InvocationId>>,
@@ -250,7 +221,7 @@ impl InvocationGraph {
             included_body_positions: Vec::new(),
             contract_definitions: BTreeSet::new(),
             invocations: Vec::new(),
-            resolved_raw_calls: Vec::new(),
+            source_sites: BTreeMap::new(),
             invocations_by_caller_definition: BTreeMap::new(),
             raw_call_invocations: BTreeMap::new(),
             dependency_crates: BTreeMap::new(),
@@ -489,63 +460,30 @@ impl InvocationGraph {
     pub fn invocation_aliases(&self, invocation: InvocationId) -> Vec<InvocationId> {
         let source = self.invocation(invocation);
         let source_caller = self.stable_function(source.caller);
-        let source_edge = source.raw_edges.first();
-        self.invocations_by_caller_definition
-            .get(&source_caller.def_path_hash)
-            .into_iter()
-            .flatten()
+        self.invocations_by_caller_definition[&source_caller.def_path_hash]
+            .iter()
             .copied()
-            .filter(|candidate| {
-                let candidate = self.invocation(*candidate);
-                let candidate_caller = self.stable_function(candidate.caller);
-                source_edge
-                    .zip(candidate.raw_edges.first())
-                    .is_some_and(|(left, right)| {
-                        left.source_range == right.source_range
-                            && left.expanded_range == right.expanded_range
-                            && left.callee_range == right.callee_range
-                            && same_macro_provenance(
-                                &left.macro_expansions,
-                                &right.macro_expansions,
-                            )
-                            && (candidate_caller == source_caller
-                                && left.call_site == right.call_site
-                                || candidate_caller != source_caller
-                                    && has_source_projection_provenance(left))
-                    })
+            .filter(|&id| {
+                if id == invocation {
+                    return true;
+                }
+                let alias = self.invocation(id);
+                alias.caller != source.caller
+                    && same_call_source_site(&source.edge, &alias.edge)
+                    && self
+                        .site_invocations(id)
+                        .iter()
+                        .filter(|candidate| same_call_source_site(&source.edge, &candidate.edge))
+                        .count()
+                        == 1
             })
             .collect()
     }
 
-    /// Projects one body-local raw call onto the corresponding call in an
-    /// invocation alias. Raw `CallId`s are assigned independently in defining
-    /// and monomorphized bodies, so equal numeric IDs are not evidence of the
-    /// same physical source call.
-    #[must_use]
-    pub fn projected_raw_call(
-        &self,
-        invocation: InvocationId,
-        call: CallId,
-        alias: InvocationId,
-    ) -> Option<CallId> {
-        if invocation == alias {
-            return self
-                .invocation(alias)
-                .raw_calls()
-                .contains(&call)
-                .then_some(call);
-        }
-        let source = self
-            .source_edges(invocation)
-            .iter()
-            .find(|edge| edge.id == call)?;
-        let mut matches = self
-            .source_edges(alias)
-            .iter()
-            .filter(|candidate| same_call_source_site(source, candidate))
-            .map(|candidate| candidate.id);
-        let projected = matches.next()?;
-        matches.next().is_none().then_some(projected)
+    fn site_invocations(&self, id: InvocationId) -> &[Invocation] {
+        let invocation = self.invocation(id);
+        &self.invocations
+            [self.source_sites[&(invocation.caller, invocation.edge.call_site)].clone()]
     }
 
     #[must_use]
@@ -558,56 +496,14 @@ impl InvocationGraph {
         self.invocations.iter()
     }
 
-    /// Returns the source call projection that reaches this concrete target.
-    #[must_use]
-    pub fn source_edge(&self, invocation: InvocationId, target: FunctionId) -> Option<&CallFact> {
-        let invocation = self.invocation(invocation);
-        let target = self.stable_function(target);
-        invocation
-            .raw_edges
-            .iter()
-            .find(|edge| {
-                if edge.kind == CallKindFact::DropInPlace
-                    && declaration_target(edge) == Some(target)
-                {
-                    return true;
-                }
-                graph_target(edge).is_some_and(|stable| {
-                    if matches!(edge.kind, CallKindFact::Drop | CallKindFact::DropInPlace) {
-                        stable == target
-                    } else {
-                        stable.def_path_hash == target.def_path_hash
-                    }
-                })
-            })
-            .or_else(|| invocation.raw_edges.first())
+    pub(crate) fn source_sites(&self) -> impl Iterator<Item = &[Invocation]> {
+        self.source_sites
+            .values()
+            .map(|range| &self.invocations[range.clone()])
     }
 
-    #[must_use]
-    pub(crate) fn call_edge(
-        &self,
-        invocation: InvocationId,
-        target: FunctionId,
-        call: Option<CallId>,
-    ) -> Option<&CallFact> {
-        match call {
-            Some(id) => self
-                .source_edges(invocation)
-                .iter()
-                .find(|edge| edge.id == id),
-            None => self.source_edge(invocation, target),
-        }
-    }
-
-    #[must_use]
-    pub fn source_edges(&self, invocation: InvocationId) -> &[CallFact] {
-        &self.invocation(invocation).raw_edges
-    }
-
-    /// A grouped invocation guarantees a protocol only when every raw route
-    /// to this concrete body supplies it. Declarations and unresolved calls
-    /// alone cannot establish a guarantee.
-    #[must_use]
+    /// A source site guarantees a protocol only when every route to this
+    /// concrete body supplies it.
     pub fn invocation_guarantees(
         &self,
         invocation: InvocationId,
@@ -615,54 +511,19 @@ impl InvocationGraph {
         guarantee: crate::artifact::InvocationGuarantee,
     ) -> bool {
         let mut calls = self
-            .source_edges(invocation)
+            .site_invocations(invocation)
             .iter()
-            .filter(|call| {
-                concrete_target(call).and_then(|function| self.invocation_target(function))
-                    == Some(target)
+            .filter(|candidate| {
+                candidate
+                    .function_targets()
+                    .any(|function| function == target)
             })
             .peekable();
         calls.peek().is_some()
-            && calls.all(|call| {
-                call.kind == CallKindFact::ModeledCall
-                    && call.invocation_guarantee == Some(guarantee)
+            && calls.all(|candidate| {
+                candidate.edge.kind == CallKindFact::ModeledCall
+                    && candidate.edge.invocation_guarantee == Some(guarantee)
             })
-    }
-
-    /// Occurrences reaching this target, including a modeled invocation with no raw call.
-    pub(crate) fn call_occurrences(
-        &self,
-        invocation: InvocationId,
-        target: FunctionId,
-    ) -> impl Iterator<Item = Option<CallId>> + '_ {
-        let mut calls = self.raw_calls_reaching(invocation, target).peekable();
-        let modeled = calls.peek().is_none().then_some(None);
-        calls.map(Some).chain(modeled)
-    }
-
-    pub fn raw_calls_reaching(
-        &self,
-        invocation: InvocationId,
-        target: FunctionId,
-    ) -> impl Iterator<Item = CallId> + Clone + '_ {
-        // Target resolution is fixed for this graph. Obligation states can
-        // revisit the same invocation many times, so resolve its raw edges once.
-        self.resolved_raw_calls[invocation.index()]
-            .get_or_init(|| {
-                self.source_edges(invocation)
-                    .iter()
-                    .map(|edge| ResolvedRawCall {
-                        call: edge.id,
-                        concrete: concrete_target(edge)
-                            .and_then(|function| self.invocation_target(function)),
-                        declaration: declaration_target(edge)
-                            .and_then(|function| self.function(function)),
-                    })
-                    .collect()
-            })
-            .iter()
-            .filter(move |call| call.concrete == Some(target) || call.declaration == Some(target))
-            .map(|call| call.call)
     }
 
     #[must_use]
@@ -682,39 +543,40 @@ impl InvocationGraph {
         let caller = self.function(stable_caller).ok_or_else(|| {
             InvocationGraphError::new(format!("missing caller function {stable_caller:?}"))
         })?;
-        let mut pending = BTreeMap::<CallSiteId, PendingInvocation>::new();
-
-        for call in calls {
-            if !call.kind.is_invocation() {
-                continue;
-            }
-
-            self.collect_invocation_edge(caller, call.clone(), &mut pending)?;
+        let mut sites = BTreeMap::<CallSiteId, Vec<&CallFact>>::new();
+        for call in calls.iter().filter(|call| call.kind.is_invocation()) {
+            sites.entry(call.call_site).or_default().push(call);
         }
-
-        for (_, pending) in pending {
-            self.add_invocation(stable_caller, pending);
+        for (site, edges) in sites {
+            if edges.iter().any(|edge| {
+                !same_macro_provenance(&edges[0].macro_expansions, &edge.macro_expansions)
+            }) {
+                return Err(InvocationGraphError::new(format!(
+                    "source invocation {} in {:?} has inconsistent macro provenance",
+                    site.index(),
+                    stable_caller
+                )));
+            }
+            let provenance: Arc<[_]> = collect_macro_provenance_aliases(&edges).into();
+            let start = self.invocations.len();
+            for edge in edges {
+                self.add_invocation(caller, stable_caller, edge.clone(), Arc::clone(&provenance))?;
+            }
+            self.source_sites
+                .insert((caller, site), start..self.invocations.len());
         }
         Ok(())
     }
 
-    fn collect_invocation_edge(
+    fn add_invocation(
         &mut self,
         caller: FunctionId,
+        stable_caller: StableFunctionId,
         call: CallFact,
-        pending: &mut BTreeMap<CallSiteId, PendingInvocation>,
+        macro_provenance: Arc<[MacroExpansionFact]>,
     ) -> Result<(), InvocationGraphError> {
-        let invocation = pending
-            .entry(call.call_site)
-            .or_insert_with(|| PendingInvocation::new(caller, call.macro_expansions.clone()));
-        if !same_macro_provenance(&invocation.macro_provenance, &call.macro_expansions) {
-            return Err(InvocationGraphError::new(format!(
-                "source invocation {} in {:?} has inconsistent macro provenance",
-                call.call_site.index(),
-                self.stable_function(caller),
-            )));
-        }
-        invocation.raw_calls.push(call.id);
+        let mut targets = Vec::new();
+        let mut declarations = Vec::new();
         match (
             &call.target,
             concrete_target(&call),
@@ -726,7 +588,7 @@ impl InvocationGraph {
                         "missing invocation target function {target:?}"
                     ))
                 })?;
-                invocation.targets.insert(CallTarget::Function(target));
+                targets.push(CallTarget::Function(target));
                 if let Some(declaration) = call
                     .declaration_target
                     .as_ref()
@@ -738,7 +600,7 @@ impl InvocationGraph {
                                 "missing invocation declaration function {declaration:?}"
                             ))
                         })?;
-                        invocation.declarations.insert(api);
+                        declarations.push(api);
                     } else {
                         self.set_declaration_fallback(target, declaration)?;
                     }
@@ -750,14 +612,16 @@ impl InvocationGraph {
                         "missing invocation declaration function {target:?}"
                     ))
                 })?;
-                invocation.declarations.insert(target);
+                declarations.push(target);
             }
             _ => {
-                invocation.targets.insert(CallTarget::Unknown);
+                targets.push(CallTarget::Unknown);
             }
         }
-        if matches!(call.target, CallTargetFact::OpaqueBoundary { .. }) {
-            invocation.targets.insert(CallTarget::Unknown);
+        if matches!(call.target, CallTargetFact::OpaqueBoundary { .. })
+            && !targets.contains(&CallTarget::Unknown)
+        {
+            targets.push(CallTarget::Unknown);
         }
         if call.target.function_target().is_some_and(|target| {
             !target.attributes.has_rust_body
@@ -767,58 +631,41 @@ impl InvocationGraph {
                     .resolution_candidates()
                     .any(|candidate| self.function_lookup.body_positions.contains_key(&candidate))
         }) {
-            invocation.targets.insert(CallTarget::Unknown);
+            targets.push(CallTarget::Unknown);
         }
-        invocation.raw_edges.push(call);
-        Ok(())
-    }
-
-    fn add_invocation(&mut self, stable_caller: StableFunctionId, mut pending: PendingInvocation) {
-        pending.raw_calls.sort();
-        pending.raw_calls.dedup();
         let id = InvocationId::from_index(self.invocations.len());
-        let macro_provenance = collect_macro_provenance_aliases(&pending.raw_edges);
+        self.raw_call_invocations
+            .insert((stable_caller, call.id), id);
         let invocation = Invocation {
             id,
-            caller: pending.caller,
-            targets: pending.targets.into_iter().collect(),
-            declarations: pending.declarations.into_iter().collect(),
-            raw_calls: pending.raw_calls,
-            raw_edges: pending.raw_edges,
+            caller,
+            targets,
+            declarations,
+            edge: call,
             macro_provenance,
         };
-        for target in &invocation.targets {
-            if let CallTarget::Function(function) = target
-                && !self.incoming[function.index()].contains(&id)
-            {
-                self.incoming[function.index()].push(id);
-            }
-            if let CallTarget::Function(function) = target
-                && !self.contract_visible_incoming[function.index()].contains(&id)
-            {
-                self.contract_visible_incoming[function.index()].push(id);
-            }
+        for target in invocation.function_targets() {
+            self.incoming[target.index()].push(id);
+            self.contract_visible_incoming[target.index()].push(id);
         }
-        for declaration in &invocation.declarations {
-            let definition = self.stable_function(*declaration).def_path_hash;
+        for declaration in invocation.declaration_targets() {
+            let definition = self.stable_function(declaration).def_path_hash;
             self.contract_definitions.insert(definition);
-            if !self.contract_visible_incoming[declaration.index()].contains(&id) {
-                self.contract_visible_incoming[declaration.index()].push(id);
+            let incoming = &mut self.contract_visible_incoming[declaration.index()];
+            if incoming.last() != Some(&id) {
+                incoming.push(id);
             }
-        }
-        for call in &invocation.raw_calls {
-            self.raw_call_invocations.insert((stable_caller, *call), id);
         }
         self.invocations_by_caller_definition
             .entry(stable_caller.def_path_hash)
             .or_default()
             .push(id);
-        self.resolved_raw_calls.push(OnceLock::new());
         self.invocations.push(invocation);
+        Ok(())
     }
 }
 
-fn collect_macro_provenance_aliases(raw_edges: &[CallFact]) -> Vec<MacroExpansionFact> {
+fn collect_macro_provenance_aliases(raw_edges: &[&CallFact]) -> Vec<MacroExpansionFact> {
     let Some(first) = raw_edges.first() else {
         return Vec::new();
     };
@@ -850,35 +697,6 @@ impl InvocationGraph {
     #[must_use]
     pub fn caller(&self, invocation: InvocationId) -> FunctionId {
         self.invocation(invocation).caller
-    }
-}
-
-fn has_source_projection_provenance(call: &CallFact) -> bool {
-    call.source_range.is_some()
-        || call.expanded_range.is_some()
-        || call.callee_range.is_some()
-        || !call.macro_expansions.is_empty()
-}
-
-struct PendingInvocation {
-    caller: FunctionId,
-    targets: BTreeSet<CallTarget>,
-    declarations: BTreeSet<FunctionId>,
-    raw_calls: Vec<CallId>,
-    raw_edges: Vec<CallFact>,
-    macro_provenance: Vec<MacroExpansionFact>,
-}
-
-impl PendingInvocation {
-    fn new(caller: FunctionId, macro_provenance: Vec<MacroExpansionFact>) -> Self {
-        Self {
-            caller,
-            targets: BTreeSet::new(),
-            declarations: BTreeSet::new(),
-            raw_calls: Vec::new(),
-            raw_edges: Vec::new(),
-            macro_provenance,
-        }
     }
 }
 
@@ -1330,7 +1148,7 @@ mod tests {
         assert_eq!(graph.caller(leaf_call), middle_id);
         assert_eq!(invocation.id(), leaf_call);
         assert_eq!(invocation.caller(), middle_id);
-        assert_eq!(invocation.raw_calls(), &[CallId::new(0)]);
+        assert_eq!(invocation.edge().id, CallId::new(0));
         assert_eq!(graph.stable_function(leaf_id), leaf);
         assert_eq!(graph.incoming_invocations(middle_id).len(), 1);
     }
@@ -1535,18 +1353,18 @@ mod tests {
     }
 
     #[test]
-    fn macro_provenance_groups_by_stable_identity_not_display_path() {
+    fn distinct_target_edges_share_source_macro_aliases() {
         let caller = stable_function(0);
         let first = stable_function(1);
         let second = stable_function(2);
         let macro_definition = stable_function(3).def_path_hash;
-        let mut first_call = call(0, 7, CallKindFact::DirectCall, target(first));
+        let mut first_call = call(0, 7, CallKindFact::IndirectCall, target(first));
         first_call.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
             display_path: String::from("core::wrapper"),
             source_range: None,
         });
-        let mut second_call = call(1, 7, CallKindFact::DirectCall, target(second));
+        let mut second_call = call(1, 7, CallKindFact::IndirectCall, target(second));
         second_call.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
             display_path: String::from("core::dependency::reexport::core::wrapper"),
@@ -1558,17 +1376,21 @@ mod tests {
             body(second, Vec::new()),
         ]);
 
-        let graph = graph_for_all_bodies(&facts)
-            .expect("presentation-only macro path differences must not split an invocation");
+        let graph =
+            graph_for_all_bodies(&facts).expect("compatible macro projections at one source site");
         let invocation = graph
             .invocation_for_raw_call(caller, CallId::new(0))
             .expect("first raw call should belong to an invocation");
 
+        let sibling = graph
+            .invocation_for_raw_call(caller, CallId::new(1))
+            .unwrap();
+        assert_ne!(sibling, invocation);
+        assert_eq!(graph.site_invocations(invocation).len(), 2);
         assert_eq!(
-            graph.invocation_for_raw_call(caller, CallId::new(1)),
-            Some(invocation)
+            graph.invocation(invocation).macro_provenance(),
+            graph.invocation(sibling).macro_provenance()
         );
-        assert_eq!(graph.invocation(invocation).targets.len(), 2);
     }
 
     fn grouped_macro_panic_termination(exact_macro_call: u32) -> Option<PanicTermination> {
@@ -1722,17 +1544,10 @@ mod tests {
         let generic_incoming = graph.incoming_invocations(graph.function(generic_callee).unwrap());
 
         assert_eq!(generic_incoming.len(), 1);
-        assert_eq!(
-            graph
-                .raw_calls_reaching(generic_incoming[0], graph.function(generic_callee).unwrap())
-                .collect::<Vec<_>>(),
-            [CallId::new(0)],
-        );
         assert!(
             graph
-                .raw_calls_reaching(generic_incoming[0], graph.function(exact_callee).unwrap())
-                .next()
-                .is_none()
+                .incoming_invocations(graph.function(exact_callee).unwrap())
+                .is_empty()
         );
         assert_eq!(
             graph.stable_function(graph.caller(generic_incoming[0])),
@@ -1827,13 +1642,7 @@ mod tests {
             .expect("consumer invocation");
 
         assert_eq!(graph.invocation_aliases(defining), vec![defining, consumer]);
-        assert_eq!(
-            graph.projected_raw_call(defining, CallId::new(0), consumer),
-            Some(CallId::new(1)),
-            "body-local call IDs must be projected by source identity"
-        );
-        assert!(graph.invocation(defining).is_unresolved());
-        assert!(!graph.invocation(consumer).is_unresolved());
+        assert_eq!(graph.invocation(consumer).edge().id, CallId::new(1));
     }
 
     #[test]
@@ -1950,44 +1759,26 @@ mod tests {
 
         let graph = graph_for_all_bodies(&facts)
             .expect("one desugared source site may contain several declaration calls");
-        let invocation = graph
-            .invocation_for_raw_call(caller, CallId::new(0))
-            .expect("grouped invocation");
+        let ids = [0, 1, 2].map(|n| {
+            graph
+                .invocation_for_raw_call(caller, CallId::new(n))
+                .unwrap()
+        });
         assert_eq!(
-            graph.invocation_for_raw_call(caller, CallId::new(1)),
-            Some(invocation),
-            "duplicate projections share the source invocation"
+            ids.into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            3
         );
+        assert_eq!(graph.site_invocations(ids[0]).len(), 3);
         assert_eq!(
-            graph.invocation_for_raw_call(caller, CallId::new(2)),
-            Some(invocation),
-            "distinct desugared declarations share the source invocation"
+            graph.incoming_contract_visible_invocations(graph.function(first_declaration).unwrap()),
+            &ids[..2]
         );
-        for (declaration, calls) in [
-            (first_declaration, vec![CallId::new(0), CallId::new(1)]),
-            (second_declaration, vec![CallId::new(2)]),
-            (caller, Vec::new()),
-            (first_declaration, vec![CallId::new(0), CallId::new(1)]),
-        ] {
-            assert_eq!(
-                graph
-                    .raw_calls_reaching(invocation, graph.function(declaration).unwrap())
-                    .collect::<Vec<_>>(),
-                calls,
-            );
-        }
-        let mut expected = vec![
-            graph.function(first_declaration).unwrap(),
-            graph.function(second_declaration).unwrap(),
-        ];
-        expected.sort();
-
         assert_eq!(
             graph
-                .invocation(invocation)
-                .declaration_targets()
-                .collect::<Vec<_>>(),
-            expected
+                .incoming_contract_visible_invocations(graph.function(second_declaration).unwrap()),
+            &ids[2..]
         );
     }
 }

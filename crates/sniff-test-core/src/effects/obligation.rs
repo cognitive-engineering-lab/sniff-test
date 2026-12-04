@@ -428,8 +428,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         let mut next = state.clone();
         next.termination = None;
         next.crossed_invocation = true;
-        next.provenance
-            .cross_call(self.graph, invocation, state.current_function, call);
+        next.provenance.cross_invocation(self.graph, invocation);
         let mut markers = Vec::new();
         let accepts_evidence = next
             .provenance
@@ -556,7 +555,6 @@ pub enum TrackedOrigin {
     DocumentedInvocation {
         contract: ContractId,
         invocation: InvocationId,
-        call: Option<CallId>,
     },
 }
 
@@ -656,7 +654,6 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
             }
             let TrackedOrigin::DocumentedInvocation {
                 invocation: source_invocation,
-                call: source_call,
                 ..
             } = *trace.nodes[node.index()].origin()
             else {
@@ -669,7 +666,13 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
                     invocation,
                     call,
                     source_invocation,
-                    source_call,
+                    source_call: Some(
+                        self.obligations
+                            .graph
+                            .invocation(source_invocation)
+                            .edge()
+                            .id,
+                    ),
                     node,
                 });
             }

@@ -21,17 +21,15 @@ use crate::trace::{
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
 use crate::artifact::{
     AnnotationFactKind, AnnotationProbingFact, AnnotationRole, AnnotationTargetFact, ArtifactFacts,
-    CallTargetFact, DefinitionNamespaceIndex, EffectFact, EffectId, EffectKey, FunctionFact,
-    FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
+    CallFact, CallTargetFact, DefinitionNamespaceIndex, EffectFact, EffectId, EffectKey,
+    FunctionFact, FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
     UnverifiedMarkerProbeReason,
 };
-use crate::compiler::invocations::{
-    FunctionLookup, InvocationGraph, InvocationResolution, UnresolvedCallTargetReason,
-};
+use crate::compiler::invocations::{FunctionLookup, InvocationGraph, UnresolvedCallTargetReason};
 use crate::config::EffectConfig;
 use crate::config::{MarkerProbing, SniffTestConfig};
 use crate::contracts::normalize_requirement_name;
-use crate::effects::InvocationSourceBranch;
+
 use crate::effects::concrete::{ConcreteSource, probe_concrete_effect_with_filter};
 use crate::effects::obligation::{
     ObligationEffectPolicy, ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState,
@@ -588,7 +586,7 @@ fn audited_routes(
             if is_ignored_invocation(edge) {
                 continue;
             }
-            next.cross_invocation(graph, edge, function);
+            next.cross_invocation(graph, edge);
             attribution.enter_caller(&mut next, graph, parent, edge);
             let mut next_sites = sites;
             let mut next_distance = distance;
@@ -969,25 +967,24 @@ fn concrete_node_finding(
                 requirements: Vec::new(),
             })
         }
-        ConcreteSource::Invocation { invocation, call } => {
-            let source = concrete.invocation_source(invocation, call)?;
-            if invocation_source_has_contract(graph, annotations, source, effect_key) {
+        ConcreteSource::Invocation { invocation } => {
+            let edge = concrete.invocation_source(invocation)?;
+            if invocation_source_has_contract(graph, annotations, edge, effect_key) {
                 return None;
             }
-            let edge = source.edge();
             let invocation_effect = edge
                 .invocation_effects
                 .iter()
                 .find(|fact| &fact.effect == effect_key)?;
             let operation = invocation_effect.kind.clone();
-            let missing_required_documentation =
-                invocation_effect.requires_documented_obligation && source.target().is_some();
+            let missing_required_documentation = invocation_effect.requires_documented_obligation
+                && edge.target.function_target().is_some();
             let owner = graph.stable_function(graph.invocation(invocation).caller());
             let body = artifact.function_body(owner)?;
             renderer.set_call_source(artifact, owner, edge, &mut sites);
             if missing_required_documentation {
                 return undocumented_invocation_finding(
-                    artifact, graph, metadata, source, invocation, sites,
+                    artifact, graph, metadata, edge, invocation, sites,
                 );
             }
             Some(InterpretedFinding {
@@ -995,21 +992,25 @@ fn concrete_node_finding(
                 kind: InterpretedFindingKind::Invocation { operation },
                 function: owner,
                 function_path: body.display_path.clone(),
-                callee: source.target().map(interpreted_callee).or_else(|| {
-                    (edge.indirect_kind
-                        == Some(crate::artifact::IndirectCallKindFact::FunctionPointer))
-                    .then(|| InterpretedCallee {
-                        function: None,
-                        path: String::from("opaque function pointer"),
-                    })
-                }),
+                callee: edge
+                    .target
+                    .function_target()
+                    .map(interpreted_callee)
+                    .or_else(|| {
+                        (edge.indirect_kind
+                            == Some(crate::artifact::IndirectCallKindFact::FunctionPointer))
+                        .then(|| InterpretedCallee {
+                            function: None,
+                            path: String::from("opaque function pointer"),
+                        })
+                    }),
                 source_range: edge.source_range.clone(),
                 contract_source_range: None,
                 marker_evidence: Some(raw_call_marker_evidence(
                     artifact,
                     graph,
                     invocation,
-                    call,
+                    edge.id,
                     AnnotationFactKind::new(effect_key.clone(), AnnotationRole::Justification),
                     marker_probing,
                 )),
@@ -1039,7 +1040,7 @@ fn justified_undocumented_invocation_findings(
     let mut seen_sources = BTreeSet::new();
     for handled in trace.handled() {
         let (
-            TrackedOrigin::Concrete(ConcreteSource::Invocation { invocation, call }),
+            TrackedOrigin::Concrete(ConcreteSource::Invocation { invocation }),
             TrackedTermination::Concrete(
                 crate::effects::concrete::ConcreteTermination::Justification(_),
             ),
@@ -1047,14 +1048,13 @@ fn justified_undocumented_invocation_findings(
         else {
             continue;
         };
-        if !seen_sources.insert((*invocation, *call)) {
+        if !seen_sources.insert(*invocation) {
             continue;
         }
-        let Some(source) = concrete.invocation_source(*invocation, *call) else {
+        let Some(source) = concrete.invocation_source(*invocation) else {
             continue;
         };
         let Some(invocation_effect) = source
-            .edge()
             .invocation_effects
             .iter()
             .find(|fact| fact.effect == metadata.key)
@@ -1062,7 +1062,7 @@ fn justified_undocumented_invocation_findings(
             continue;
         };
         if !invocation_effect.requires_documented_obligation
-            || source.target().is_none()
+            || source.target.function_target().is_none()
             || invocation_source_has_contract(graph, annotations, source, &metadata.key)
         {
             continue;
@@ -1085,7 +1085,7 @@ fn justified_undocumented_invocation_findings(
             renderer.set_call_source(
                 artifact,
                 graph.stable_function(owner),
-                source.edge(),
+                source,
                 &mut route.sites,
             );
             findings.extend(undocumented_invocation_finding(
@@ -1105,11 +1105,10 @@ fn undocumented_invocation_finding(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     metadata: &EffectMetadata,
-    source: &InvocationSourceBranch,
+    edge: &CallFact,
     invocation: crate::trace::InvocationId,
     sites: InterpretedSites,
 ) -> Option<InterpretedFinding> {
-    let edge = source.edge();
     let invocation_effect = edge
         .invocation_effects
         .iter()
@@ -1123,7 +1122,7 @@ fn undocumented_invocation_finding(
         },
         function: owner,
         function_path: body.display_path.clone(),
-        callee: source.target().map(interpreted_callee),
+        callee: edge.target.function_target().map(interpreted_callee),
         source_range: edge.source_range.clone(),
         contract_source_range: None,
         marker_evidence: None,
@@ -1153,17 +1152,14 @@ fn unresolved_call_target_findings(
     renderer: &mut SiteRenderer<'_>,
 ) -> Vec<InterpretedFinding> {
     graph
-        .invocations()
-        .filter(|invocation| invocation.is_unresolved())
-        .filter(|invocation| !is_ignored_invocation(invocation.id()))
-        .flat_map(|invocation| {
-            let resolution = invocation.resolution();
-            let partially_resolved = match resolution {
-                InvocationResolution::Resolved => return Vec::new(),
-                InvocationResolution::PartiallyResolved { .. } => true,
-                InvocationResolution::Unresolved { .. } => false,
-            };
-            let owner = graph.stable_function(invocation.caller());
+        .source_sites()
+        .filter(|site| site.iter().any(|invocation| invocation.is_unresolved()))
+        .flat_map(|site| {
+            let caller = site[0].caller();
+            let partially_resolved = site
+                .iter()
+                .any(|invocation| invocation.function_targets().next().is_some());
+            let owner = graph.stable_function(caller);
             if !source_filter.allows(owner, source_context) {
                 return Vec::new();
             }
@@ -1182,8 +1178,8 @@ fn unresolved_call_target_findings(
                 artifact,
                 graph,
                 root_function,
-                invocation.caller(),
-                attribution.seed(graph, invocation.caller()),
+                caller,
+                attribution.seed(graph, caller),
                 is_opaque,
                 attribution,
                 is_ignored_invocation,
@@ -1194,9 +1190,9 @@ fn unresolved_call_target_findings(
                 return Vec::new();
             }
             let mut seen_surfaces = BTreeSet::new();
-            graph
-                .source_edges(invocation.id())
-                .iter()
+            site.iter()
+                .filter(|invocation| !is_ignored_invocation(invocation.id()))
+                .map(|invocation| invocation.edge())
                 .filter_map(|edge| unresolved_source_reason(edge).map(|reason| (edge, reason)))
                 .filter_map(|(edge, reason)| {
                     if reason == UnresolvedCallTargetReason::UnavailableBody
@@ -1363,9 +1359,7 @@ fn obligation_node_findings<C>(
             artifact,
             graph,
             Some(invocation),
-            graph
-                .raw_calls_reaching(invocation, source.target)
-                .filter(|id| source.call.is_none_or(|call| call == *id)),
+            [graph.invocation(invocation).edge().id],
             AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
             marker_probing,
         )
@@ -1507,10 +1501,9 @@ fn function_presentation(
 fn invocation_source_has_contract(
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
-    source: &InvocationSourceBranch,
+    edge: &CallFact,
     effect: &EffectKey,
 ) -> bool {
-    let edge = source.edge();
     if let CallTargetFact::Function(target) = &edge.target
         && edge.kind != crate::artifact::CallKindFact::DropInPlace
     {
@@ -1632,7 +1625,7 @@ fn missing_body_reasons(
                     let mut provenance = EffectProvenance::for_body_context(graph, source);
                     if let Some(invocation) = graph.invocation_for_raw_call(body.function, call.id)
                     {
-                        provenance.cross_invocation(graph, invocation, source);
+                        provenance.cross_invocation(graph, invocation);
                     }
                     let is_trusted_body = |function| {
                         configured_body_trust(graph, namespaces, effect_config, function)
@@ -1766,7 +1759,7 @@ impl<'a> SiteRenderer<'a> {
             .or_insert_with(|| {
                 let target = graph.stable_function(site.target);
                 let invocation = site.edge;
-                let edge = graph.call_edge(invocation, site.target, site.call)?;
+                let edge = graph.invocation(invocation).edge();
                 let caller = graph.stable_function(graph.caller(invocation));
                 let mut presentation = render_call_site(artifact, caller, edge, self.can_contain);
                 Arc::make_mut(&mut presentation.source).target = Some(target);

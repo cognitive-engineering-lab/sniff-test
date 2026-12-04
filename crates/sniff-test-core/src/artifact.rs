@@ -655,8 +655,8 @@ pub struct CallFact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invocation_guarantee: Option<InvocationGuarantee>,
     pub id: CallId,
-    /// Artifact-local identity of one source call occurrence. Multiple raw
-    /// edges for the same invocation share this value.
+    /// Artifact-local identity of one source call occurrence. Multiple lowered
+    /// invocation edges can share this value.
     pub call_site: CallSiteId,
     pub kind: CallKindFact,
     /// Artifact-local identity of the source-level effect scope (or standalone

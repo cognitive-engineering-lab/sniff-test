@@ -1,20 +1,20 @@
 //! Shared tracking for compiler-discovered concrete effect seeds.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::trace::{EffectSeed, FunctionId, InvocationId, Propagation, TraceSite};
 
 use super::source_filter::{EffectSourceFilter, SourceFilterContext};
 use crate::annotations::{AnnotationId, AnnotationIndex, SiteCommentAnnotation};
 use crate::artifact::{
-    ArtifactFacts, CallId, DefinitionNamespaceIndex, EffectFact, EffectId, EffectKey,
+    ArtifactFacts, CallFact, CallId, DefinitionNamespaceIndex, EffectFact, EffectId, EffectKey,
     FunctionId as StableFunctionId, MacroExpansionFact, same_macro_provenance,
 };
 use crate::compiler::invocations::InvocationGraph;
 use crate::path_patterns::PathPatterns;
 
 use super::provenance::{EffectProvenance, EvidenceContext};
-use super::{Effect, InvocationSourceBranch, ProbeError};
+use super::{Effect, ProbeError};
 use crate::config::EffectConfig;
 
 /// Stable location of one compiler-discovered effect source.
@@ -26,7 +26,6 @@ use crate::config::EffectConfig;
 pub enum ConcreteSource {
     Invocation {
         invocation: InvocationId,
-        call: CallId,
     },
     Effect {
         owner: StableFunctionId,
@@ -99,7 +98,7 @@ struct ConcreteSeedCollector<'a, 'policy> {
     ignored_functions: BTreeSet<FunctionId>,
     macro_ignored_sources: BTreeSet<ConcreteSource>,
     ignored_invocations: BTreeSet<InvocationId>,
-    invocation_sources: BTreeMap<InvocationId, Vec<InvocationSourceBranch>>,
+    invocation_sources: BTreeSet<InvocationId>,
 }
 
 impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
@@ -124,7 +123,7 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
             ignored_functions: BTreeSet::new(),
             macro_ignored_sources: BTreeSet::new(),
             ignored_invocations,
-            invocation_sources: BTreeMap::new(),
+            invocation_sources: BTreeSet::new(),
         }
     }
 
@@ -171,20 +170,14 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
             .invocation_guarantee = invocation_guarantee;
     }
 
-    fn push_invocation(&mut self, invocation: InvocationId, branch: InvocationSourceBranch) {
-        let source = ConcreteSource::Invocation {
-            invocation,
-            call: branch.edge().id,
-        };
+    fn push_invocation(&mut self, invocation: InvocationId) {
+        let site = self.graph.invocation(invocation);
         self.push_source(
-            source,
-            self.graph.invocation(invocation).caller(),
-            &branch.edge().macro_expansions,
+            ConcreteSource::Invocation { invocation },
+            site.caller(),
+            &site.edge().macro_expansions,
         );
-        self.invocation_sources
-            .entry(invocation)
-            .or_default()
-            .push(branch);
+        self.invocation_sources.insert(invocation);
     }
 
     fn push_source(
@@ -299,13 +292,7 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
                 continue;
             }
             if let Some(invocation) = graph.invocation_for_raw_call(body.function, call.id) {
-                seeds.push_invocation(
-                    invocation,
-                    InvocationSourceBranch::new(
-                        call.clone(),
-                        call.target.function_target().cloned(),
-                    ),
-                );
+                seeds.push_invocation(invocation);
             }
         }
     }
@@ -471,7 +458,7 @@ pub struct ConcreteEffect<'annotations> {
     ignored_functions: BTreeSet<FunctionId>,
     macro_ignored_sources: BTreeSet<ConcreteSource>,
     ignored_invocations: BTreeSet<InvocationId>,
-    invocation_sources: BTreeMap<InvocationId, Vec<InvocationSourceBranch>>,
+    invocation_sources: BTreeSet<InvocationId>,
 }
 
 impl<'annotations> ConcreteEffect<'annotations> {
@@ -486,7 +473,7 @@ impl<'annotations> ConcreteEffect<'annotations> {
         ignored_functions: BTreeSet<FunctionId>,
         macro_ignored_sources: BTreeSet<ConcreteSource>,
         ignored_invocations: BTreeSet<InvocationId>,
-        invocation_sources: BTreeMap<InvocationId, Vec<InvocationSourceBranch>>,
+        invocation_sources: BTreeSet<InvocationId>,
     ) -> Self {
         let seeds = seeds
             .into_iter()
@@ -557,21 +544,10 @@ impl<'annotations> ConcreteEffect<'annotations> {
     }
 
     #[must_use]
-    pub fn invocation_sources(&self, invocation: InvocationId) -> &[InvocationSourceBranch] {
+    pub fn invocation_source(&self, invocation: InvocationId) -> Option<&CallFact> {
         self.invocation_sources
-            .get(&invocation)
-            .map_or(&[], Vec::as_slice)
-    }
-
-    #[must_use]
-    pub fn invocation_source(
-        &self,
-        invocation: InvocationId,
-        call: CallId,
-    ) -> Option<&InvocationSourceBranch> {
-        self.invocation_sources(invocation)
-            .iter()
-            .find(|source| source.edge().id == call)
+            .contains(&invocation)
+            .then(|| self.graph.invocation(invocation).edge())
     }
 
     fn raw_call_justification(
@@ -589,8 +565,8 @@ impl<'annotations> ConcreteEffect<'annotations> {
 impl ConcreteEffect<'_> {
     fn source_justification(&self, source: ConcreteSource) -> Option<AnnotationId> {
         match source {
-            ConcreteSource::Invocation { invocation, call } => {
-                self.raw_call_justification(invocation, call)
+            ConcreteSource::Invocation { invocation } => {
+                self.raw_call_justification(invocation, self.graph.invocation(invocation).edge().id)
             }
             ConcreteSource::Effect { owner, effect } => self
                 .annotations
@@ -628,8 +604,7 @@ impl ConcreteEffect<'_> {
         // A caller's protocol applies only to its own immediate payload,
         // never to a different future manually polled inside that payload.
         next.invocation_guarantee = None;
-        next.provenance
-            .cross_call(self.graph, invocation, state.current_function, call);
+        next.provenance.cross_invocation(self.graph, invocation);
         if next
             .provenance
             .allows(self.graph, EvidenceContext::InvocationComment)

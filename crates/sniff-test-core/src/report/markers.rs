@@ -6,10 +6,10 @@ use crate::artifact::CallId;
 use crate::trace::{EffectTrace, FunctionId, TerminationSite, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex};
+use crate::artifact::CallFact;
 use crate::artifact::{ArtifactFacts, EffectId, EffectKey, FunctionId as StableFunctionId};
 use crate::compiler::invocations::InvocationGraph;
 use crate::effects::EffectMetadata;
-use crate::effects::InvocationSourceBranch;
 use crate::effects::concrete::ConcreteSource;
 use crate::effects::obligation::{
     ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
@@ -486,7 +486,8 @@ fn marker_invocation_projection(
         renderer,
     )?;
     let target = effect_trace.node(node)?.function();
-    let edge = graph.call_edge(invocation, target, call)?;
+    let edge = graph.invocation(invocation).edge();
+    debug_assert!(call.is_none_or(|id| id == edge.id));
     let caller = graph.stable_function(function);
     renderer.set_call_source(artifact, caller, edge, &mut route.sites);
     route.distance += edge.macro_expansions.len() + 1;
@@ -516,20 +517,19 @@ fn effect_groups(
     origin: ConcreteSource,
 ) -> Vec<SourceEffectGroup> {
     match origin {
-        ConcreteSource::Invocation { invocation, call } => {
+        ConcreteSource::Invocation { invocation } => {
             let owner = graph.stable_function(graph.invocation(invocation).caller());
             let group = concrete
-                .invocation_source(invocation, call)
+                .invocation_source(invocation)
                 .and_then(|source| {
                     source
-                        .edge()
                         .invocation_effects
                         .iter()
                         .find(|fact| &fact.effect == effect_key)
                         .and_then(|fact| fact.effect_group)
                 })
                 .map_or_else(
-                    || invocation_group(graph, invocation, call),
+                    || invocation_group(graph, invocation, graph.invocation(invocation).edge().id),
                     |group| {
                         SourceEffectGroup::Operation(
                             StableFunctionId::generic(owner.def_path_hash),
@@ -565,15 +565,10 @@ pub(super) fn obligation_effect_groups(
     let owner = graph.stable_function(graph.invocation(invocation).caller());
     calls
         .into_iter()
-        .filter_map(|call| {
-            graph
-                .source_edges(invocation)
-                .iter()
-                .find(|edge| edge.id == call)
-        })
+        .filter_map(|call| Some(graph.invocation(invocation).edge()).filter(|edge| edge.id == call))
         .map(|edge| {
-            let is_concrete = concrete
-                .is_some_and(|concrete| concrete.invocation_source(invocation, edge.id).is_some());
+            let is_concrete =
+                concrete.is_some_and(|concrete| concrete.invocation_source(invocation).is_some());
             if !is_concrete {
                 return invocation_group(graph, invocation, edge.id);
             }
@@ -630,10 +625,8 @@ fn invocation_group(
     call: crate::artifact::CallId,
 ) -> SourceEffectGroup {
     let owner = graph.stable_function(graph.invocation(invocation).caller());
-    graph
-        .source_edges(invocation)
-        .iter()
-        .find(|edge| edge.id == call)
+    Some(graph.invocation(invocation).edge())
+        .filter(|edge| edge.id == call)
         .filter(|edge| edge.source_range.is_some())
         .map_or(SourceEffectGroup::Invocation(invocation, call), |edge| {
             SourceEffectGroup::SourceInvocation(owner.def_path_hash, edge.call_site)
@@ -658,8 +651,8 @@ fn set_concrete_source(
     renderer: &SiteRenderer<'_>,
 ) {
     match origin {
-        ConcreteSource::Invocation { invocation, call } => {
-            if let Some(source) = concrete.invocation_source(invocation, call) {
+        ConcreteSource::Invocation { invocation } => {
+            if let Some(source) = concrete.invocation_source(invocation) {
                 set_invocation_source(artifact, graph, invocation, source, sites, renderer);
             }
         }
@@ -675,17 +668,17 @@ fn set_invocation_source(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     invocation: crate::trace::InvocationId,
-    source: &InvocationSourceBranch,
+    source: &CallFact,
     sites: &mut InterpretedSites,
     renderer: &SiteRenderer<'_>,
 ) {
     renderer.set_call_source(
         artifact,
         graph.stable_function(graph.invocation(invocation).caller()),
-        source.edge(),
+        source,
         sites,
     );
-    if let Some((step, target)) = sites.source.as_mut().zip(source.target()) {
+    if let Some((step, target)) = sites.source.as_mut().zip(source.target.function_target()) {
         let step = std::sync::Arc::make_mut(step);
         step.target = Some(target.function);
         step.target_path = Some(target.display_path.clone());

@@ -8,7 +8,7 @@ and contributor workflows. For the normal user workflow, start with the
 and traces panic sources from rustc MIR, safety sources from rustc THIR, and
 opt-in allocation sources from allocator calls. Documentation obligations come
 from `# Panics`, `# Safety`, and `# Allocations` contracts. Each effect propagates
-toward callers over source-level invocations and terminates according to its own contract or
+toward callers over lowered call edges and terminates according to its own contract or
 justification rules.
 
 ## Cargo Frontend

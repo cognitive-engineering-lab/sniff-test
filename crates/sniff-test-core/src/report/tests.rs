@@ -1771,7 +1771,10 @@ fn source_findings_project_marker_evidence_by_exact_effect_or_raw_call() {
     let invocation = graph
         .invocation_for_raw_call(owner, CallId::new(0))
         .expect("source invocation");
-    assert_eq!(graph.invocation(invocation).raw_calls().len(), 2);
+    let sibling = graph
+        .invocation_for_raw_call(owner, CallId::new(1))
+        .unwrap();
+    assert_ne!(invocation, sibling);
 
     assert_eq!(
         effect_marker_evidence(
@@ -1811,7 +1814,7 @@ fn source_findings_project_marker_evidence_by_exact_effect_or_raw_call() {
         raw_call_marker_evidence(
             &artifact,
             &graph,
-            invocation,
+            sibling,
             CallId::new(1),
             annotation_kind::<Panic>(AnnotationRole::Justification),
             AnnotationProbingFact::SourceCallsite,
@@ -1867,7 +1870,7 @@ fn obligation_marker_evidence_uses_only_contract_carrying_raw_calls() {
         obligation_marker_evidence(
             &artifact,
             &graph,
-            Some(invocation),
+            graph.invocation_for_raw_call(owner, CallId::new(1)),
             [CallId::new(1)],
             annotation_kind::<Panic>(AnnotationRole::Justification),
             AnnotationProbingFact::SourceCallsite,
@@ -1992,13 +1995,13 @@ fn one_exact_projection_contract_does_not_suppress_its_sibling() {
     assert!(invocation_source_has_contract(
         &graph,
         &annotations,
-        &safety.invocation_sources(first)[0],
+        safety.invocation_source(first).unwrap(),
         &ReportEffect::Safety.key(),
     ));
     assert!(!invocation_source_has_contract(
         &graph,
         &annotations,
-        &safety.invocation_sources(second)[0],
+        safety.invocation_source(second).unwrap(),
         &ReportEffect::Safety.key(),
     ));
 }
