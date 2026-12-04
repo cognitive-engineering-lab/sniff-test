@@ -1,6 +1,6 @@
 //! Fixed-point propagation of concrete operations and documented call occurrences.
 //! Both stop at eligible function contracts. Each call to that function independently
-//! introduces its own obligation in the caller's execution context.
+//! introduces its own obligation in the caller's defining crate.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;

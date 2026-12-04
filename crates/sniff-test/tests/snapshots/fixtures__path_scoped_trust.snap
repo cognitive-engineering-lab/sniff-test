@@ -115,28 +115,5 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep_c/src/lib.rs:7:27: 7:35"
-  },
-  {
-    "anchor-span": "src/lib.rs:52:5: 52:39",
-    "containment-span": "src/lib.rs:52:5: 52:39",
-    "effect": "panic",
-    "finding": "documented-obligation",
-    "function": "std::collections::hash::map::HashMap::<K, V>::new",
-    "kind": "effect",
-    "level": "deny",
-    "owner": {
-      "crate": "std",
-      "scope": "toolchain"
-    },
-    "reason": "could not verify `// PANIC:` justification for call to `std::thread::local::LocalKey::<T>::with` with a documented `# Panics` obligation in toolchain crate `std`: no usable span was available for marker association",
-    "root": "path_scoped_app::implicit_std_dependencies_through_a_are_trusted",
-    "root-kind": "concrete",
-    "root-span": "src/lib.rs:51:1: 51:57",
-    "source-evidence": {
-      "reason": "no-usable-source-span",
-      "status": "unverified"
-    },
-    "span": "[SYSROOT]/lib/rustlib/src/rust/library/std/src/hash/random.rs:71:9: 75:11",
-    "target": "std::thread::local::LocalKey::<T>::with"
   }
 ]

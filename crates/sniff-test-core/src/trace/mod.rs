@@ -2,7 +2,7 @@
 //!
 //! A forward walk from the report roots ([`RootRoutes`]) bounds the search.
 //! One worklist follows concrete operations and documented invocations back to
-//! callers. Each documented invocation starts in its caller's body context.
+//! callers. Each documented invocation starts in its caller's defining crate.
 
 mod effect;
 mod graph;

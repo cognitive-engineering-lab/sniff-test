@@ -4829,8 +4829,8 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                                 site.edge == crate::trace::PropagationEdge::Invocation(ingress)
                             })
                     });
-                    assert!(
-                        escaped_entry == (!documented || consumer == 101),
+                    assert_eq!(
+                        escaped_entry, !documented,
                         "consumer={consumer}, documented={documented}, effect={effect_name}"
                     );
 
@@ -4873,7 +4873,10 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                                 if !state.crossed_invocation() {
                                     assert_eq!(
                                         state.provenance().effective_crate(),
-                                        graph.body_context(caller)
+                                        graph
+                                            .stable_function(caller)
+                                            .def_path_hash
+                                            .stable_crate_id()
                                     );
                                 }
                             }

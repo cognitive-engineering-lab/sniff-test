@@ -367,7 +367,7 @@ impl<'annotations> ObligationTracker<'annotations> {
             crossed_invocation: false,
             remaining: contract.obligations.clone(),
             termination: None,
-            provenance: EffectProvenance::for_body_context(self.graph, caller),
+            provenance: EffectProvenance::new(self.graph, caller),
         }
     }
 
