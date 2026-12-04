@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::trace::{EffectTrace, FunctionId, InvocationId, Propagation, TraceNodeId};
+use crate::trace::{FunctionId, InvocationId, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
 use crate::artifact::{CallId, EffectKey};
@@ -38,7 +38,6 @@ pub struct ObligationState {
     // One invocation may contain concrete and declaration targets. Retaining
     // the current target lets propagation gate only the declaration edge.
     current_function: FunctionId,
-    crossed_invocation: bool,
     remaining: BTreeSet<ObligationId>,
     termination: Option<ObligationTermination>,
     provenance: EffectProvenance,
@@ -74,22 +73,25 @@ impl ObligationState {
     pub const fn contract(&self) -> ContractId {
         self.contract
     }
+}
 
-    #[must_use]
-    pub const fn crossed_invocation(&self) -> bool {
-        self.crossed_invocation
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum MarkerContext {
+    OriginatingCall {
+        target: FunctionId,
+        root: FunctionId,
+    },
+    Node(TraceNodeId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ObligationMarkerUse {
-    annotation: AnnotationId,
-    effect: EffectKey,
-    invocation: InvocationId,
+    pub(crate) annotation: AnnotationId,
+    pub(crate) invocation: InvocationId,
     pub(crate) call: Option<CallId>,
-    source_invocation: InvocationId,
-    source_call: Option<CallId>,
-    node: TraceNodeId,
+    pub(crate) source_invocation: InvocationId,
+    pub(crate) source_call: Option<CallId>,
+    pub(crate) context: MarkerContext,
 }
 
 impl ObligationMarkerUse {
@@ -112,18 +114,12 @@ impl ObligationMarkerUse {
     pub fn source_calls(&self) -> impl ExactSizeIterator<Item = CallId> + '_ {
         self.source_call.into_iter()
     }
-
-    #[must_use]
-    pub const fn node(&self) -> TraceNodeId {
-        self.node
-    }
 }
 
-struct ObligationInvocationTransition {
-    state: ObligationState,
-    markers: Vec<AnnotationId>,
+pub(crate) struct ObligationTransition {
+    pub state: ObligationState,
+    pub markers: Vec<AnnotationId>,
 }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObligationContract {
     id: ContractId,
@@ -334,24 +330,6 @@ impl<'annotations> ObligationTracker<'annotations> {
     }
 
     #[must_use]
-    pub(crate) fn invocation_state(
-        &self,
-        contract: &ObligationContract,
-        target: FunctionId,
-        caller: FunctionId,
-    ) -> ObligationState {
-        ObligationState {
-            effect: contract.effect.clone(),
-            contract: contract.id,
-            current_function: target,
-            crossed_invocation: false,
-            remaining: contract.obligations.clone(),
-            termination: None,
-            provenance: EffectProvenance::new(self.graph, caller),
-        }
-    }
-
-    #[must_use]
     #[cfg(test)]
     pub fn contract_count(&self, effect: &EffectKey) -> usize {
         self.contracts
@@ -415,19 +393,16 @@ impl<'annotations> ObligationTracker<'annotations> {
             .is_some_and(|policy| policy.ignored_invocations.contains(&invocation))
     }
 
-    fn invocation_transition(
+    fn apply_call(
         &self,
-        state: &ObligationState,
+        mut next: ObligationState,
         invocation: InvocationId,
         call: Option<CallId>,
-        record_markers: bool,
-    ) -> Option<ObligationInvocationTransition> {
-        if self.is_ignored_invocation(&state.effect, invocation) {
+    ) -> Option<ObligationTransition> {
+        if self.is_ignored_invocation(&next.effect, invocation) {
             return None;
         }
-        let mut next = state.clone();
         next.termination = None;
-        next.crossed_invocation = true;
         next.provenance.cross_invocation(self.graph, invocation);
         let mut markers = Vec::new();
         let accepts_evidence = next
@@ -436,13 +411,13 @@ impl<'annotations> ObligationTracker<'annotations> {
         if let Some(call) = call.filter(|_| accepts_evidence) {
             for comment in self
                 .annotations
-                .comments_at_raw_call(invocation, call, &state.effect)
+                .comments_at_raw_call(invocation, call, &next.effect)
             {
                 let before = next.remaining.len();
                 for satisfaction in comment.satisfactions() {
                     self.apply_satisfaction(&mut next, satisfaction);
                 }
-                if record_markers && next.remaining.len() < before {
+                if next.remaining.len() < before {
                     markers.push(comment.id());
                 }
                 if before > 0 && next.remaining.is_empty() {
@@ -450,7 +425,16 @@ impl<'annotations> ObligationTracker<'annotations> {
                 }
             }
         }
-        Some(ObligationInvocationTransition {
+        let caller = self.graph.caller(invocation);
+        if next.termination.is_none()
+            && self.policies[&next.effect]
+                .ignored_functions
+                .contains(&caller)
+        {
+            return None;
+        }
+        next.current_function = caller;
+        Some(ObligationTransition {
             state: next,
             markers,
         })
@@ -479,46 +463,44 @@ impl<'annotations> ObligationTracker<'annotations> {
 }
 
 impl ObligationTracker<'_> {
-    #[must_use]
-    pub fn propagate(
+    pub(crate) fn start_invocation(
+        &self,
+        contract: &ObligationContract,
+        invocation: InvocationId,
+        call: Option<CallId>,
+    ) -> Option<ObligationTransition> {
+        let caller = self.graph.caller(invocation);
+        let state = ObligationState {
+            effect: contract.effect.clone(),
+            contract: contract.id,
+            current_function: caller,
+            remaining: contract.obligations.clone(),
+            termination: None,
+            provenance: EffectProvenance::new(self.graph, caller),
+        };
+        self.apply_call(state, invocation, call)
+    }
+
+    pub(crate) fn propagate(
         &self,
         state: &ObligationState,
         invocation: InvocationId,
         call: Option<CallId>,
-    ) -> Propagation<ObligationState> {
+    ) -> Option<ObligationTransition> {
         if self.crosses_non_applicable_declaration(state, invocation) {
-            return Propagation::Ignore;
+            return None;
         }
-        let Some(transition) = self.invocation_transition(state, invocation, call, false) else {
-            return Propagation::Ignore;
-        };
-        let mut next = transition.state;
-        // The callsite belongs to the trusted implementation, so its
-        // explicit evidence is interpreted before opacity stops any
-        // remaining obligations at the parent function boundary.
-        if matches!(
-            next.termination,
-            Some(ObligationTermination::Satisfaction(_))
-        ) {
-            return Propagation::Follow(next);
-        }
-        let parent = self.graph.caller(invocation);
-        if self.policies[&state.effect]
-            .ignored_functions
-            .contains(&parent)
-        {
-            return Propagation::Ignore;
-        }
-        next.current_function = parent;
-        if state.crossed_invocation {
-            next.provenance.enter_caller(
+        let mut next = self.apply_call(state.clone(), invocation, call)?;
+        if next.state.termination.is_none() {
+            let caller = self.graph.caller(invocation);
+            next.state.provenance.enter_caller(
                 self.graph,
-                parent,
+                caller,
                 invocation,
-                self.trusts_function(&state.effect, parent),
+                self.trusts_function(&state.effect, caller),
             );
         }
-        Propagation::Follow(next)
+        Some(next)
     }
 }
 
@@ -629,56 +611,5 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
     #[must_use]
     pub const fn concrete(&self) -> &C {
         self.concrete
-    }
-
-    /// Returns every justification that consumed at least one contract
-    /// requirement in this domain's unified trace.
-    #[must_use]
-    pub fn obligation_marker_uses(&self, trace: &EffectTrace) -> Vec<ObligationMarkerUse> {
-        if !self.obligations.annotations.has_site_comments() {
-            return Vec::new();
-        }
-        let mut uses = Vec::new();
-        for &(node, invocation, call) in &trace.obligation_invocations {
-            let Some(state) = trace.node(node).and_then(|node| node.state().obligation()) else {
-                continue;
-            };
-            let Some(transition) = self
-                .obligations
-                .invocation_transition(state, invocation, call, true)
-            else {
-                continue;
-            };
-            if transition.markers.is_empty() {
-                continue;
-            }
-            let TrackedOrigin::DocumentedInvocation {
-                invocation: source_invocation,
-                ..
-            } = *trace.nodes[node.index()].origin()
-            else {
-                unreachable!()
-            };
-            for annotation in transition.markers {
-                uses.push(ObligationMarkerUse {
-                    annotation,
-                    effect: state.effect.clone(),
-                    invocation,
-                    call,
-                    source_invocation,
-                    source_call: Some(
-                        self.obligations
-                            .graph
-                            .invocation(source_invocation)
-                            .edge()
-                            .id,
-                    ),
-                    node,
-                });
-            }
-        }
-        uses.sort();
-        uses.dedup();
-        uses
     }
 }

@@ -310,7 +310,6 @@ pub fn trace_selected_workspace(
                     &graph,
                     &concrete_effects,
                     &effect_traces,
-                    &tracked_effects,
                     &ambiguity_effects,
                 )
             };
@@ -1350,9 +1349,6 @@ fn obligation_node_findings<C>(
     let state = trace_node.state().obligation()?;
     let contract = tracked.obligations().contract(state.contract())?;
     let annotation = annotations.contract(contract.id().annotation())?;
-    if !state.crossed_invocation() {
-        return None;
-    }
     let marker_evidence = trace_node.sites.source.and_then(|source| {
         let invocation = source.edge;
         obligation_marker_evidence(

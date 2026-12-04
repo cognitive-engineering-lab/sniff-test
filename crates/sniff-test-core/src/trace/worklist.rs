@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 
+use crate::annotations::AnnotationId;
 use crate::artifact::EffectKey;
 use crate::compiler::invocations::InvocationGraph;
 use crate::effects::concrete::{ConcreteEffect, ConcreteEffectState};
 use crate::effects::obligation::{
-    ObligationState, ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState,
-    TrackedTermination,
+    MarkerContext, ObligationMarkerUse, ObligationState, ObligationTracker, ObligationTransition,
+    TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
 };
 use crate::effects::provenance::EvidenceContext;
 
@@ -92,8 +93,7 @@ impl StateIdentity {
 #[derive(Default)]
 struct ObligationCache {
     states: FxHashSet<Arc<ObligationState>>,
-    transitions:
-        FxHashMap<(*const ObligationState, PropagatedSite), Propagation<Arc<ObligationState>>>,
+    transitions: FxHashMap<(*const ObligationState, PropagatedSite), Option<CachedTransition>>,
 }
 
 impl ObligationCache {
@@ -111,17 +111,30 @@ impl ObligationCache {
         tracker: &ObligationTracker<'_>,
         state: &Arc<ObligationState>,
         site: PropagatedSite,
-    ) -> Propagation<Arc<ObligationState>> {
+    ) -> Option<CachedTransition> {
         let key = (Arc::as_ptr(state), site);
         if let Some(next) = self.transitions.get(&key) {
             return next.clone();
         }
         let next = tracker
             .propagate(state, site.edge, site.call)
-            .map(|next| self.intern(next));
+            .map(|transition| self.intern_transition(transition));
         self.transitions.insert(key, next.clone());
         next
     }
+
+    fn intern_transition(&mut self, transition: ObligationTransition) -> CachedTransition {
+        CachedTransition {
+            state: self.intern(transition.state),
+            markers: transition.markers,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct CachedTransition {
+    state: Arc<ObligationState>,
+    markers: Vec<AnnotationId>,
 }
 
 struct Tracer<'t, 'e, 'a, 'c> {
@@ -173,47 +186,69 @@ impl Tracer<'_, '_, '_, '_> {
         let routes = self.routes;
         let obligations = self.tracked.obligations();
         for (contract, target) in obligations.contract_sites(self.effect) {
-            for (invocation, caller) in routes.parents(target, EdgeScope::Signature) {
+            for (edge, caller) in routes.parents(target, EdgeScope::Signature) {
                 if !obligations.caller_selected(caller) {
                     continue;
                 }
-                let state = self
-                    .obligations
-                    .intern(obligations.invocation_state(contract, target, caller));
-
+                let site = PropagatedSite {
+                    edge,
+                    target,
+                    call: Some(self.graph.invocation(edge).edge().id),
+                };
+                let Some(result) = obligations.start_invocation(contract, edge, site.call) else {
+                    continue;
+                };
+                let result = self.obligations.intern_transition(result);
                 let origin = TrackedOrigin::DocumentedInvocation {
                     contract: contract.id(),
-                    invocation,
+                    invocation: edge,
                 };
                 for root in routes.roots_for(caller, EdgeScope::Body) {
-                    self.enqueue(
+                    self.expanded += 1;
+                    self.record_markers(
+                        edge,
+                        site,
+                        &result.markers,
+                        MarkerContext::OriginatingCall {
+                            target,
+                            root: routes.root_alias(root),
+                        },
+                    );
+                    self.follow(
                         origin,
-                        (target, root),
-                        TrackedState::Obligation(Arc::clone(&state)),
+                        root,
+                        None,
                         PropagationSites::default(),
+                        site,
+                        TrackedState::Obligation(Arc::clone(&result.state)),
                     );
                 }
             }
         }
     }
 
+    fn record_markers(
+        &mut self,
+        source_invocation: InvocationId,
+        site: PropagatedSite,
+        markers: &[AnnotationId],
+        context: MarkerContext,
+    ) {
+        for &annotation in markers {
+            self.trace.obligation_markers.push(ObligationMarkerUse {
+                annotation,
+                invocation: site.edge,
+                call: site.call,
+                source_invocation,
+                source_call: Some(self.graph.invocation(source_invocation).edge().id),
+                context,
+            });
+        }
+    }
+
     fn visit(&mut self, node: TraceNodeId) {
         let current = &self.trace.nodes[node.index()];
         let (origin, function) = (*current.origin(), current.function());
-        if let TrackedOrigin::DocumentedInvocation { invocation, .. } = origin
-            && current
-                .state()
-                .obligation()
-                .is_some_and(|state| !state.crossed_invocation())
-        {
-            self.step(
-                node,
-                invocation,
-                self.graph.caller(invocation),
-                EdgeScope::Signature,
-            );
-            return;
-        }
         if let Some(termination) = self.function_stop(node) {
             self.handled(
                 origin,
@@ -267,18 +302,12 @@ impl Tracer<'_, '_, '_, '_> {
             self.trace.escaped.push((origin, node));
             return;
         }
-        for (edge, parent) in parents {
-            self.step(node, edge, parent, scope);
+        for (edge, _) in parents {
+            self.step(node, edge);
         }
     }
 
-    fn step(
-        &mut self,
-        node: TraceNodeId,
-        edge: InvocationId,
-        parent: FunctionId,
-        scope: EdgeScope,
-    ) {
+    fn step(&mut self, node: TraceNodeId, edge: InvocationId) {
         let call = Some(self.graph.invocation(edge).edge().id);
         let current = &self.trace.nodes[node.index()];
         let (origin, function, root, sites) = (
@@ -287,40 +316,62 @@ impl Tracer<'_, '_, '_, '_> {
             current.root,
             current.sites,
         );
-        let prior_remaining = current.state().obligation().map(|s| s.remaining().len());
         self.expanded += 1;
         let site = PropagatedSite {
             edge,
             target: function,
             call,
         };
-        match self.propagate(node, site) {
-            Propagation::Follow(next) => {
-                if let (Some(prior), Some(next)) = (prior_remaining, next.obligation())
-                    && next.remaining().len() < prior
-                {
-                    // Record evidence even if an equal destination state
-                    // is already present in the fixed point.
-                    self.trace.obligation_invocations.push((node, edge, call));
-                }
-                if let Some(termination) = self.invocation_termination(&next, edge) {
-                    self.handled(
-                        origin,
-                        Some(node),
-                        TerminationSite::Invocation {
-                            invocation: edge,
-                            call,
-                        },
-                        termination,
-                    );
+        let result = match current.state() {
+            TrackedState::Concrete(state) => self
+                .tracked
+                .concrete()
+                .propagate(state, edge, call)
+                .map(TrackedState::Concrete),
+            TrackedState::Obligation(state) => {
+                let Some(result) =
+                    self.obligations
+                        .propagate(self.tracked.obligations(), state, site)
+                else {
                     return;
-                }
-                let next_sites = self.propagate_sites(sites, site, scope);
-                self.enqueue(origin, (parent, root), next, next_sites);
+                };
+                let TrackedOrigin::DocumentedInvocation { invocation, .. } = origin else {
+                    unreachable!()
+                };
+                self.record_markers(invocation, site, &result.markers, MarkerContext::Node(node));
+                Propagation::Follow(TrackedState::Obligation(result.state))
             }
+        };
+        match result {
+            Propagation::Follow(next) => self.follow(origin, root, Some(node), sites, site, next),
             Propagation::Ignore => {}
             Propagation::Unknown(boundary) => self.unknown_boundary(origin, node, boundary),
         }
+    }
+
+    fn follow(
+        &mut self,
+        origin: TrackedOrigin,
+        root: usize,
+        previous: Option<TraceNodeId>,
+        sites: PropagationSites,
+        site: PropagatedSite,
+        next: TrackedState,
+    ) {
+        if let Some(termination) = self.invocation_termination(&next, site.edge) {
+            self.handled(
+                origin,
+                previous,
+                TerminationSite::Invocation {
+                    invocation: site.edge,
+                    call: site.call,
+                },
+                termination,
+            );
+            return;
+        }
+        let sites = self.propagate_sites(sites, site, scope(&next));
+        self.enqueue(origin, (self.graph.caller(site.edge), root), next, sites);
     }
 
     fn propagate_sites(
@@ -345,20 +396,6 @@ impl Tracer<'_, '_, '_, '_> {
             sites.diagnostic_source.get_or_insert(site);
         }
         sites
-    }
-
-    fn propagate(&mut self, node: TraceNodeId, site: PropagatedSite) -> Propagation<TrackedState> {
-        match self.trace.nodes[node.index()].state() {
-            TrackedState::Concrete(state) => self
-                .tracked
-                .concrete()
-                .propagate(state, site.edge, site.call)
-                .map(TrackedState::Concrete),
-            TrackedState::Obligation(state) => self
-                .obligations
-                .propagate(self.tracked.obligations(), state, site)
-                .map(TrackedState::Obligation),
-        }
     }
 
     fn invocation_termination(

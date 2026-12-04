@@ -1,4 +1,6 @@
-use crate::effects::obligation::{TrackedOrigin, TrackedState, TrackedTermination};
+use crate::effects::obligation::{
+    ObligationMarkerUse, TrackedOrigin, TrackedState, TrackedTermination,
+};
 use crate::trace::{FunctionId, InvocationId, UnknownBoundary};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -133,9 +135,7 @@ impl UnknownTrace {
 #[derive(Clone, Debug, Default)]
 pub struct EffectTrace {
     pub(crate) nodes: Vec<TraceNode>,
-    /// Invocations where at least one marker consumed an obligation.
-    pub(crate) obligation_invocations:
-        Vec<(TraceNodeId, InvocationId, Option<crate::artifact::CallId>)>,
+    pub(crate) obligation_markers: Vec<ObligationMarkerUse>,
     pub(crate) handled: Vec<HandledTrace>,
     pub(crate) escaped: Vec<(TrackedOrigin, TraceNodeId)>,
     pub(crate) unknown: Vec<UnknownTrace>,

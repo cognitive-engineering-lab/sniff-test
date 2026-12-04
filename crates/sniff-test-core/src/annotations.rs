@@ -601,11 +601,6 @@ impl AnnotationIndex {
         .next()
     }
 
-    /// Whether marker-usage collection can find any justification in this graph.
-    pub(crate) fn has_site_comments(&self) -> bool {
-        !self.site_comments.is_empty()
-    }
-
     #[must_use]
     pub fn site_comment(&self, id: AnnotationId) -> Option<&SiteCommentAnnotation> {
         self.site_comments.iter().find(|comment| comment.id == id)
@@ -644,12 +639,12 @@ impl AnnotationIndex {
             })
     }
 
-    pub fn comments_at_raw_call(
-        &self,
+    pub fn comments_at_raw_call<'a>(
+        &'a self,
         invocation: InvocationId,
         call: CallId,
         effect: &EffectKey,
-    ) -> impl Iterator<Item = &SiteCommentAnnotation> {
+    ) -> impl Iterator<Item = &'a SiteCommentAnnotation> + use<'a> {
         self.comments_at_target(&AnnotationTarget::Invocation { invocation, call }, effect)
     }
 
