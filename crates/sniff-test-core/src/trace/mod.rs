@@ -19,7 +19,7 @@ pub use model::{
     EffectTrace, HandledTrace, TerminationSite, TraceNode, TraceNodeId, TraceOutcome, UnknownTrace,
 };
 pub use routes::{EdgeScope, RootRoutes};
-pub use worklist::{DomainTrace, trace_effect};
+pub use worklist::trace_effect;
 
 pub(crate) use model::{PropagatedSite, PropagationSites};
 pub(crate) use routes::SiteRoutes;

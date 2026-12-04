@@ -1,3 +1,4 @@
+use crate::effects::obligation::{TrackedOrigin, TrackedState, TrackedTermination};
 use crate::trace::{FunctionId, InvocationId, PropagationEdge, UnknownBoundary};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -27,17 +28,17 @@ pub(crate) struct PropagationSites {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TraceNode<O, S> {
-    pub(crate) origin: O,
+pub struct TraceNode {
+    pub(crate) origin: TrackedOrigin,
     pub(crate) function: FunctionId,
-    pub(crate) state: S,
+    pub(crate) state: TrackedState,
     pub(crate) root: usize,
     pub(crate) sites: PropagationSites,
 }
 
-impl<O, S> TraceNode<O, S> {
+impl TraceNode {
     #[must_use]
-    pub const fn origin(&self) -> &O {
+    pub const fn origin(&self) -> &TrackedOrigin {
         &self.origin
     }
 
@@ -47,29 +48,29 @@ impl<O, S> TraceNode<O, S> {
     }
 
     #[must_use]
-    pub const fn state(&self) -> &S {
+    pub const fn state(&self) -> &TrackedState {
         &self.state
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TerminationSite<O> {
-    Source(O),
+pub enum TerminationSite {
+    Source(TrackedOrigin),
     Function(FunctionId),
     Invocation(crate::trace::InvocationId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HandledTrace<O, T> {
-    pub(crate) origin: O,
+pub struct HandledTrace {
+    pub(crate) origin: TrackedOrigin,
     pub(crate) node: Option<TraceNodeId>,
-    pub(crate) site: TerminationSite<O>,
-    pub(crate) termination: T,
+    pub(crate) site: TerminationSite,
+    pub(crate) termination: TrackedTermination,
 }
 
-impl<O, T> HandledTrace<O, T> {
+impl HandledTrace {
     #[must_use]
-    pub const fn origin(&self) -> &O {
+    pub const fn origin(&self) -> &TrackedOrigin {
         &self.origin
     }
 
@@ -79,28 +80,28 @@ impl<O, T> HandledTrace<O, T> {
     }
 
     #[must_use]
-    pub const fn site(&self) -> &TerminationSite<O> {
+    pub const fn site(&self) -> &TerminationSite {
         &self.site
     }
 
     #[must_use]
-    pub const fn termination(&self) -> &T {
+    pub const fn termination(&self) -> &TrackedTermination {
         &self.termination
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UnknownTrace<O, S> {
-    pub(crate) origin: O,
+pub struct UnknownTrace {
+    pub(crate) origin: TrackedOrigin,
     pub(crate) node: Option<TraceNodeId>,
     pub(crate) function: FunctionId,
-    pub(crate) state: S,
+    pub(crate) state: TrackedState,
     pub(crate) boundary: UnknownBoundary,
 }
 
-impl<O, S> UnknownTrace<O, S> {
+impl UnknownTrace {
     #[must_use]
-    pub const fn origin(&self) -> &O {
+    pub const fn origin(&self) -> &TrackedOrigin {
         &self.origin
     }
 
@@ -115,7 +116,7 @@ impl<O, S> UnknownTrace<O, S> {
     }
 
     #[must_use]
-    pub const fn state(&self) -> &S {
+    pub const fn state(&self) -> &TrackedState {
         &self.state
     }
 
@@ -126,69 +127,54 @@ impl<O, S> UnknownTrace<O, S> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TraceOutcome<O> {
-    Handled(O),
-    Escaped(O),
+pub enum TraceOutcome {
+    Handled(TrackedOrigin),
+    Escaped(TrackedOrigin),
     Unknown {
-        origin: O,
+        origin: TrackedOrigin,
         boundary: UnknownBoundary,
     },
 }
 
-#[derive(Clone, Debug)]
-pub struct EffectTrace<O, S, T> {
-    pub(crate) nodes: Vec<TraceNode<O, S>>,
+#[derive(Clone, Debug, Default)]
+pub struct EffectTrace {
+    pub(crate) nodes: Vec<TraceNode>,
     /// Invocations where at least one marker consumed an obligation.
     pub(crate) obligation_invocations: Vec<(TraceNodeId, InvocationId)>,
-    pub(crate) handled: Vec<HandledTrace<O, T>>,
-    pub(crate) escaped: Vec<(O, TraceNodeId)>,
-    pub(crate) unknown: Vec<UnknownTrace<O, S>>,
-    pub(crate) outcomes: Vec<TraceOutcome<O>>,
+    pub(crate) handled: Vec<HandledTrace>,
+    pub(crate) escaped: Vec<(TrackedOrigin, TraceNodeId)>,
+    pub(crate) unknown: Vec<UnknownTrace>,
+    pub(crate) outcomes: Vec<TraceOutcome>,
 }
 
-impl<O, S, T> Default for EffectTrace<O, S, T> {
-    fn default() -> Self {
-        Self {
-            nodes: Vec::new(),
-            obligation_invocations: Vec::new(),
-            handled: Vec::new(),
-            escaped: Vec::new(),
-            unknown: Vec::new(),
-            outcomes: Vec::new(),
-        }
-    }
-}
-
-impl<O, S, T> EffectTrace<O, S, T> {
+impl EffectTrace {
     #[must_use]
-    pub fn node(&self, id: TraceNodeId) -> Option<&TraceNode<O, S>> {
+    pub fn node(&self, id: TraceNodeId) -> Option<&TraceNode> {
         self.nodes.get(id.index())
     }
-}
 
-impl<O: Clone, S, T> EffectTrace<O, S, T> {
     #[must_use]
-    pub fn nodes(&self) -> impl ExactSizeIterator<Item = &TraceNode<O, S>> {
+    pub fn nodes(&self) -> impl ExactSizeIterator<Item = &TraceNode> {
         self.nodes.iter()
     }
 
     #[must_use]
-    pub fn handled(&self) -> impl ExactSizeIterator<Item = &HandledTrace<O, T>> {
+    pub fn handled(&self) -> impl ExactSizeIterator<Item = &HandledTrace> {
         self.handled.iter()
     }
 
     #[must_use]
-    pub fn escaped(&self) -> impl ExactSizeIterator<Item = (&O, TraceNodeId)> {
+    pub fn escaped(&self) -> impl ExactSizeIterator<Item = (&TrackedOrigin, TraceNodeId)> {
         self.escaped.iter().map(|(origin, node)| (origin, *node))
     }
 
     #[must_use]
-    pub fn unknown(&self) -> impl ExactSizeIterator<Item = &UnknownTrace<O, S>> {
+    pub fn unknown(&self) -> impl ExactSizeIterator<Item = &UnknownTrace> {
         self.unknown.iter()
     }
 
     #[must_use]
-    pub fn outcomes(&self) -> impl ExactSizeIterator<Item = TraceOutcome<O>> + '_ {
+    pub fn outcomes(&self) -> impl ExactSizeIterator<Item = TraceOutcome> + '_ {
         self.outcomes.iter().cloned()
     }
 }

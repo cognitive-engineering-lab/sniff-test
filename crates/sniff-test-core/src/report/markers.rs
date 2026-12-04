@@ -17,8 +17,8 @@ use crate::effects::provenance::{EffectProvenance, EvidenceContext};
 use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedSites};
 
 use super::{
-    AuditedRoute, ConcreteTrace, RouteAttribution, SiteRenderer, audited_path_from_root,
-    display_path, effect_fact, path_from_root_until, set_effect_source,
+    AuditedRoute, RouteAttribution, SiteRenderer, audited_path_from_root, display_path,
+    effect_fact, path_from_root_until, set_effect_source,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,7 +93,7 @@ pub(super) fn marker_ambiguities(
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
     concrete_effects: &BTreeMap<EffectKey, crate::effects::concrete::ConcreteEffect<'_>>,
-    traces: &BTreeMap<EffectKey, ConcreteTrace>,
+    traces: &BTreeMap<EffectKey, EffectTrace>,
     tracked_effects: &BTreeMap<
         EffectKey,
         TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
@@ -167,7 +167,7 @@ pub(super) fn collect_marker_claims(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     concrete_effects: &BTreeMap<EffectKey, crate::effects::concrete::ConcreteEffect<'_>>,
-    traces: &BTreeMap<EffectKey, ConcreteTrace>,
+    traces: &BTreeMap<EffectKey, EffectTrace>,
     tracked_effects: &BTreeMap<
         EffectKey,
         TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
@@ -287,7 +287,7 @@ fn marker_projection(
         EffectKey,
         TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
     >,
-    traces: &BTreeMap<EffectKey, ConcreteTrace>,
+    traces: &BTreeMap<EffectKey, EffectTrace>,
     root_function: FunctionId,
     witness: MarkerWitness,
     renderer: &mut SiteRenderer<'_>,
@@ -379,10 +379,7 @@ fn marker_projection(
     })
 }
 
-fn marker_trace_site<O>(
-    site: &TerminationSite<O>,
-    node: Option<TraceNodeId>,
-) -> Option<MarkerTraceSite> {
+fn marker_trace_site(site: &TerminationSite, node: Option<TraceNodeId>) -> Option<MarkerTraceSite> {
     match site {
         TerminationSite::Source(_) => Some(MarkerTraceSite::Source),
         TerminationSite::Invocation(invocation) => Some(MarkerTraceSite::Invocation {
@@ -397,11 +394,11 @@ fn marker_trace_site<O>(
     clippy::too_many_arguments,
     reason = "marker projection inputs remain explicit"
 )]
-fn obligation_marker_projection<O: Clone, S, T>(
+fn obligation_marker_projection(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     obligations: &ObligationTracker<'_>,
-    trace: &EffectTrace<TrackedOrigin<O>, TrackedState<S>, TrackedTermination<T>>,
+    trace: &EffectTrace,
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,
@@ -433,10 +430,10 @@ fn obligation_marker_projection<O: Clone, S, T>(
     clippy::too_many_arguments,
     reason = "the marker and its source can be distinct invocations"
 )]
-fn marker_invocation_projection<O: Clone, S, T>(
+fn marker_invocation_projection(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
-    effect_trace: &EffectTrace<O, S, T>,
+    effect_trace: &EffectTrace,
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     node: TraceNodeId,

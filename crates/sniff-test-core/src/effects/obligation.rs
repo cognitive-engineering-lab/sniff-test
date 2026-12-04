@@ -14,6 +14,7 @@ use crate::compiler::invocations::InvocationGraph;
 use crate::config::EffectDocMatching;
 use crate::contracts::normalize_requirement_name;
 
+use super::concrete::{ConcreteEffectState, ConcreteSource, ConcreteTermination};
 use super::provenance::{EffectProvenance, EvidenceContext};
 use super::source_filter::{EffectSourceFilter, SourceFilterContext};
 
@@ -694,18 +695,18 @@ fn collect_obligations(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TrackedOrigin<O> {
-    Concrete(O),
+pub enum TrackedOrigin {
+    Concrete(ConcreteSource),
     Contract(ContractId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum TrackedState<S> {
-    Concrete(S),
+pub enum TrackedState {
+    Concrete(ConcreteEffectState),
     Obligation(Arc<ObligationState>),
 }
 
-impl<S> TrackedState<S> {
+impl TrackedState {
     #[must_use]
     pub fn obligation(&self) -> Option<&ObligationState> {
         match self {
@@ -716,8 +717,8 @@ impl<S> TrackedState<S> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrackedTermination<T> {
-    Concrete(T),
+pub enum TrackedTermination {
+    Concrete(ConcreteTermination),
     Obligation(ObligationTermination),
     ContractBoundary,
 }
@@ -757,10 +758,7 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
     /// Returns every justification that consumed at least one contract
     /// requirement in this domain's unified trace.
     #[must_use]
-    pub fn obligation_marker_uses<O: Clone, S, T>(
-        &self,
-        trace: &EffectTrace<TrackedOrigin<O>, TrackedState<S>, TrackedTermination<T>>,
-    ) -> Vec<ObligationMarkerUse> {
+    pub fn obligation_marker_uses(&self, trace: &EffectTrace) -> Vec<ObligationMarkerUse> {
         if !self.obligations.annotations.has_site_comments() {
             return Vec::new();
         }

@@ -113,7 +113,7 @@ enum ContractBoundaryScenario {
 )]
 fn contract_boundary_trace(
     scenario: ContractBoundaryScenario,
-) -> (super::ConcreteTrace, ArtifactFacts) {
+) -> (super::EffectTrace, ArtifactFacts) {
     let source_in_callee = matches!(
         scenario,
         ContractBoundaryScenario::EqualTrust | ContractBoundaryScenario::DistinctTrust
@@ -2671,7 +2671,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
                 ),
             )
         })
-        .collect::<std::collections::BTreeMap<_, super::ConcreteTrace>>();
+        .collect::<std::collections::BTreeMap<_, super::EffectTrace>>();
     let tracked_safety = tracked_effects.get(&safety_key).expect("tracked safety");
     let safety_trace = traces.get(&safety_key).expect("safety trace");
     let uses = tracked_safety.obligation_marker_uses(safety_trace);

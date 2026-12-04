@@ -14,9 +14,7 @@ use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 
 use crate::artifact::EffectKey;
 use crate::compiler::invocations::InvocationGraph;
-use crate::effects::concrete::{
-    ConcreteEffect, ConcreteEffectState, ConcreteSource, ConcreteTermination,
-};
+use crate::effects::concrete::{ConcreteEffect, ConcreteEffectState, ConcreteTermination};
 use crate::effects::obligation::{
     ContractId, ObligationState, ObligationTermination, TrackedEffect, TrackedOrigin, TrackedState,
     TrackedTermination,
@@ -30,16 +28,6 @@ use super::{
     TraceSite, UnknownBoundary, UnknownTrace,
 };
 
-pub type DomainTrace = EffectTrace<
-    TrackedOrigin<ConcreteSource>,
-    TrackedState<ConcreteEffectState>,
-    TrackedTermination<ConcreteTermination>,
->;
-
-type Origin = TrackedOrigin<ConcreteSource>;
-type State = TrackedState<ConcreteEffectState>;
-type Termination = TrackedTermination<ConcreteTermination>;
-
 /// Propagate one effect along the routes discovered from the report roots.
 #[must_use]
 pub fn trace_effect(
@@ -48,7 +36,7 @@ pub fn trace_effect(
     effect: &EffectKey,
     routes: &RootRoutes<'_>,
     can_contain: Option<&super::ContainmentCheck<'_>>,
-) -> DomainTrace {
+) -> EffectTrace {
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
     let start = measure.then(std::time::Instant::now);
     let mut tracer = Tracer {
@@ -59,7 +47,7 @@ pub fn trace_effect(
         effect,
         routes,
         site_routes: routes.site_routes(can_contain),
-        trace: DomainTrace::default(),
+        trace: EffectTrace::default(),
         concrete_queue: VecDeque::new(),
         documentation_queue: VecDeque::new(),
         seen: FxHashSet::default(),
@@ -90,7 +78,7 @@ struct DocumentationSeed {
 
 #[derive(PartialEq, Eq, Hash)]
 struct Position {
-    origin: Origin,
+    origin: TrackedOrigin,
     function: FunctionId,
     root: usize,
     state: StateIdentity,
@@ -103,8 +91,8 @@ enum StateIdentity {
     Obligation(*const ObligationState),
 }
 
-impl From<&State> for StateIdentity {
-    fn from(state: &State) -> Self {
+impl From<&TrackedState> for StateIdentity {
+    fn from(state: &TrackedState) -> Self {
         match state {
             TrackedState::Concrete(state) => Self::Concrete(state.clone()),
             TrackedState::Obligation(state) => Self::Obligation(Arc::as_ptr(state)),
@@ -140,7 +128,7 @@ struct Tracer<'t, 'e, 'a, 'c> {
     effect: &'t EffectKey,
     routes: &'t RootRoutes<'t>,
     site_routes: SiteRoutes<'t, 't>,
-    trace: DomainTrace,
+    trace: EffectTrace,
     concrete_queue: VecDeque<TraceNodeId>,
     documentation_queue: VecDeque<TraceNodeId>,
     seen: FxHashSet<Position>,
@@ -305,7 +293,7 @@ impl Tracer<'_, '_, '_, '_> {
     /// Whether `node` stops at its function, and the contract it hands off
     /// to there. A contract boundary takes any path except an obligation
     /// still at its own contract's function.
-    fn function_stop(&self, node: TraceNodeId) -> Option<(Termination, Option<ContractId>)> {
+    fn function_stop(&self, node: TraceNodeId) -> Option<(TrackedTermination, Option<ContractId>)> {
         let current = &self.trace.nodes[node.index()];
         let function = current.function();
         let boundary = self
@@ -484,7 +472,7 @@ impl Tracer<'_, '_, '_, '_> {
         );
     }
 
-    fn propagate(&mut self, node: TraceNodeId, edge: PropagationEdge) -> Propagation<State> {
+    fn propagate(&mut self, node: TraceNodeId, edge: PropagationEdge) -> Propagation<TrackedState> {
         match self.trace.nodes[node.index()].state() {
             TrackedState::Concrete(state) => self
                 .tracked
@@ -509,9 +497,9 @@ impl Tracer<'_, '_, '_, '_> {
 
     fn invocation_termination(
         &self,
-        state: &State,
+        state: &TrackedState,
         edge: PropagationEdge,
-    ) -> Option<(InvocationId, Termination)> {
+    ) -> Option<(InvocationId, TrackedTermination)> {
         let PropagationEdge::Invocation(invocation) = edge else {
             return None;
         };
@@ -532,9 +520,9 @@ impl Tracer<'_, '_, '_, '_> {
 
     fn add_node(
         &mut self,
-        origin: Origin,
+        origin: TrackedOrigin,
         (function, root): (FunctionId, usize),
-        state: State,
+        state: TrackedState,
         mut sites: PropagationSites,
     ) -> Option<TraceNodeId> {
         self.site_routes.retain(root, function, &mut sites);
@@ -560,10 +548,10 @@ impl Tracer<'_, '_, '_, '_> {
 
     fn handled(
         &mut self,
-        origin: Origin,
+        origin: TrackedOrigin,
         node: Option<TraceNodeId>,
-        site: TerminationSite<Origin>,
-        termination: Termination,
+        site: TerminationSite,
+        termination: TrackedTermination,
     ) {
         self.trace.handled.push(HandledTrace {
             origin,
@@ -574,12 +562,17 @@ impl Tracer<'_, '_, '_, '_> {
         self.trace.outcomes.push(TraceOutcome::Handled(origin));
     }
 
-    fn escaped(&mut self, origin: Origin, node: TraceNodeId) {
+    fn escaped(&mut self, origin: TrackedOrigin, node: TraceNodeId) {
         self.trace.escaped.push((origin, node));
         self.trace.outcomes.push(TraceOutcome::Escaped(origin));
     }
 
-    fn unknown_boundary(&mut self, origin: Origin, node: TraceNodeId, boundary: UnknownBoundary) {
+    fn unknown_boundary(
+        &mut self,
+        origin: TrackedOrigin,
+        node: TraceNodeId,
+        boundary: UnknownBoundary,
+    ) {
         let current = &self.trace.nodes[node.index()];
         self.trace.unknown.push(UnknownTrace {
             origin,
@@ -652,7 +645,7 @@ impl UpstreamCounts {
     }
 }
 
-fn provenance(state: &State) -> &crate::effects::provenance::EffectProvenance {
+fn provenance(state: &TrackedState) -> &crate::effects::provenance::EffectProvenance {
     match state {
         TrackedState::Concrete(state) => state.provenance(),
         TrackedState::Obligation(state) => state.provenance(),

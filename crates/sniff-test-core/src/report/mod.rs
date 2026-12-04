@@ -83,8 +83,6 @@ pub struct EffectReportError {
     message: String,
 }
 
-type ConcreteTrace = crate::trace::DomainTrace;
-
 impl EffectReportError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
@@ -294,7 +292,7 @@ pub fn trace_selected_workspace(
                         crate::trace::trace_effect(&graph, tracked, effect, &routes, can_contain),
                     )
                 })
-                .collect::<BTreeMap<_, ConcreteTrace>>();
+                .collect::<BTreeMap<_, EffectTrace>>();
             let active_nodes = effect_traces
                 .iter()
                 .map(|(effect, trace)| {
@@ -898,7 +896,7 @@ fn active_node_findings(
     annotations: &AnnotationIndex,
     metadata: &EffectMetadata,
     tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
-    trace: &ConcreteTrace,
+    trace: &EffectTrace,
     root_function: crate::trace::FunctionId,
     active_nodes: &[TraceNodeId],
     root: &InterpretationRoot,
@@ -956,7 +954,7 @@ fn concrete_node_finding(
     annotations: &AnnotationIndex,
     metadata: &EffectMetadata,
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
-    trace: &ConcreteTrace,
+    trace: &EffectTrace,
     node: TraceNodeId,
     marker_probing: AnnotationProbingFact,
     renderer: &mut SiteRenderer<'_>,
@@ -1061,7 +1059,7 @@ fn justified_undocumented_invocation_findings(
     annotations: &AnnotationIndex,
     metadata: &EffectMetadata,
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
-    trace: &ConcreteTrace,
+    trace: &EffectTrace,
     root_function: crate::trace::FunctionId,
     renderer: &mut SiteRenderer<'_>,
 ) -> Vec<InterpretedFinding> {
@@ -1368,13 +1366,13 @@ fn unresolved_call_site(
     clippy::too_many_lines,
     reason = "obligation findings project one stateful domain from the unified effect trace"
 )]
-fn obligation_node_findings<C, O: Clone, S, T>(
+fn obligation_node_findings<C>(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
     tracked: &TrackedEffect<'_, '_, C>,
     metadata: &EffectMetadata,
-    trace: &EffectTrace<TrackedOrigin<O>, TrackedState<S>, TrackedTermination<T>>,
+    trace: &EffectTrace,
     root_function: crate::trace::FunctionId,
     node: TraceNodeId,
     root: &InterpretationRoot,
@@ -1567,11 +1565,7 @@ struct ActiveRootNodeIndex {
 }
 
 impl ActiveRootNodeIndex {
-    fn new<O: Clone, S, T>(
-        trace: &EffectTrace<O, S, T>,
-        routes: &RootRoutes<'_>,
-        function_count: usize,
-    ) -> Self {
+    fn new(trace: &EffectTrace, routes: &RootRoutes<'_>, function_count: usize) -> Self {
         let mut suppressed = vec![false; trace.nodes().len()];
         for handled in trace.handled() {
             if let (TerminationSite::Function(_), Some(node)) = (handled.site(), handled.node()) {
