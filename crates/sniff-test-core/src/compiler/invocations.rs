@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use crate::trace::{FunctionId, InvocationId, TransparentBodyEdgeId};
+use crate::trace::{FunctionId, InvocationId};
 
 use crate::artifact::same_call_source_site;
 use crate::artifact::{
     ArtifactFacts, CallFact, CallId, CallKindFact, CallSiteId, CallTargetFact, FunctionFact,
-    FunctionId as StableFunctionId, FunctionTargetFact, IndirectCallKindFact, MacroExpansionFact,
+    FunctionId as StableFunctionId, IndirectCallKindFact, MacroExpansionFact,
     same_macro_provenance,
 };
 use crate::namespace::StableDefPathHash;
@@ -159,13 +159,12 @@ impl Invocation {
     }
 }
 
-/// Function identity, body location, and transparent-body ownership lookups.
+/// Function identity and body location lookups.
 /// Built from the supplied artifact facts, including dependencies, and shared
 /// by root-scoped invocation graphs.
 pub(crate) struct FunctionLookup {
     stable_functions: Vec<StableFunctionId>,
     body_positions: BTreeMap<StableFunctionId, usize>,
-    transparent_owners: BTreeMap<StableFunctionId, StableFunctionId>,
 }
 
 impl FunctionLookup {
@@ -178,7 +177,6 @@ impl FunctionLookup {
                 .enumerate()
                 .map(|(index, body)| (body.function, index))
                 .collect(),
-            transparent_owners: collect_transparent_owners(artifact),
         }
     }
 
@@ -208,9 +206,6 @@ pub struct InvocationGraph {
     incoming: Vec<Vec<InvocationId>>,
     contract_visible_incoming: Vec<Vec<InvocationId>>,
     declaration_fallbacks: Vec<Option<StableFunctionId>>,
-    transparent_parents: Vec<Vec<TransparentBodyEdgeId>>,
-    transparent_parent: Vec<FunctionId>,
-    transparent_source: Vec<CallFact>,
     raw_call_invocations: BTreeMap<(StableFunctionId, CallId), InvocationId>,
     dependency_crates: BTreeMap<u64, BTreeSet<u64>>,
     body_contexts: Vec<u64>,
@@ -250,7 +245,6 @@ impl InvocationGraph {
             incoming: vec![Vec::new(); function_count],
             contract_visible_incoming: vec![Vec::new(); function_count],
             declaration_fallbacks: vec![None; function_count],
-            transparent_parents: vec![Vec::new(); function_count],
             function_lookup: Arc::clone(function_lookup),
             included_bodies: BTreeSet::new(),
             included_body_positions: Vec::new(),
@@ -258,8 +252,6 @@ impl InvocationGraph {
             invocations: Vec::new(),
             resolved_raw_calls: Vec::new(),
             invocations_by_caller_definition: BTreeMap::new(),
-            transparent_parent: Vec::new(),
-            transparent_source: Vec::new(),
             raw_call_invocations: BTreeMap::new(),
             dependency_crates: BTreeMap::new(),
             fn_ptr_shims: vec![false; function_count],
@@ -306,18 +298,7 @@ impl InvocationGraph {
             graph
                 .contract_definitions
                 .insert(body.function.def_path_hash);
-            let calls = body
-                .calls
-                .iter()
-                .map(|call| {
-                    normalize_transparent_target(
-                        call,
-                        artifact,
-                        &function_lookup.transparent_owners,
-                    )
-                })
-                .collect::<Vec<_>>();
-            graph.collect_body(body.function, &calls)?;
+            graph.collect_body(body.function, &body.calls)?;
         }
         graph.included_body_positions = included_positions;
         Ok(graph)
@@ -357,20 +338,12 @@ impl InvocationGraph {
             };
             reached.insert(stable);
             for call in &body.calls {
-                if !is_invocation(call.kind) && !is_transparent(call.kind) {
+                if !call.kind.is_invocation() {
                     continue;
                 }
-                let normalized = normalize_transparent_target(
-                    call,
-                    artifact,
-                    &self.function_lookup.transparent_owners,
-                );
-                let target = if is_transparent(call.kind) {
-                    concrete_target(&normalized).and_then(|target| self.function(target))
-                } else {
-                    concrete_target(&normalized).and_then(|target| self.invocation_target(target))
-                };
-                if let Some(target) = target {
+                if let Some(target) =
+                    concrete_target(call).and_then(|target| self.invocation_target(target))
+                {
                     pending.push_back(target);
                 }
             }
@@ -693,11 +666,6 @@ impl InvocationGraph {
     }
 
     #[must_use]
-    pub fn transparent_source(&self, edge: TransparentBodyEdgeId) -> &CallFact {
-        &self.transparent_source[edge.index()]
-    }
-
-    #[must_use]
     pub fn invocation_for_raw_call(
         &self,
         caller: StableFunctionId,
@@ -717,13 +685,7 @@ impl InvocationGraph {
         let mut pending = BTreeMap::<CallSiteId, PendingInvocation>::new();
 
         for call in calls {
-            if is_transparent(call.kind) {
-                if let Some(target) = concrete_target(call) {
-                    self.add_transparent(caller, target, call.clone())?;
-                }
-                continue;
-            }
-            if !is_invocation(call.kind) {
+            if !call.kind.is_invocation() {
                 continue;
             }
 
@@ -854,24 +816,6 @@ impl InvocationGraph {
         self.resolved_raw_calls.push(OnceLock::new());
         self.invocations.push(invocation);
     }
-
-    fn add_transparent(
-        &mut self,
-        parent: FunctionId,
-        stable_child: StableFunctionId,
-        source: CallFact,
-    ) -> Result<(), InvocationGraphError> {
-        let child = self.function(stable_child).ok_or_else(|| {
-            InvocationGraphError::new(format!(
-                "missing transparent child function {stable_child:?}"
-            ))
-        })?;
-        let id = TransparentBodyEdgeId::from_index(self.transparent_parent.len());
-        self.transparent_parent.push(parent);
-        self.transparent_source.push(source);
-        self.transparent_parents[child.index()].push(id);
-        Ok(())
-    }
 }
 
 fn collect_macro_provenance_aliases(raw_edges: &[CallFact]) -> Vec<MacroExpansionFact> {
@@ -906,16 +850,6 @@ impl InvocationGraph {
     #[must_use]
     pub fn caller(&self, invocation: InvocationId) -> FunctionId {
         self.invocation(invocation).caller
-    }
-
-    #[must_use]
-    pub fn transparent_parents(&self, function: FunctionId) -> &[TransparentBodyEdgeId] {
-        &self.transparent_parents[function.index()]
-    }
-
-    #[must_use]
-    pub fn transparent_parent(&self, edge: TransparentBodyEdgeId) -> FunctionId {
-        self.transparent_parent[edge.index()]
     }
 }
 
@@ -974,60 +908,6 @@ fn collect_functions(artifact: &ArtifactFacts) -> Vec<StableFunctionId> {
     functions
 }
 
-fn collect_transparent_owners(
-    artifact: &ArtifactFacts,
-) -> BTreeMap<StableFunctionId, StableFunctionId> {
-    artifact
-        .functions
-        .iter()
-        .flat_map(|body| {
-            body.calls.iter().filter_map(move |call| {
-                (is_transparent(call.kind))
-                    .then(|| concrete_target(call).map(|child| (child, body.function)))
-                    .flatten()
-            })
-        })
-        .collect()
-}
-
-fn normalize_transparent_target(
-    call: &CallFact,
-    artifact: &ArtifactFacts,
-    transparent_owners: &BTreeMap<StableFunctionId, StableFunctionId>,
-) -> CallFact {
-    if !is_invocation(call.kind) {
-        return call.clone();
-    }
-    let mut normalized = call.clone();
-    if let CallTargetFact::Function(target) = &mut normalized.target {
-        *target = normalize_function_target(target, artifact, transparent_owners);
-    }
-    normalized
-}
-
-fn normalize_function_target(
-    target: &FunctionTargetFact,
-    artifact: &ArtifactFacts,
-    transparent_owners: &BTreeMap<StableFunctionId, StableFunctionId>,
-) -> FunctionTargetFact {
-    let mut function = target.function;
-    while let Some(parent) = transparent_owners.get(&function).copied() {
-        function = parent;
-    }
-    if function == target.function {
-        return target.clone();
-    }
-    artifact.function_body(function).map_or_else(
-        || target.clone(),
-        |body| FunctionTargetFact {
-            function,
-            display_path: body.display_path.clone(),
-            attributes: body.attributes.clone(),
-            contracts: crate::artifact::FunctionContractsFact::default(),
-        },
-    )
-}
-
 fn concrete_target(call: &CallFact) -> Option<StableFunctionId> {
     match &call.target {
         CallTargetFact::Function(target) => Some(target.function),
@@ -1056,22 +936,6 @@ fn declaration_target(call: &CallFact) -> Option<StableFunctionId> {
 
 fn graph_target(call: &CallFact) -> Option<StableFunctionId> {
     concrete_target(call).or_else(|| declaration_target(call))
-}
-
-const fn is_invocation(kind: CallKindFact) -> bool {
-    matches!(
-        kind,
-        CallKindFact::ModeledCall
-            | CallKindFact::DirectCall
-            | CallKindFact::TailCall
-            | CallKindFact::Drop
-            | CallKindFact::DropInPlace
-            | CallKindFact::IndirectCall
-    )
-}
-
-const fn is_transparent(kind: CallKindFact) -> bool {
-    matches!(kind, CallKindFact::ConstBody)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1618,28 +1482,33 @@ mod tests {
     }
 
     #[test]
-    fn const_bodies_are_transparent_not_invocations() {
+    fn const_bodies_and_their_calls_are_invocations() {
         let owner = stable_function(0);
         let inline_const = stable_function(1);
+        let helper = stable_function(2);
         let facts = artifact(vec![
             body(
                 owner,
                 vec![call(0, 0, CallKindFact::ConstBody, target(inline_const))],
             ),
-            body(inline_const, Vec::new()),
+            body(
+                inline_const,
+                vec![call(0, 0, CallKindFact::DirectCall, target(helper))],
+            ),
+            body(helper, Vec::new()),
         ]);
 
         let graph = graph_for_all_bodies(&facts).expect("invocation graph");
-        {
-            let child = graph.function(inline_const).unwrap();
-            let [edge] = graph.transparent_parents(child) else {
-                panic!("expected one transparent parent")
+        for (caller, callee) in [(owner, inline_const), (inline_const, helper)] {
+            let callee = graph.function(callee).unwrap();
+            let [invocation] = graph.incoming_invocations(callee) else {
+                panic!("expected one incoming invocation")
             };
+            assert_eq!(graph.stable_function(graph.caller(*invocation)), caller);
             assert_eq!(
-                graph.transparent_parent(*edge),
-                graph.function(owner).unwrap()
+                graph.invocation_for_raw_call(caller, CallId::new(0)),
+                Some(*invocation)
             );
-            assert!(graph.incoming_invocations(child).is_empty());
         }
     }
 

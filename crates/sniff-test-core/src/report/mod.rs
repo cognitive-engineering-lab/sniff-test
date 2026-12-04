@@ -14,7 +14,7 @@ use std::sync::Arc;
 use rustc_data_structures::fx::{FxHashMap, FxHasher};
 
 use crate::trace::{
-    ContainmentCheck, EffectTrace, FunctionId, PropagatedSite, PropagationEdge, PropagationSites,
+    ContainmentCheck, EffectTrace, FunctionId, InvocationId, PropagatedSite, PropagationSites,
     RootRoutes, SiteRoutes, TerminationSite, TraceNodeId,
 };
 
@@ -262,7 +262,6 @@ pub fn trace_selected_workspace(
                     concrete.ignored_invocations(),
                 )
                 .with_ignored_functions(concrete.ignored_functions())
-                .with_const_boundary_policy(concrete.const_boundary_policy)
             });
             let obligations = ObligationTracker::probe_with_filter(
                 &graph,
@@ -442,28 +441,6 @@ pub fn trace_selected_workspace(
         .collect()
 }
 
-fn body_parents(
-    graph: &InvocationGraph,
-    function: FunctionId,
-) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
-    let incoming = graph
-        .incoming_invocations(function)
-        .iter()
-        .map(|&invocation| {
-            (
-                PropagationEdge::Invocation(invocation),
-                graph.caller(invocation),
-            )
-        });
-    let transparent = graph.transparent_parents(function).iter().map(|&edge| {
-        (
-            PropagationEdge::TransparentBody(edge),
-            graph.transparent_parent(edge),
-        )
-    });
-    incoming.chain(transparent)
-}
-
 enum RouteAttribution<Trust> {
     Definition(Trust),
     Coverage(Trust),
@@ -482,7 +459,7 @@ impl<Trust: Fn(FunctionId) -> bool> RouteAttribution<Trust> {
         provenance: &mut EffectProvenance,
         graph: &InvocationGraph,
         function: FunctionId,
-        edge: PropagationEdge,
+        edge: InvocationId,
     ) {
         match self {
             Self::Definition(trusted) => {
@@ -605,14 +582,13 @@ fn audited_routes(
             }
             continue;
         }
-        for (edge, parent) in body_parents(graph, function) {
+        for &edge in graph.incoming_invocations(function) {
+            let parent = graph.caller(edge);
             let mut next = provenance.clone();
-            if let PropagationEdge::Invocation(invocation) = edge {
-                if is_ignored_invocation(invocation) {
-                    continue;
-                }
-                next.cross_invocation(graph, invocation, function);
+            if is_ignored_invocation(edge) {
+                continue;
             }
+            next.cross_invocation(graph, edge, function);
             attribution.enter_caller(&mut next, graph, parent, edge);
             let mut next_sites = sites;
             let mut next_distance = distance;
@@ -1382,9 +1358,7 @@ fn obligation_node_findings<C>(
         return None;
     }
     let marker_evidence = trace_node.sites.source.and_then(|source| {
-        let PropagationEdge::Invocation(invocation) = source.edge else {
-            return None;
-        };
+        let invocation = source.edge;
         obligation_marker_evidence(
             artifact,
             graph,
@@ -1627,7 +1601,7 @@ fn missing_body_reasons(
             continue;
         };
         for call in &body.calls {
-            if !call_reaches_function_body(call.kind) {
+            if !call.kind.is_invocation() {
                 continue;
             }
             let CallTargetFact::Function(target) = &call.target else {
@@ -1746,19 +1720,6 @@ fn is_managed_function(
             .is_some()
 }
 
-const fn call_reaches_function_body(kind: crate::artifact::CallKindFact) -> bool {
-    matches!(
-        kind,
-        crate::artifact::CallKindFact::ModeledCall
-            | crate::artifact::CallKindFact::DirectCall
-            | crate::artifact::CallKindFact::TailCall
-            | crate::artifact::CallKindFact::Drop
-            | crate::artifact::CallKindFact::DropInPlace
-            | crate::artifact::CallKindFact::IndirectCall
-            | crate::artifact::CallKindFact::ConstBody
-    )
-}
-
 #[derive(Clone)]
 struct SitePresentation {
     anchor: Arc<InterpretedSite>,
@@ -1804,39 +1765,15 @@ impl<'a> SiteRenderer<'a> {
             .entry(site)
             .or_insert_with(|| {
                 let target = graph.stable_function(site.target);
-                match site.edge {
-                    PropagationEdge::Invocation(invocation) => {
-                        let edge = graph.call_edge(invocation, site.target, site.call)?;
-                        let caller = graph.stable_function(graph.caller(invocation));
-                        let mut presentation =
-                            render_call_site(artifact, caller, edge, self.can_contain);
-                        Arc::make_mut(&mut presentation.source).target = Some(target);
-                        if edge.macro_expansions.is_empty() {
-                            presentation.anchor = Arc::clone(&presentation.source);
-                        }
-                        Some(presentation)
-                    }
-                    PropagationEdge::TransparentBody(transparent) => {
-                        let edge = graph.transparent_source(transparent);
-                        let caller = graph.stable_function(graph.transparent_parent(transparent));
-                        let source = Arc::new(InterpretedSite {
-                            caller,
-                            caller_path: display_path(artifact, caller),
-                            call: edge.id,
-                            marker_call: None,
-                            kind: InterpretedSiteKind::Reachability(edge.kind),
-                            source_range: edge.source_range.clone(),
-                            target: Some(target),
-                            target_path: Some(display_path(artifact, target)),
-                        });
-                        Some(SitePresentation {
-                            anchor: Arc::clone(&source),
-                            source,
-                            actionable: false,
-                            visible_steps: 1,
-                        })
-                    }
+                let invocation = site.edge;
+                let edge = graph.call_edge(invocation, site.target, site.call)?;
+                let caller = graph.stable_function(graph.caller(invocation));
+                let mut presentation = render_call_site(artifact, caller, edge, self.can_contain);
+                Arc::make_mut(&mut presentation.source).target = Some(target);
+                if edge.macro_expansions.is_empty() {
+                    presentation.anchor = Arc::clone(&presentation.source);
                 }
+                Some(presentation)
             })
             .as_ref()
     }

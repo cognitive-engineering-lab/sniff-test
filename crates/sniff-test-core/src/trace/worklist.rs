@@ -2,7 +2,7 @@
 //! Both stop at eligible function contracts. Each call to that function independently
 //! introduces its own obligation in the caller's defining crate.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -19,8 +19,8 @@ use crate::effects::provenance::EvidenceContext;
 use super::routes::{EdgeScope, RootRoutes, SiteRoutes};
 use super::{
     EffectTrace, FunctionId, HandledTrace, InvocationId, PropagatedSite, Propagation,
-    PropagationEdge, PropagationSites, TerminationSite, TraceNode, TraceNodeId, TraceSite,
-    UnknownBoundary, UnknownTrace,
+    PropagationSites, TerminationSite, TraceNode, TraceNodeId, TraceSite, UnknownBoundary,
+    UnknownTrace,
 };
 
 /// Propagate one effect along the routes discovered from the report roots.
@@ -172,8 +172,11 @@ impl Tracer<'_, '_, '_, '_> {
     fn seed_invocations(&mut self) {
         let routes = self.routes;
         let obligations = self.tracked.obligations();
-        for (contract, function) in obligations.contract_sites(self.effect) {
-            for (invocation, target, caller) in self.documented_invocations(function) {
+        for (contract, target) in obligations.contract_sites(self.effect) {
+            for (invocation, caller) in routes.parents(target, EdgeScope::Signature) {
+                if !obligations.caller_selected(caller) {
+                    continue;
+                }
                 let state = self
                     .obligations
                     .intern(obligations.invocation_state(contract, target, caller));
@@ -196,43 +199,6 @@ impl Tracer<'_, '_, '_, '_> {
         }
     }
 
-    /// Invocations of a documented function, looking through transparent edges
-    /// whose callers do not declare their own contract.
-    fn documented_invocations(
-        &self,
-        function: FunctionId,
-    ) -> Vec<(InvocationId, FunctionId, FunctionId)> {
-        let obligations = self.tracked.obligations();
-        let mut invocations = Vec::new();
-        if !self.routes.admits(function, EdgeScope::Signature) {
-            return invocations;
-        }
-        let mut pending = vec![function];
-        let mut visited = BTreeSet::new();
-        while let Some(target) = pending.pop() {
-            if !visited.insert(target) {
-                continue;
-            }
-            for (edge, caller) in self.routes.parents(target, EdgeScope::Signature) {
-                match edge {
-                    PropagationEdge::Invocation(invocation)
-                        if obligations.caller_selected(caller) =>
-                    {
-                        invocations.push((invocation, target, caller));
-                    }
-                    PropagationEdge::TransparentBody(_)
-                        if obligations.allows_transparent_edge(self.effect, edge, caller)
-                            && obligations.boundary_contract(caller, self.effect).is_none() =>
-                    {
-                        pending.push(caller);
-                    }
-                    PropagationEdge::Invocation(_) | PropagationEdge::TransparentBody(_) => {}
-                }
-            }
-        }
-        invocations
-    }
-
     fn visit(&mut self, node: TraceNodeId) {
         let current = &self.trace.nodes[node.index()];
         let (origin, function) = (*current.origin(), current.function());
@@ -246,7 +212,7 @@ impl Tracer<'_, '_, '_, '_> {
         {
             self.step(
                 node,
-                PropagationEdge::Invocation(invocation),
+                invocation,
                 self.graph.caller(invocation),
                 EdgeScope::Signature,
                 call,
@@ -307,12 +273,8 @@ impl Tracer<'_, '_, '_, '_> {
             return;
         }
         for (edge, parent) in parents {
-            if let PropagationEdge::Invocation(invocation) = edge {
-                for call in self.graph.call_occurrences(invocation, function) {
-                    self.step(node, edge, parent, scope, call);
-                }
-            } else {
-                self.step(node, edge, parent, scope, None);
+            for call in self.graph.call_occurrences(edge, function) {
+                self.step(node, edge, parent, scope, call);
             }
         }
     }
@@ -320,7 +282,7 @@ impl Tracer<'_, '_, '_, '_> {
     fn step(
         &mut self,
         node: TraceNodeId,
-        edge: PropagationEdge,
+        edge: InvocationId,
         parent: FunctionId,
         scope: EdgeScope,
         call: Option<CallId>,
@@ -341,21 +303,21 @@ impl Tracer<'_, '_, '_, '_> {
         };
         match self.propagate(node, site) {
             Propagation::Follow(next) => {
-                if let PropagationEdge::Invocation(invocation) = edge
-                    && let (Some(prior), Some(next)) = (prior_remaining, next.obligation())
+                if let (Some(prior), Some(next)) = (prior_remaining, next.obligation())
                     && next.remaining().len() < prior
                 {
                     // Record evidence even if an equal destination state
                     // is already present in the fixed point.
-                    self.trace
-                        .obligation_invocations
-                        .push((node, invocation, call));
+                    self.trace.obligation_invocations.push((node, edge, call));
                 }
-                if let Some((invocation, termination)) = self.invocation_termination(&next, edge) {
+                if let Some(termination) = self.invocation_termination(&next, edge) {
                     self.handled(
                         origin,
                         Some(node),
-                        TerminationSite::Invocation { invocation, call },
+                        TerminationSite::Invocation {
+                            invocation: edge,
+                            call,
+                        },
                         termination,
                     );
                     return;
@@ -376,21 +338,16 @@ impl Tracer<'_, '_, '_, '_> {
     ) -> PropagationSites {
         let PropagatedSite { edge, target, call } = site;
         let signature = scope == EdgeScope::Signature;
-        if let PropagationEdge::Invocation(invocation) = edge {
-            if signature {
-                sites.source.get_or_insert(site);
-            }
-            let Some(call) = self.graph.call_edge(invocation, target, call) else {
-                return sites;
-            };
-            if self.can_contain.is_some_and(|check| {
-                check(
-                    self.graph.stable_function(self.graph.caller(invocation)),
-                    call.id,
-                )
-            }) {
-                sites.containment = Some(site);
-            }
+        if signature {
+            sites.source.get_or_insert(site);
+        }
+        let Some(call) = self.graph.call_edge(edge, target, call) else {
+            return sites;
+        };
+        if self.can_contain.is_some_and(|check| {
+            check(self.graph.stable_function(self.graph.caller(edge)), call.id)
+        }) {
+            sites.containment = Some(site);
         }
         sites.anchor = Some(site);
         if signature {
@@ -416,12 +373,9 @@ impl Tracer<'_, '_, '_, '_> {
     fn invocation_termination(
         &self,
         state: &TrackedState,
-        edge: PropagationEdge,
-    ) -> Option<(InvocationId, TrackedTermination)> {
-        let PropagationEdge::Invocation(invocation) = edge else {
-            return None;
-        };
-        let termination = match state {
+        invocation: InvocationId,
+    ) -> Option<TrackedTermination> {
+        match state {
             TrackedState::Concrete(state) => self
                 .tracked
                 .concrete()
@@ -430,8 +384,7 @@ impl Tracer<'_, '_, '_, '_> {
             TrackedState::Obligation(state) => {
                 state.termination().map(TrackedTermination::Obligation)
             }
-        }?;
-        Some((invocation, termination))
+        }
     }
 
     fn enqueue(

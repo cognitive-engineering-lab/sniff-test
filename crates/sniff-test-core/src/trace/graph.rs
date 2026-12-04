@@ -27,7 +27,6 @@ macro_rules! index_id {
 
 index_id!(FunctionId);
 index_id!(InvocationId);
-index_id!(TransparentBodyEdgeId);
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnknownBoundary {

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::trace::{EffectSeed, FunctionId, InvocationId, Propagation, PropagationEdge, TraceSite};
+use crate::trace::{EffectSeed, FunctionId, InvocationId, Propagation, TraceSite};
 
 use super::source_filter::{EffectSourceFilter, SourceFilterContext};
 use crate::annotations::{AnnotationId, AnnotationIndex, SiteCommentAnnotation};
@@ -202,16 +202,10 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
         self.seeds.push(ConcreteEffectSeed::new(source, owner));
     }
 
-    fn finish(
-        self,
-        annotations: &'a AnnotationIndex,
-        effect: EffectKey,
-        policy: super::ConstBoundaryPolicy,
-    ) -> ConcreteEffect<'a> {
+    fn finish(self, annotations: &'a AnnotationIndex, effect: EffectKey) -> ConcreteEffect<'a> {
         ConcreteEffect::new(
             annotations,
             self.graph,
-            policy,
             effect,
             self.seeds,
             self.trusted_functions,
@@ -315,11 +309,7 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
             }
         }
     }
-    let mut concrete = seeds.finish(
-        annotations,
-        domain.key().clone(),
-        domain.metadata().const_boundary_policy,
-    );
+    let mut concrete = seeds.finish(annotations, domain.key().clone());
     let trusted_contexts = namespaces
         .iter()
         .filter_map(|(definition, candidates)| {
@@ -472,7 +462,6 @@ pub enum ConcreteTermination {
 /// Effect definitions construct seeds and boundary sets. This type provides
 /// the common graph propagation and justification termination semantics.
 pub struct ConcreteEffect<'annotations> {
-    pub(crate) const_boundary_policy: super::ConstBoundaryPolicy,
     annotations: &'annotations AnnotationIndex,
     graph: &'annotations InvocationGraph,
     effect: EffectKey,
@@ -491,7 +480,6 @@ impl<'annotations> ConcreteEffect<'annotations> {
     pub fn new(
         annotations: &'annotations AnnotationIndex,
         graph: &'annotations InvocationGraph,
-        const_boundary_policy: super::ConstBoundaryPolicy,
         effect: EffectKey,
         seeds: Vec<ConcreteEffectSeed>,
         trusted_functions: BTreeSet<FunctionId>,
@@ -509,7 +497,6 @@ impl<'annotations> ConcreteEffect<'annotations> {
             })
             .collect();
         Self {
-            const_boundary_policy,
             annotations,
             graph,
             effect,
@@ -625,47 +612,36 @@ impl ConcreteEffect<'_> {
     pub fn propagate(
         &self,
         state: &ConcreteEffectState,
-        edge: PropagationEdge,
+        invocation: InvocationId,
         call: Option<CallId>,
     ) -> Propagation<ConcreteEffectState> {
-        if !self.const_boundary_policy.allows(edge, self.graph) {
-            return Propagation::Ignore;
-        }
         let mut next = state.clone();
         next.invocation_justification = None;
-        next.current_function = match edge {
-            PropagationEdge::Invocation(invocation) => {
-                if state.current_function == state.source_owner
-                    && state.invocation_guarantee.is_some_and(|guarantee| {
-                        self.graph.invocation_guarantees(
-                            invocation,
-                            state.current_function,
-                            guarantee,
-                        )
-                    })
-                {
-                    return Propagation::Ignore;
-                }
-                // A caller's protocol applies only to its own immediate payload,
-                // never to a different future manually polled inside that payload.
-                next.invocation_guarantee = None;
-                next.provenance
-                    .cross_call(self.graph, invocation, state.current_function, call);
-                if next
-                    .provenance
-                    .allows(self.graph, EvidenceContext::InvocationComment)
-                {
-                    next.invocation_justification =
-                        call.and_then(|id| self.raw_call_justification(invocation, id));
-                }
-                self.graph.invocation(invocation).caller()
-            }
-            PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),
-        };
+        if state.current_function == state.source_owner
+            && state.invocation_guarantee.is_some_and(|guarantee| {
+                self.graph
+                    .invocation_guarantees(invocation, state.current_function, guarantee)
+            })
+        {
+            return Propagation::Ignore;
+        }
+        // A caller's protocol applies only to its own immediate payload,
+        // never to a different future manually polled inside that payload.
+        next.invocation_guarantee = None;
+        next.provenance
+            .cross_call(self.graph, invocation, state.current_function, call);
+        if next
+            .provenance
+            .allows(self.graph, EvidenceContext::InvocationComment)
+        {
+            next.invocation_justification =
+                call.and_then(|id| self.raw_call_justification(invocation, id));
+        }
+        next.current_function = self.graph.caller(invocation);
         next.provenance.enter_caller(
             self.graph,
             next.current_function,
-            edge,
+            invocation,
             self.is_trusted_function(next.current_function),
         );
         Propagation::Follow(next)

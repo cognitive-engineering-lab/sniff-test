@@ -4,11 +4,11 @@ use std::collections::VecDeque;
 
 use crate::compiler::invocations::InvocationGraph;
 
-use super::{ContainmentCheck, FunctionId, InvocationId, PropagationEdge, PropagationSites};
+use super::{ContainmentCheck, FunctionId, InvocationId, PropagationSites};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeScope {
-    /// Calls that execute a body, including transparent-body ownership edges.
+    /// Calls that execute a body.
     Body,
     /// Body edges plus declaration surfaces that carry documented contracts.
     Signature,
@@ -26,7 +26,6 @@ pub struct RootRoutes<'g> {
     graph: &'g InvocationGraph,
     reachable: Vec<Reachable>,
     outgoing: Vec<Vec<InvocationId>>,
-    children: Vec<Vec<FunctionId>>,
 }
 
 impl<'g> RootRoutes<'g> {
@@ -37,15 +36,6 @@ impl<'g> RootRoutes<'g> {
         for invocation in graph.invocations() {
             outgoing[invocation.caller().index()].push(invocation.id());
         }
-        let mut children = vec![Vec::new(); count];
-        for index in 0..count {
-            let child = FunctionId::from_index(index);
-            for &edge in graph.transparent_parents(child) {
-                let parent = graph.transparent_parent(edge).index();
-                children[parent].push(child);
-            }
-        }
-
         let mut roots = roots.to_vec();
         roots.sort_unstable();
         roots.dedup();
@@ -69,18 +59,12 @@ impl<'g> RootRoutes<'g> {
                             }
                         }
                     }
-                    for &child in &children[function.index()] {
-                        if !std::mem::replace(&mut body[child.index()], true) {
-                            pending.push_back(child);
-                        }
-                    }
                 }
                 let anchors = surviving_sites(
                     root,
                     graph,
                     &body,
                     &outgoing,
-                    &children,
                     |_, _| false,
                     SiteRole::Anchor,
                 );
@@ -96,7 +80,6 @@ impl<'g> RootRoutes<'g> {
             graph,
             reachable,
             outgoing,
-            children,
         }
     }
 
@@ -113,7 +96,6 @@ impl<'g> RootRoutes<'g> {
                         self.graph,
                         &route.body,
                         &self.outgoing,
-                        &self.children,
                         can_contain,
                         SiteRole::Containment,
                     )
@@ -162,7 +144,7 @@ impl<'g> RootRoutes<'g> {
         function: FunctionId,
         scope: EdgeScope,
         root: usize,
-    ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
+    ) -> impl Iterator<Item = (InvocationId, FunctionId)> + '_ {
         self.caller_edges(function, scope)
             .filter(move |&(_, caller)| self.reachable[root].body[caller.index()])
     }
@@ -171,7 +153,7 @@ impl<'g> RootRoutes<'g> {
         &self,
         function: FunctionId,
         scope: EdgeScope,
-    ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
+    ) -> impl Iterator<Item = (InvocationId, FunctionId)> + '_ {
         self.caller_edges(function, scope)
             .filter(move |&(_, caller)| self.admits(caller, EdgeScope::Body))
     }
@@ -180,26 +162,13 @@ impl<'g> RootRoutes<'g> {
         &self,
         function: FunctionId,
         scope: EdgeScope,
-    ) -> impl Iterator<Item = (PropagationEdge, FunctionId)> + '_ {
+    ) -> impl Iterator<Item = (InvocationId, FunctionId)> + '_ {
         let graph = self.graph;
         let incoming = match scope {
             EdgeScope::Body => graph.incoming_invocations(function),
             EdgeScope::Signature => graph.incoming_contract_visible_invocations(function),
         };
-        incoming
-            .iter()
-            .map(|&invocation| {
-                (
-                    PropagationEdge::Invocation(invocation),
-                    graph.caller(invocation),
-                )
-            })
-            .chain(graph.transparent_parents(function).iter().map(|&edge| {
-                (
-                    PropagationEdge::TransparentBody(edge),
-                    graph.transparent_parent(edge),
-                )
-            }))
+        incoming.iter().map(|&id| (id, graph.caller(id)))
     }
 
     #[must_use]
@@ -248,7 +217,6 @@ fn surviving_sites(
     graph: &InvocationGraph,
     bodies: &[bool],
     outgoing: &[Vec<InvocationId>],
-    children: &[Vec<FunctionId>],
     can_contain: impl Fn(crate::artifact::FunctionId, crate::artifact::CallId) -> bool,
     role: SiteRole,
 ) -> Vec<bool> {
@@ -281,11 +249,6 @@ fn surviving_sites(
                 if !replaces {
                     admit(target);
                 }
-            }
-        }
-        if matches!(role, SiteRole::Containment) {
-            for &child in &children[caller.index()] {
-                admit(child);
             }
         }
     }

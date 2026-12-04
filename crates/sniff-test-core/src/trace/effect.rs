@@ -1,4 +1,4 @@
-use crate::trace::{FunctionId, InvocationId, TransparentBodyEdgeId, UnknownBoundary};
+use crate::trace::{FunctionId, InvocationId, UnknownBoundary};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectSeed<O, S> {
@@ -23,12 +23,6 @@ pub enum TraceSite<'a, O> {
     Source(&'a O),
     Function(FunctionId),
     Invocation(InvocationId),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PropagationEdge {
-    Invocation(InvocationId),
-    TransparentBody(TransparentBodyEdgeId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

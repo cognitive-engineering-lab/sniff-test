@@ -767,8 +767,7 @@ impl<'a, 'tcx> Visitor<'a, 'tcx> for UnsafeOpVisitor<'a, 'tcx> {
             ExprKind::Closure(ref closure) => {
                 self.visit_inner_body(closure.closure_id);
             }
-            // Compile-time inline-const effects are outside the runtime
-            // effect graph tracked by sniff-test.
+            // This pass collects direct unsafe operations in runtime bodies.
             ExprKind::ConstBlock { .. } => return,
             // check_unsafety.rs:633-651
             ExprKind::Field {

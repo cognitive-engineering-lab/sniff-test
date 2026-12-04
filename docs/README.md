@@ -289,9 +289,10 @@ analyzed paths uses its defining crate. An explicit
 independent analysis completeness and report root findings remain visible.
 Use `--source-crate crate --source-crate serde_json` for a one-off selection;
 these CLI values replace the manifest list for that invocation.
-Safety probing covers runtime function, method, closure, and coroutine bodies;
-const, static, and inline-const initializers are intentionally outside this
-runtime effect graph. Constructing an async future does not execute its polling
+The invocation graph treats inline and anonymous const bodies as callees.
+For `const { foo() }`, effects and documented obligations follow the path
+from `foo` through the const body to the enclosing function. Direct unsafe
+operation discovery covers runtime functions, methods, closures, and coroutines. Constructing an async future does not execute its polling
 body. Polling, awaiting, or a supported task-spawning model makes that body
 reachable.
 

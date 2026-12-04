@@ -1,9 +1,75 @@
 ---
 source: crates/sniff-test/tests/fixtures.rs
-assertion_line: 520
+assertion_line: 674
 expression: "report[\"findings\"]"
 ---
 [
+  {
+    "anchor-span": "src/lib.rs:13:17: 13:30",
+    "containment-span": "src/lib.rs:13:17: 13:30",
+    "effect": "panic",
+    "finding": "documented-obligation",
+    "function": "const_evaluation::transitive",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "const_evaluation",
+      "scope": "workspace"
+    },
+    "reason": "call to `const_evaluation::documented` with a documented `# Panics` obligation has no recorded `// PANIC:` justification",
+    "root": "const_evaluation::compile_time",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:12:1: 12:31",
+    "source-evidence": {
+      "status": "verified-absent"
+    },
+    "span": "src/lib.rs:9:5: 9:22",
+    "target": "const_evaluation::documented"
+  },
+  {
+    "anchor-span": "src/lib.rs:14:11: 14:38",
+    "containment-span": "src/lib.rs:14:11: 14:38",
+    "effect": "panic",
+    "finding": "documented-obligation",
+    "function": "const_evaluation::transitive",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "const_evaluation",
+      "scope": "workspace"
+    },
+    "reason": "call to `const_evaluation::documented` with a documented `# Panics` obligation has no recorded `// PANIC:` justification",
+    "root": "const_evaluation::compile_time",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:12:1: 12:31",
+    "source-evidence": {
+      "status": "verified-absent"
+    },
+    "span": "src/lib.rs:9:5: 9:22",
+    "target": "const_evaluation::documented"
+  },
+  {
+    "anchor-span": "src/lib.rs:22:25: 22:42",
+    "containment-span": "src/lib.rs:22:25: 22:42",
+    "effect": "panic",
+    "finding": "documented-obligation",
+    "function": "const_evaluation::transitive",
+    "kind": "effect",
+    "level": "warn",
+    "owner": {
+      "crate": "const_evaluation",
+      "scope": "workspace"
+    },
+    "reason": "call to `const_evaluation::documented` with a documented `# Panics` obligation has no recorded `// PANIC:` justification",
+    "root": "const_evaluation::mixed",
+    "root-kind": "concrete",
+    "root-span": "src/lib.rs:21:1: 21:36",
+    "source-evidence": {
+      "status": "verified-absent"
+    },
+    "span": "src/lib.rs:9:5: 9:22",
+    "target": "const_evaluation::documented"
+  },
   {
     "anchor-span": "src/lib.rs:23:15: 23:32",
     "containment-span": "src/lib.rs:23:15: 23:32",

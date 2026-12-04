@@ -83,7 +83,7 @@ pub struct InterpretedSite {
     pub caller_path: String,
     pub call: CallId,
     /// The real source invocation that may carry a justification.
-    /// Synthetic macro, transparent-body, assert, and unsafe-operation sites
+    /// Synthetic macro, assert, and unsafe-operation sites
     /// deliberately leave this absent.
     pub marker_call: Option<CallId>,
     pub kind: InterpretedSiteKind,

@@ -1,5 +1,5 @@
 use crate::effects::obligation::{TrackedOrigin, TrackedState, TrackedTermination};
-use crate::trace::{FunctionId, InvocationId, PropagationEdge, UnknownBoundary};
+use crate::trace::{FunctionId, InvocationId, UnknownBoundary};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TraceNodeId(pub(crate) usize);
@@ -14,7 +14,7 @@ impl TraceNodeId {
 /// A graph edge with its precise target branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PropagatedSite {
-    pub edge: PropagationEdge,
+    pub edge: InvocationId,
     pub call: Option<crate::artifact::CallId>,
     pub target: FunctionId,
 }

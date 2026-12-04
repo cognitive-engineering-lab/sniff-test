@@ -1,6 +1,6 @@
 use crate::artifact::CallbackBoundary;
 use crate::compiler::invocations::InvocationGraph;
-use crate::trace::{FunctionId, InvocationId, PropagationEdge};
+use crate::trace::{FunctionId, InvocationId};
 
 /// The diagnostic source stays fixed while untrusted bodies replace its owner.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -140,17 +140,11 @@ impl EffectProvenance {
         &mut self,
         graph: &InvocationGraph,
         function: FunctionId,
-        edge: PropagationEdge,
+        invocation: InvocationId,
         trusted: bool,
     ) {
-        if matches!(edge, PropagationEdge::TransparentBody(_)) {
-            let owner = graph.stable_function(function).def_path_hash;
-            self.pending_callbacks
-                .retain(|boundary| *boundary != CallbackBoundary::ClosureOwner(owner));
-        }
         // Invoking a callable parameter does not take ownership of its behavior.
-        let invokes_callback = matches!(edge, PropagationEdge::Invocation(invocation)
-            if graph.invocation(invocation).invokes_callable_parameter());
+        let invokes_callback = graph.invocation(invocation).invokes_callable_parameter();
         self.enter(graph, function, trusted || invokes_callback);
     }
 

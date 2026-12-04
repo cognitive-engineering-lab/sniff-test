@@ -177,9 +177,9 @@ types, `unsafe_fields`, and `unsafe_binders` are ported but have no fixture
 canaries yet (nightly-feature crates).
 
 The port is intentionally applied only to runtime function-like bodies.
-Standalone const/static initializers and inline-const bodies are excluded from
-sniff-test's runtime effect graph, even though rustc's checker also validates
-their language-level unsafety.
+Direct unsafe-operation discovery skips standalone const/static initializers
+and inline const bodies. Calls in inline and anonymous const bodies participate
+in ordinary effect and obligation propagation.
 
 ### Rustflags composition masks config-file target flags
 

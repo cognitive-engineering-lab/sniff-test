@@ -3,9 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::trace::{
-    EffectTrace, FunctionId, InvocationId, Propagation, PropagationEdge, TraceNodeId,
-};
+use crate::trace::{EffectTrace, FunctionId, InvocationId, Propagation, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
 use crate::artifact::{CallId, EffectKey};
@@ -170,7 +168,6 @@ pub struct ObligationTracker<'annotations> {
 /// Obligation tracking reuses those identities and remains independent of the
 /// concrete effect kind and its user-facing configuration.
 pub struct ObligationEffectPolicy {
-    const_boundary_policy: super::ConstBoundaryPolicy,
     effect: EffectKey,
     trusted_functions: BTreeSet<FunctionId>,
     ignored_functions: BTreeSet<FunctionId>,
@@ -187,18 +184,12 @@ impl ObligationEffectPolicy {
         self
     }
 
-    pub fn with_const_boundary_policy(mut self, policy: super::ConstBoundaryPolicy) -> Self {
-        self.const_boundary_policy = policy;
-        self
-    }
-
     pub fn new(
         effect: EffectKey,
         trusted_functions: impl IntoIterator<Item = FunctionId>,
         ignored_invocations: impl IntoIterator<Item = InvocationId>,
     ) -> Self {
         Self {
-            const_boundary_policy: super::ConstBoundaryPolicy::default(),
             effect,
             trusted_functions: trusted_functions.into_iter().collect(),
             ignored_functions: BTreeSet::new(),
@@ -318,17 +309,6 @@ impl<'annotations> ObligationTracker<'annotations> {
                     .iter()
                     .map(move |&function| (contract, function))
             })
-    }
-
-    pub(crate) fn allows_transparent_edge(
-        &self,
-        effect: &EffectKey,
-        edge: PropagationEdge,
-        parent: FunctionId,
-    ) -> bool {
-        let policy = &self.policies[effect];
-        policy.const_boundary_policy.allows(edge, self.graph)
-            && !policy.ignored_functions.contains(&parent)
     }
 
     pub(crate) fn caller_selected(&self, caller: FunctionId) -> bool {
@@ -504,44 +484,26 @@ impl ObligationTracker<'_> {
     pub fn propagate(
         &self,
         state: &ObligationState,
-        edge: PropagationEdge,
+        invocation: InvocationId,
         call: Option<CallId>,
     ) -> Propagation<ObligationState> {
-        if self
-            .policies
-            .get(&state.effect)
-            .is_some_and(|policy| !policy.const_boundary_policy.allows(edge, self.graph))
-        {
+        if self.crosses_non_applicable_declaration(state, invocation) {
             return Propagation::Ignore;
         }
-        let mut next = if let PropagationEdge::Invocation(invocation) = edge {
-            if self.crosses_non_applicable_declaration(state, invocation) {
-                return Propagation::Ignore;
-            }
-            let Some(transition) = self.invocation_transition(state, invocation, call, false)
-            else {
-                return Propagation::Ignore;
-            };
-            let next = transition.state;
-            // The callsite belongs to the trusted implementation, so its
-            // explicit evidence is interpreted before opacity stops any
-            // remaining obligations at the parent function boundary.
-            if matches!(
-                next.termination,
-                Some(ObligationTermination::Satisfaction(_))
-            ) {
-                return Propagation::Follow(next);
-            }
-            next
-        } else {
-            let mut next = state.clone();
-            next.termination = None;
-            next
+        let Some(transition) = self.invocation_transition(state, invocation, call, false) else {
+            return Propagation::Ignore;
         };
-        let parent = match edge {
-            PropagationEdge::Invocation(invocation) => self.graph.invocation(invocation).caller(),
-            PropagationEdge::TransparentBody(edge) => self.graph.transparent_parent(edge),
-        };
+        let mut next = transition.state;
+        // The callsite belongs to the trusted implementation, so its
+        // explicit evidence is interpreted before opacity stops any
+        // remaining obligations at the parent function boundary.
+        if matches!(
+            next.termination,
+            Some(ObligationTermination::Satisfaction(_))
+        ) {
+            return Propagation::Follow(next);
+        }
+        let parent = self.graph.caller(invocation);
         if self.policies[&state.effect]
             .ignored_functions
             .contains(&parent)
@@ -553,7 +515,7 @@ impl ObligationTracker<'_> {
             next.provenance.enter_caller(
                 self.graph,
                 parent,
-                edge,
+                invocation,
                 self.trusts_function(&state.effect, parent),
             );
         }

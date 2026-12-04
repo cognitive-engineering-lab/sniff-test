@@ -60,8 +60,6 @@ impl From<PanicOperation> for EffectKind {
 }
 
 impl sniff_test_core::effects::EffectSpec for Panic {
-    const CONST_BOUNDARY_POLICY: sniff_test_core::effects::ConstBoundaryPolicy =
-        sniff_test_core::effects::ConstBoundaryPolicy::Stop;
     const INVOCATION_GUARANTEES: &'static [(
         &'static str,
         sniff_test_core::artifact::InvocationGuarantee,

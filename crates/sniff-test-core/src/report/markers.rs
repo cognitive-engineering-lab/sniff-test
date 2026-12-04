@@ -470,7 +470,7 @@ fn marker_invocation_projection(
         provenance.enter_caller(
             graph,
             function,
-            crate::trace::PropagationEdge::Invocation(invocation),
+            invocation,
             (policy.is_trusted_definition)(function),
         );
     }

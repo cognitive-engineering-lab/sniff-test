@@ -750,6 +750,21 @@ pub enum CallKindFact {
     IndirectCall,
 }
 
+impl CallKindFact {
+    pub(crate) const fn is_invocation(self) -> bool {
+        matches!(
+            self,
+            Self::ConstBody
+                | Self::ModeledCall
+                | Self::DirectCall
+                | Self::TailCall
+                | Self::Drop
+                | Self::DropInPlace
+                | Self::IndirectCall
+        )
+    }
+}
+
 /// Compiler classification of one unresolved invocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

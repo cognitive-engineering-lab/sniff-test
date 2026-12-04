@@ -463,10 +463,7 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
             crate::trace::trace_effect(&graph, &tracked, &ReportEffect::Safety.key(), routes, None);
         let callers = trace
             .nodes()
-            .filter_map(|node| match node.sites.source?.edge {
-                crate::trace::PropagationEdge::Invocation(invocation) => Some(invocation),
-                _ => None,
-            })
+            .filter_map(|node| node.sites.source.map(|site| site.edge))
             .map(|invocation| graph.stable_function(graph.invocation(invocation).caller()))
             .collect::<BTreeSet<_>>();
         let contract_seeds = trace
@@ -4207,7 +4204,7 @@ fn mixed_active_states_preserve_concrete_then_obligation_finding_order() {
 }
 
 #[test]
-fn const_boundary_policy_preserves_runtime_paths_and_safety() {
+fn const_invocations_propagate_concrete_effects_and_contracts() {
     for effect in [ReportEffect::Panic, ReportEffect::Safety] {
         for documented in [false, true] {
             for runtime_call in [false, true] {
@@ -4283,8 +4280,7 @@ fn const_boundary_policy_preserves_runtime_paths_and_safety() {
                         effect.key(),
                         concrete.trusted_functions(),
                         concrete.ignored_invocations(),
-                    )
-                    .with_const_boundary_policy(concrete.const_boundary_policy)],
+                    )],
                 );
                 let tracked = super::TrackedEffect::new(&concrete, &obligations, effect.key());
                 let root_id = graph.function(root).unwrap();
@@ -4295,9 +4291,8 @@ fn const_boundary_policy_preserves_runtime_paths_and_safety() {
                     &crate::trace::RootRoutes::new(&graph, &[root_id]),
                     None,
                 );
-                assert_eq!(
+                assert!(
                     trace.nodes().any(|node| node.function() == root_id),
-                    runtime_call || effect == ReportEffect::Safety,
                     "effect={effect:?}, documented={documented}, runtime_call={runtime_call}"
                 );
             }
@@ -4308,7 +4303,7 @@ fn const_boundary_policy_preserves_runtime_paths_and_safety() {
 #[test]
 fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_routes() {
     use crate::artifact::InvocationGuarantee;
-    use crate::trace::{Propagation, PropagationEdge};
+    use crate::trace::Propagation;
 
     for mixed_routes in [false, true] {
         let payload = stable_function(20_001);
@@ -4375,11 +4370,9 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
         )
         .unwrap();
         let edge = |caller| {
-            PropagationEdge::Invocation(
-                graph
-                    .invocation_for_raw_call(caller, CallId::new(0))
-                    .unwrap(),
-            )
+            graph
+                .invocation_for_raw_call(caller, CallId::new(0))
+                .unwrap()
         };
         let seeds = concrete.sources().collect::<Vec<_>>();
         assert_eq!(seeds.len(), 2, "guarantees must not delete source facts");
@@ -4825,9 +4818,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                     );
                     let escaped_entry = trace.nodes().any(|node| {
                         node.function() == root_id
-                            && node.sites.anchor.is_some_and(|site| {
-                                site.edge == crate::trace::PropagationEdge::Invocation(ingress)
-                            })
+                            && node.sites.anchor.is_some_and(|site| site.edge == ingress)
                     });
                     assert_eq!(
                         escaped_entry, !documented,
@@ -4896,7 +4887,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
     use std::collections::BTreeSet;
 
     use crate::effects::obligation::TrackedEffect;
-    use crate::trace::{EdgeScope, PropagationEdge, RootRoutes};
+    use crate::trace::{EdgeScope, RootRoutes};
     let root = function_in_crate(401, 1);
     let roots = [root, exact_function(root, 2)];
     let entry = function_in_crate(402, 3);
@@ -4979,9 +4970,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
         .collect::<Vec<_>>();
     assert_eq!(ingress.len(), 2);
     assert_ne!(ingress[0].0, ingress[1].0);
-    assert!(ingress.iter().all(
-        |(edge, caller)| matches!(edge, PropagationEdge::Invocation(_)) && *caller == roots[0]
-    ));
+    assert!(ingress.iter().all(|(_, caller)| *caller == roots[0]));
     assert_eq!(
         routes
             .parents_for(shared, EdgeScope::Body, first_root)
