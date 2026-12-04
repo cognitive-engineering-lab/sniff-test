@@ -93,7 +93,7 @@ impl StateIdentity {
 #[derive(Default)]
 struct ObligationCache {
     states: FxHashSet<Arc<ObligationState>>,
-    transitions: FxHashMap<(*const ObligationState, PropagatedSite), Option<CachedTransition>>,
+    transitions: FxHashMap<(*const ObligationState, PropagatedSite), Propagation<CachedTransition>>,
 }
 
 impl ObligationCache {
@@ -111,7 +111,7 @@ impl ObligationCache {
         tracker: &ObligationTracker<'_>,
         state: &Arc<ObligationState>,
         site: PropagatedSite,
-    ) -> Option<CachedTransition> {
+    ) -> Propagation<CachedTransition> {
         let key = (Arc::as_ptr(state), site);
         if let Some(next) = self.transitions.get(&key) {
             return next.clone();
@@ -328,19 +328,21 @@ impl Tracer<'_, '_, '_, '_> {
                 .concrete()
                 .propagate(state, edge, call)
                 .map(TrackedState::Concrete),
-            TrackedState::Obligation(state) => {
-                let Some(result) =
-                    self.obligations
-                        .propagate(self.tracked.obligations(), state, site)
-                else {
-                    return;
-                };
-                let TrackedOrigin::DocumentedInvocation { invocation, .. } = origin else {
-                    unreachable!()
-                };
-                self.record_markers(invocation, site, &result.markers, MarkerContext::Node(node));
-                Propagation::Follow(TrackedState::Obligation(result.state))
-            }
+            TrackedState::Obligation(state) => self
+                .obligations
+                .propagate(self.tracked.obligations(), state, site)
+                .map(|transition| {
+                    let TrackedOrigin::DocumentedInvocation { invocation, .. } = origin else {
+                        unreachable!()
+                    };
+                    self.record_markers(
+                        invocation,
+                        site,
+                        &transition.markers,
+                        MarkerContext::Node(node),
+                    );
+                    TrackedState::Obligation(transition.state)
+                }),
         };
         match result {
             Propagation::Follow(next) => self.follow(origin, root, Some(node), sites, site, next),

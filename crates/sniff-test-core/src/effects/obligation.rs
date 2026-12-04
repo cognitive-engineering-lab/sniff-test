@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::trace::{FunctionId, InvocationId, TraceNodeId};
+use crate::trace::{FunctionId, InvocationId, Propagation, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
 use crate::artifact::{CallId, EffectKey};
@@ -486,11 +486,13 @@ impl ObligationTracker<'_> {
         state: &ObligationState,
         invocation: InvocationId,
         call: Option<CallId>,
-    ) -> Option<ObligationTransition> {
+    ) -> Propagation<ObligationTransition> {
         if self.crosses_non_applicable_declaration(state, invocation) {
-            return None;
+            return Propagation::Ignore;
         }
-        let mut next = self.apply_call(state.clone(), invocation, call)?;
+        let Some(mut next) = self.apply_call(state.clone(), invocation, call) else {
+            return Propagation::Ignore;
+        };
         if next.state.termination.is_none() {
             let caller = self.graph.caller(invocation);
             next.state.provenance.enter_caller(
@@ -500,7 +502,7 @@ impl ObligationTracker<'_> {
                 self.trusts_function(&state.effect, caller),
             );
         }
-        Some(next)
+        Propagation::Follow(next)
     }
 }
 
