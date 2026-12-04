@@ -96,6 +96,7 @@ fn graph_for_all_bodies(
 enum ContractBoundaryScenario {
     Operation,
     JustifiedOperation,
+    IgnoredCaller,
     DocumentationOnly,
     CallerContract,
     DocumentationChain,
@@ -242,6 +243,20 @@ fn contract_boundary_trace(
             Vec::new(),
         ));
     }
+    if matches!(scenario, ContractBoundaryScenario::IgnoredCaller) {
+        let helper = stable_function(9_972);
+        functions[0]
+            .calls
+            .push(call(1, target(helper, "sample::helper")));
+        functions.push(body(
+            helper,
+            "sample::helper",
+            vec![],
+            vec![operation.clone()],
+            vec![],
+            vec![],
+        ));
+    }
     if matches!(
         scenario,
         ContractBoundaryScenario::EqualTrust | ContractBoundaryScenario::DistinctTrust
@@ -319,11 +334,14 @@ fn contract_boundary_trace(
             "#,
         )
         .unwrap()
+    } else if matches!(scenario, ContractBoundaryScenario::IgnoredCaller) {
+        crate::config::test_from_manifest_str("[safety]\nignored-namespaces = [\"sample::root\"]")
+            .unwrap()
     } else {
         crate::config::test_config()
     };
     let safety = effect::<Safety>(config.effect("safety"));
-    let concrete = probe_concrete_effect(
+    let (concrete, boundaries) = probe_concrete_effect(
         &artifact,
         &graph,
         &annotations,
@@ -335,13 +353,9 @@ fn contract_boundary_trace(
         &graph,
         &annotations,
         config.analysis.effect_doc_matching,
-        [super::ObligationEffectPolicy::new(
-            ReportEffect::Safety.key(),
-            concrete.trusted_functions(),
-            concrete.ignored_invocations(),
-        )],
+        [(ReportEffect::Safety.key(), &boundaries)],
     );
-    let tracked = super::TrackedEffect::new(&concrete, &obligations, ReportEffect::Safety.key());
+    let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
     (
         crate::trace::trace_effect(
             &graph,
@@ -438,7 +452,7 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
         config.analysis.source_crates = selection;
         let filter = EffectSourceFilter::from_config(&config.analysis);
         let safety = effect::<Safety>(config.effect("safety"));
-        let concrete = probe_concrete_effect(
+        let (concrete, boundaries) = probe_concrete_effect(
             &artifact,
             &graph,
             &annotations,
@@ -450,15 +464,10 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [super::ObligationEffectPolicy::new(
-                ReportEffect::Safety.key(),
-                concrete.trusted_functions(),
-                concrete.ignored_invocations(),
-            )],
+            [(ReportEffect::Safety.key(), &boundaries)],
             Some((&filter, &context)),
         );
-        let tracked =
-            super::TrackedEffect::new(&concrete, &obligations, ReportEffect::Safety.key());
+        let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
         let trace =
             crate::trace::trace_effect(&graph, &tracked, &ReportEffect::Safety.key(), routes, None);
         let callers = trace
@@ -515,18 +524,21 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
 }
 
 fn assert_one_caller_seed(trace: &super::EffectTrace) {
-    let mut nodes = trace
-        .nodes()
-        .filter(|node| node.state().obligation().is_some());
+    let mut nodes = trace.nodes().filter(|node| {
+        matches!(
+            node.origin(),
+            super::TrackedOrigin::DocumentedInvocation { .. }
+        )
+    });
     let seed = nodes.next().expect("caller's obligation");
     assert!(nodes.next().is_none());
-    let state = seed.state().obligation().unwrap();
+    let state = seed.state();
     assert_eq!(seed.function(), state.provenance().origin);
     let site = seed.sites.source.expect("originating invocation");
     assert_eq!(
         *seed.origin(),
         super::TrackedOrigin::DocumentedInvocation {
-            contract: state.contract(),
+            contract: state.contract().unwrap(),
             invocation: site.edge,
         }
     );
@@ -576,6 +588,61 @@ fn documented_operation_stops_at_contract_and_only_obligation_reaches_caller() {
         ),
         "safety findings: {safety_findings:#?}"
     );
+}
+
+#[test]
+fn overlapping_namespace_rules_preserve_definition_trust_for_missing_body_coverage() {
+    let root = stable_function(1);
+    let artifact = ArtifactFacts::new(
+        vec![body(root, "sample::root", vec![], vec![], vec![], vec![])],
+        vec![],
+    )
+    .unwrap();
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let config = crate::config::test_from_manifest_str(
+        r#"
+        [safety]
+        ignored-namespaces = ["sample::root"]
+        trusted-boundary-namespaces = ["sample::root"]
+    "#,
+    )
+    .unwrap();
+    let policy = super::EffectBoundaries::resolve(
+        &artifact,
+        &graph,
+        &artifact.definition_namespace_index(),
+        config.effect("safety"),
+    );
+    let function = graph.function(root).unwrap();
+    assert!(policy.is_ignored_function(function));
+    assert!(!policy.is_trusted_function(function));
+    assert!(!policy.is_trusted_coverage_body(function));
+    assert!(policy.is_trusted_definition(root));
+    assert!(policy.configured_body_trust(&graph, function));
+}
+
+#[test]
+fn ignored_caller_stops_both_concrete_and_documented_effects_at_the_function() {
+    let (trace, _) = contract_boundary_trace(ContractBoundaryScenario::IgnoredCaller);
+    let origins: Vec<_> = trace
+        .handled()
+        .filter(|handled| {
+            matches!(handled.site(), super::TerminationSite::Function(_))
+                && *handled.termination() == super::TrackedTermination::IgnoredBoundary
+        })
+        .map(|handled| handled.origin())
+        .collect();
+    assert!(
+        origins
+            .iter()
+            .any(|origin| matches!(origin, super::TrackedOrigin::Concrete(_)))
+    );
+    assert!(
+        origins
+            .iter()
+            .any(|origin| matches!(origin, super::TrackedOrigin::DocumentedInvocation { .. }))
+    );
+    assert_eq!(trace.escaped().len(), 0);
 }
 
 #[test]
@@ -679,9 +746,7 @@ fn documented_call_starts_with_its_callers_provenance() {
         let incoming = stops
             .iter()
             .map(|&node| {
-                let super::TrackedState::Concrete(state) = trace.node(node).unwrap().state() else {
-                    panic!("expected concrete state");
-                };
+                let state = trace.node(node).unwrap().state();
                 state.provenance()
             })
             .collect::<Vec<_>>();
@@ -696,11 +761,16 @@ fn documented_call_starts_with_its_callers_provenance() {
 
         let starts = trace
             .nodes()
-            .filter(|node| node.state().obligation().is_some())
+            .filter(|node| {
+                matches!(
+                    node.origin(),
+                    super::TrackedOrigin::DocumentedInvocation { .. }
+                )
+            })
             .collect::<Vec<_>>();
         assert_eq!(starts.len(), 1);
         let start = starts[0];
-        let provenance = start.state().obligation().unwrap().provenance();
+        let provenance = start.state().provenance();
         assert_eq!(provenance.effective_crate(), 9_970);
         assert_eq!(
             provenance.origin,
@@ -720,15 +790,7 @@ fn recursive_obligation_callers_only_stop_on_repeated_state() {
     // the obligation must reach the root via wrapper.
     let escaped: Vec<_> = trace
         .escaped()
-        .map(|(_, id)| {
-            trace
-                .node(id)
-                .unwrap()
-                .state()
-                .obligation()
-                .unwrap()
-                .provenance()
-        })
+        .map(|(_, id)| trace.node(id).unwrap().state().provenance())
         .collect();
     assert_eq!(escaped.len(), 2);
     assert_ne!(escaped[0], escaped[1]);
@@ -788,7 +850,7 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
     let namespaces = artifact.definition_namespace_index();
     let allocation_config = crate::config::test_config().effect("panic").clone();
     let allocation = effect::<Allocation>(&allocation_config);
-    let concrete = probe_concrete_effect(
+    let (concrete, boundaries) = probe_concrete_effect(
         &artifact,
         &graph,
         &annotations,
@@ -801,17 +863,9 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         &graph,
         &annotations,
         config.analysis.effect_doc_matching,
-        [super::ObligationEffectPolicy::new(
-            EffectKey::new(Allocation::EFFECT_NAME),
-            concrete.trusted_functions(),
-            concrete.ignored_invocations(),
-        )],
+        [(EffectKey::new(Allocation::EFFECT_NAME), &boundaries)],
     );
-    let tracked = super::TrackedEffect::new(
-        &concrete,
-        &obligations,
-        EffectKey::new(Allocation::EFFECT_NAME),
-    );
+    let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
     let trace = crate::trace::trace_effect(
         &graph,
         &tracked,
@@ -903,7 +957,7 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
         let namespaces = artifact.definition_namespace_index();
         let allocation_config = crate::config::test_config().effect("panic").clone();
         let allocation = effect::<Allocation>(&allocation_config);
-        let concrete = probe_concrete_effect(
+        let (concrete, boundaries) = probe_concrete_effect(
             &artifact,
             &graph,
             &annotations,
@@ -916,17 +970,9 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [super::ObligationEffectPolicy::new(
-                EffectKey::new(Allocation::EFFECT_NAME),
-                concrete.trusted_functions(),
-                concrete.ignored_invocations(),
-            )],
+            [(EffectKey::new(Allocation::EFFECT_NAME), &boundaries)],
         );
-        let tracked = super::TrackedEffect::new(
-            &concrete,
-            &obligations,
-            EffectKey::new(Allocation::EFFECT_NAME),
-        );
+        let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
         let trace = crate::trace::trace_effect(
             &graph,
             &tracked,
@@ -1936,7 +1982,7 @@ fn one_exact_projection_contract_does_not_suppress_its_sibling() {
         .expect("second invocation");
     let config = crate::config::test_config();
     let namespaces = artifact.definition_namespace_index();
-    let safety = probe_concrete_effect_for::<Safety>(
+    let (safety, _) = probe_concrete_effect_for::<Safety>(
         &artifact,
         &graph,
         &annotations,
@@ -2413,7 +2459,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
     let graph = graph_for_all_bodies(&artifact).unwrap();
     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
     let config = crate::config::test_config();
-    let concrete = probe_concrete_effect_for::<Safety>(
+    let (concrete, boundaries) = probe_concrete_effect_for::<Safety>(
         &artifact,
         &graph,
         &annotations,
@@ -2426,13 +2472,9 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
         &graph,
         &annotations,
         crate::config::EffectDocMatching::Exact,
-        [super::ObligationEffectPolicy::new(
-            key.clone(),
-            concrete.trusted_functions(),
-            concrete.ignored_invocations(),
-        )],
+        [(key.clone(), &boundaries)],
     );
-    let tracked = super::TrackedEffect::new(&concrete, &obligations, key.clone());
+    let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
     let root_id = graph.function(root).unwrap();
     let routes = RootRoutes::new(&graph, &[root_id]);
     let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
@@ -2443,11 +2485,11 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
         .filter(|node| node.function() == wrapper_id)
         .map(|node| {
             let site = node.sites.source.expect("original call");
-            let state = node.state().obligation().unwrap();
+            let state = node.state();
             assert_eq!(
                 *node.origin(),
                 super::TrackedOrigin::DocumentedInvocation {
-                    contract: state.contract(),
+                    contract: state.contract().unwrap(),
                     invocation: site.edge,
                 }
             );
@@ -2613,6 +2655,84 @@ fn grouped_comment_claim_artifact(root: FunctionId, obligation: FunctionId) -> A
 }
 
 #[test]
+fn operation_and_contract_at_one_call_discharge_their_own_requirements() {
+    use crate::config::EffectDocMatching;
+    let caller = stable_function(47);
+    let mut artifact = grouped_comment_claim_artifact(caller, stable_function(48));
+    let body = artifact
+        .functions
+        .iter_mut()
+        .find(|body| body.function == caller)
+        .unwrap();
+    body.calls.truncate(1);
+    body.markers.truncate(1);
+    mark_safety_invocation(&mut body.calls[0]);
+
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let config = crate::config::test_config();
+    let (concrete, boundaries) = probe_concrete_effect_for::<Safety>(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        config.effect("safety"),
+    )
+    .unwrap();
+    let key = ReportEffect::Safety.key();
+    let routes = crate::trace::RootRoutes::new(&graph, &[graph.function(caller).unwrap()]);
+    let invocation = graph
+        .invocation_for_raw_call(caller, CallId::new(0))
+        .unwrap();
+    for matching in [
+        EffectDocMatching::Exact,
+        EffectDocMatching::AnyJustification,
+    ] {
+        let obligations = super::ObligationTracker::probe(
+            &graph,
+            &annotations,
+            matching,
+            [(key.clone(), &boundaries)],
+        );
+        let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
+        let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
+        let marker = trace.obligation_markers.as_slice();
+        assert_eq!(marker.len(), 1);
+        assert_eq!(marker[0].source_invocation(), invocation);
+        let reason = super::TrackedTermination::Justification(marker[0].annotation());
+        let operation =
+            super::TrackedOrigin::Concrete(crate::effects::concrete::ConcreteSource::Invocation {
+                invocation,
+            });
+        assert!(
+            trace
+                .handled()
+                .any(|stop| stop.origin() == &operation && stop.termination() == &reason)
+        );
+        if matching == EffectDocMatching::Exact {
+            let escaped: Vec<_> = trace.escaped().collect();
+            assert_eq!(escaped.len(), 1);
+            let (origin, node) = escaped[0];
+            assert!(
+                matches!(origin, super::TrackedOrigin::DocumentedInvocation { invocation: edge, .. } if *edge == invocation)
+            );
+            assert_eq!(
+                trace
+                    .node(node)
+                    .unwrap()
+                    .state()
+                    .remaining()
+                    .collect::<Vec<_>>(),
+                [1]
+            );
+        } else {
+            assert_eq!(trace.escaped().len(), 0);
+            assert!(trace.handled().any(|stop| matches!(stop.origin(), super::TrackedOrigin::DocumentedInvocation { invocation: edge, .. } if *edge == invocation) && stop.termination() == &reason));
+        }
+    }
+}
+
+#[test]
 #[allow(
     clippy::too_many_lines,
     reason = "one fixture exercises grouped marker paths"
@@ -2625,7 +2745,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).expect("annotations");
     let config = crate::config::test_config();
     let namespaces = artifact.definition_namespace_index();
-    let panic = probe_concrete_effect_for::<Panic>(
+    let (panic, panic_boundaries) = probe_concrete_effect_for::<Panic>(
         &artifact,
         &graph,
         &annotations,
@@ -2633,7 +2753,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         config.effect("panic"),
     )
     .expect("panic effect");
-    let safety = probe_concrete_effect_for::<Safety>(
+    let (safety, safety_boundaries) = probe_concrete_effect_for::<Safety>(
         &artifact,
         &graph,
         &annotations,
@@ -2646,20 +2766,16 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         &annotations,
         config.analysis.effect_doc_matching,
         [
-            super::ObligationEffectPolicy::new(
-                super::ReportEffect::Panic.key(),
-                panic.trusted_functions(),
-                panic.ignored_invocations(),
-            ),
-            super::ObligationEffectPolicy::new(
-                super::ReportEffect::Safety.key(),
-                safety.trusted_functions(),
-                safety.ignored_invocations(),
-            ),
+            (super::ReportEffect::Panic.key(), &panic_boundaries),
+            (super::ReportEffect::Safety.key(), &safety_boundaries),
         ],
     );
     let panic_key = super::ReportEffect::Panic.key();
     let safety_key = super::ReportEffect::Safety.key();
+    let policies = std::collections::BTreeMap::from([
+        (panic_key.clone(), panic_boundaries),
+        (safety_key.clone(), safety_boundaries),
+    ]);
     let concrete_effects = std::collections::BTreeMap::from([
         (panic_key.clone(), panic),
         (safety_key.clone(), safety),
@@ -2669,7 +2785,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         .map(|(effect, concrete)| {
             (
                 effect.clone(),
-                super::TrackedEffect::new(concrete, &comments, effect.clone()),
+                super::TrackedEffect::new(concrete, &comments, &policies[effect]),
             )
         })
         .collect::<std::collections::BTreeMap<_, _>>();
@@ -3328,7 +3444,7 @@ fn report_root_does_not_owe_or_duplicate_effective_trait_contracts() {
         &graph,
         &annotations,
         crate::config::test_config().analysis.effect_doc_matching,
-        [super::ObligationEffectPolicy::new(key.clone(), [], [])],
+        [(key.clone(), &super::EffectBoundaries::default())],
     );
     let contract = obligations
         .boundary_contract(implementation_graph, &key)
@@ -3857,7 +3973,7 @@ fn ignored_macro_invocation_is_local_to_the_caller_report_root() {
     let graph = graph_for_all_bodies(&artifact).expect("invocation graph");
     let namespaces = artifact.definition_namespace_index();
     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).expect("annotations");
-    let panic = probe_concrete_effect_for::<Panic>(
+    let (panic, panic_boundaries) = probe_concrete_effect_for::<Panic>(
         &artifact,
         &graph,
         &annotations,
@@ -3869,13 +3985,9 @@ fn ignored_macro_invocation_is_local_to_the_caller_report_root() {
         &graph,
         &annotations,
         config.analysis.effect_doc_matching,
-        [super::ObligationEffectPolicy::new(
-            ReportEffect::Panic.key(),
-            panic.trusted_functions(),
-            panic.ignored_invocations(),
-        )],
+        [(ReportEffect::Panic.key(), &panic_boundaries)],
     );
-    let tracked = super::TrackedEffect::new(&panic, &obligations, ReportEffect::Panic.key());
+    let tracked = super::TrackedEffect::new(&panic, &obligations, &panic_boundaries);
     let trace = crate::trace::trace_effect(
         &graph,
         &tracked,
@@ -4266,7 +4378,7 @@ fn const_invocations_propagate_concrete_effects_and_contracts() {
                         crate::effects::effect::<Safety>(config.effect("safety"))
                     }
                 };
-                let concrete = probe_concrete_effect(
+                let (concrete, boundaries) = probe_concrete_effect(
                     &artifact,
                     &graph,
                     &annotations,
@@ -4278,13 +4390,9 @@ fn const_invocations_propagate_concrete_effects_and_contracts() {
                     &graph,
                     &annotations,
                     config.analysis.effect_doc_matching,
-                    [super::ObligationEffectPolicy::new(
-                        effect.key(),
-                        concrete.trusted_functions(),
-                        concrete.ignored_invocations(),
-                    )],
+                    [(effect.key(), &boundaries)],
                 );
-                let tracked = super::TrackedEffect::new(&concrete, &obligations, effect.key());
+                let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
                 let root_id = graph.function(root).unwrap();
                 let trace = crate::trace::trace_effect(
                     &graph,
@@ -4363,7 +4471,7 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
         let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
         let config = Allocation::default_config();
         let domain = effect::<Allocation>(&config);
-        let concrete = probe_concrete_effect(
+        let (concrete, boundaries) = probe_concrete_effect(
             &artifact,
             &graph,
             &annotations,
@@ -4376,22 +4484,28 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
                 .invocation_for_raw_call(caller, CallId::new(0))
                 .unwrap()
         };
+        let tracker = super::ObligationTracker::probe(
+            &graph,
+            &annotations,
+            crate::config::EffectDocMatching::default(),
+            [(domain.key().clone(), &boundaries)],
+        );
         let seeds = concrete.sources().collect::<Vec<_>>();
         assert_eq!(seeds.len(), 2, "guarantees must not delete source facts");
         for (index, seed) in seeds.iter().enumerate() {
-            let result = concrete.propagate(&seed.state, edge(executor), Some(CallId::new(0)));
+            let propagate = |state: &super::TrackedState, caller| {
+                tracker.propagate(&boundaries, state, edge(caller), Some(CallId::new(0)))
+            };
             assert_eq!(
-                matches!(result, Propagation::Ignore),
+                matches!(propagate(&seed.state, executor), Propagation::Ignore),
                 index == 0 && !mixed_routes
             );
-            let Propagation::Follow(manual_state) =
-                concrete.propagate(&seed.state, edge(manual), Some(CallId::new(0)))
-            else {
+            let Propagation::Follow(manual) = propagate(&seed.state, manual) else {
                 panic!("manual polling must preserve every operation");
             };
             assert!(
                 matches!(
-                    concrete.propagate(&manual_state, edge(outer_executor), Some(CallId::new(0))),
+                    propagate(&manual.state, outer_executor),
                     Propagation::Follow(_)
                 ),
                 "executor guarantee must not hide nested manual polling"
@@ -4471,7 +4585,7 @@ fn marker_ambiguity_compares_header_count_with_distinct_groups() {
 
 #[test]
 fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
-    use crate::effects::obligation::{TrackedEffect, TrackedState};
+    use crate::effects::obligation::TrackedEffect;
     use crate::trace::RootRoutes;
 
     for documented in [false, true] {
@@ -4543,7 +4657,7 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
         let namespaces = artifact.definition_namespace_index();
         let config = trusted_declaration_config();
         let domain = effect::<Panic>(config.effect("panic"));
-        let concrete = probe_concrete_effect(
+        let (concrete, boundaries) = probe_concrete_effect(
             &artifact,
             &graph,
             &annotations,
@@ -4555,13 +4669,9 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [super::ObligationEffectPolicy::new(
-                EffectKey::new("panic"),
-                concrete.trusted_functions(),
-                concrete.ignored_invocations(),
-            )],
+            [(EffectKey::new("panic"), &boundaries)],
         );
-        let tracked = TrackedEffect::new(&concrete, &obligations, EffectKey::new("panic"));
+        let tracked = TrackedEffect::new(&concrete, &obligations, &boundaries);
         let root_id = graph.function(root).unwrap();
         let origin_id = graph.function(origin).unwrap();
         let trace = crate::trace::trace_effect(
@@ -4582,10 +4692,7 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
                 continue;
             }
             assert!(trace.nodes().any(|node| {
-                let provenance = match node.state() {
-                    TrackedState::Concrete(state) => state.provenance(),
-                    TrackedState::Obligation(state) => state.provenance(),
-                };
+                let provenance = node.state().provenance();
                 node.function() == function && provenance.origin == expected_origin
             }));
         }
@@ -4599,10 +4706,7 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
                     )
                 })
                 .unwrap();
-            let TrackedState::Concrete(source) = trace.node(stop.node().unwrap()).unwrap().state()
-            else {
-                panic!("expected concrete contract boundary");
-            };
+            let source = trace.node(stop.node().unwrap()).unwrap().state();
             assert_eq!(source.provenance().origin, origin_id);
         }
         let path = super::path_from_root_until(
@@ -4611,8 +4715,10 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
             root_id,
             origin_id,
             crate::effects::provenance::EffectProvenance::new(&graph, origin_id),
-            |function, provenance| concrete.is_opaque_on_path(function, provenance),
-            super::RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
+            |function, provenance| boundaries.is_opaque_on_path(&graph, function, provenance),
+            super::RouteAttribution::Definition(|function| {
+                boundaries.is_trusted_function(function)
+            }),
             |_| false,
             &mut super::SiteRenderer::new(None),
         );
@@ -4662,7 +4768,7 @@ fn callable_shim_replaces_provenance_even_when_trusted() {
 
 #[test]
 fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
-    use crate::effects::obligation::{TrackedEffect, TrackedState};
+    use crate::effects::obligation::TrackedEffect;
     use crate::effects::provenance::{EffectProvenance, EvidenceContext};
     use crate::trace::RootRoutes;
 
@@ -4781,7 +4887,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         "panic" => effect::<Panic>(config.effect(effect_name)),
                         _ => effect::<Safety>(config.effect(effect_name)),
                     };
-                    let concrete = probe_concrete_effect(
+                    let (concrete, boundaries) = probe_concrete_effect(
                         &artifact,
                         &graph,
                         &annotations,
@@ -4790,7 +4896,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                     )
                     .unwrap();
                     let instantiated = graph.function(instantiated).unwrap();
-                    assert!(concrete.is_trusted_function(instantiated));
+                    assert!(boundaries.is_trusted_function(instantiated));
                     assert_eq!(
                         EffectProvenance::new(&graph, instantiated).effective_crate(),
                         102
@@ -4799,14 +4905,9 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         &graph,
                         &annotations,
                         config.analysis.effect_doc_matching,
-                        [super::ObligationEffectPolicy::new(
-                            EffectKey::new(effect_name),
-                            concrete.trusted_functions(),
-                            concrete.ignored_invocations(),
-                        )],
+                        [(EffectKey::new(effect_name), &boundaries)],
                     );
-                    let tracked =
-                        TrackedEffect::new(&concrete, &obligations, EffectKey::new(effect_name));
+                    let tracked = TrackedEffect::new(&concrete, &obligations, &boundaries);
                     let root_id = graph.function(root).unwrap();
                     let source_id = graph.function(source).unwrap();
                     let ingress = graph.invocation_for_raw_call(root, CallId::new(0)).unwrap();
@@ -4833,8 +4934,8 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         root_id,
                         instantiated,
                         EffectProvenance::new(&graph, source_id),
-                        |f, p| concrete.is_opaque_on_path(f, p),
-                        super::RouteAttribution::Definition(|f| concrete.is_trusted_function(f)),
+                        |f, p| boundaries.is_opaque_on_path(&graph, f, p),
+                        super::RouteAttribution::Definition(|f| boundaries.is_trusted_function(f)),
                         |_| false,
                         &mut super::SiteRenderer::new(None),
                     );
@@ -4843,7 +4944,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                     provenance.enter(
                         &graph,
                         instantiated,
-                        concrete.is_trusted_function(instantiated),
+                        boundaries.is_trusted_function(instantiated),
                     );
                     let effective = provenance.effective_crate();
                     assert_eq!(effective, 103);
@@ -4856,19 +4957,13 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                     assert_eq!(provenance.origin, source_id);
                     assert!(provenance.allows(&graph, EvidenceContext::SourceComment));
                     for node in trace.nodes() {
-                        match (node.origin(), node.state()) {
-                            (
-                                super::TrackedOrigin::DocumentedInvocation { invocation, .. },
-                                TrackedState::Obligation(state),
-                            ) => {
-                                let caller = graph.caller(*invocation);
-                                assert_eq!(state.provenance().origin, caller);
+                        let expected = match node.origin() {
+                            super::TrackedOrigin::DocumentedInvocation { invocation, .. } => {
+                                graph.caller(*invocation)
                             }
-                            (_, TrackedState::Concrete(state)) => {
-                                assert_eq!(state.provenance().origin, source_id)
-                            }
-                            _ => panic!("inconsistent occurrence state"),
-                        }
+                            super::TrackedOrigin::Concrete(_) => source_id,
+                        };
+                        assert_eq!(node.state().provenance().origin, expected);
                     }
                 }
             }
@@ -4987,7 +5082,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
     let config = trusted_declaration_config();
     let domain = effect::<Panic>(config.effect("panic"));
-    let concrete = probe_concrete_effect(
+    let (concrete, boundaries) = probe_concrete_effect(
         &artifact,
         &graph,
         &annotations,
@@ -5000,13 +5095,9 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
         &graph,
         &annotations,
         config.analysis.effect_doc_matching,
-        [super::ObligationEffectPolicy::new(
-            key.clone(),
-            concrete.trusted_functions(),
-            concrete.ignored_invocations(),
-        )],
+        [(key.clone(), &boundaries)],
     );
-    let tracked = TrackedEffect::new(&concrete, &obligations, key.clone());
+    let tracked = TrackedEffect::new(&concrete, &obligations, &boundaries);
     let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
     assert_eq!(
         trace
@@ -5055,7 +5146,7 @@ fn uncalled_trusted_root_discharges_its_implementation() {
         let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
         let config = trusted_declaration_config();
         let domain = effect::<Panic>(config.effect("panic"));
-        let concrete = probe_concrete_effect(
+        let (concrete, boundaries) = probe_concrete_effect(
             &artifact,
             &graph,
             &annotations,
@@ -5067,13 +5158,9 @@ fn uncalled_trusted_root_discharges_its_implementation() {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [super::ObligationEffectPolicy::new(
-                EffectKey::new("panic"),
-                concrete.trusted_functions(),
-                concrete.ignored_invocations(),
-            )],
+            [(EffectKey::new("panic"), &boundaries)],
         );
-        let tracked = TrackedEffect::new(&concrete, &obligations, EffectKey::new("panic"));
+        let tracked = TrackedEffect::new(&concrete, &obligations, &boundaries);
         let root = graph.function(root).unwrap();
         let trace = crate::trace::trace_effect(
             &graph,

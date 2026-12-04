@@ -1,3 +1,4 @@
+pub mod boundaries;
 pub mod concrete;
 pub mod obligation;
 pub mod provenance;

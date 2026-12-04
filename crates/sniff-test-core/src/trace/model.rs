@@ -34,7 +34,7 @@ pub(crate) struct PropagationSites {
 pub struct TraceNode {
     pub(crate) origin: TrackedOrigin,
     pub(crate) function: FunctionId,
-    pub(crate) state: TrackedState,
+    pub(crate) state: std::sync::Arc<TrackedState>,
     pub(crate) root: usize,
     pub(crate) sites: PropagationSites,
 }
@@ -51,7 +51,7 @@ impl TraceNode {
     }
 
     #[must_use]
-    pub const fn state(&self) -> &TrackedState {
+    pub fn state(&self) -> &TrackedState {
         &self.state
     }
 }
@@ -101,7 +101,7 @@ pub struct UnknownTrace {
     pub(crate) origin: TrackedOrigin,
     pub(crate) node: Option<TraceNodeId>,
     pub(crate) function: FunctionId,
-    pub(crate) state: TrackedState,
+    pub(crate) state: std::sync::Arc<TrackedState>,
     pub(crate) boundary: UnknownBoundary,
 }
 
@@ -122,7 +122,7 @@ impl UnknownTrace {
     }
 
     #[must_use]
-    pub const fn state(&self) -> &TrackedState {
+    pub fn state(&self) -> &TrackedState {
         &self.state
     }
 

@@ -21,19 +21,18 @@ use crate::trace::{
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
 use crate::artifact::{
     AnnotationFactKind, AnnotationProbingFact, AnnotationRole, AnnotationTargetFact, ArtifactFacts,
-    CallFact, CallTargetFact, DefinitionNamespaceIndex, EffectFact, EffectId, EffectKey,
-    FunctionFact, FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
+    CallFact, CallTargetFact, EffectFact, EffectId, EffectKey, FunctionFact,
+    FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
     UnverifiedMarkerProbeReason,
 };
 use crate::compiler::invocations::{FunctionLookup, InvocationGraph, UnresolvedCallTargetReason};
-use crate::config::EffectConfig;
 use crate::config::{MarkerProbing, SniffTestConfig};
 use crate::contracts::normalize_requirement_name;
 
+use crate::effects::boundaries::EffectBoundaries;
 use crate::effects::concrete::{ConcreteSource, probe_concrete_effect_with_filter};
 use crate::effects::obligation::{
-    ObligationEffectPolicy, ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState,
-    TrackedTermination,
+    ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
 };
 use crate::effects::source_filter::{EffectSourceFilter, SourceFilterContext};
 use crate::effects::visit::EffectPassRegistry;
@@ -238,6 +237,15 @@ pub fn trace_selected_workspace(
                 &selected_metadata,
             )
             .map_err(|error| EffectReportError::new(error.to_string()))?;
+            let boundaries: BTreeMap<_, _> = effects
+                .iter()
+                .map(|effect| {
+                    (
+                        effect.key().clone(),
+                        EffectBoundaries::resolve(artifact, &graph, &namespaces, effect.config()),
+                    )
+                })
+                .collect();
             let concrete_effects = effects
                 .iter()
                 .map(|effect| {
@@ -245,7 +253,7 @@ pub fn trace_selected_workspace(
                         artifact,
                         &graph,
                         &annotations,
-                        &namespaces,
+                        &boundaries[effect.key()],
                         effect.as_ref(),
                         Some((&source_filter, &source_context)),
                     )
@@ -253,19 +261,11 @@ pub fn trace_selected_workspace(
                     Ok((effect.key().clone(), concrete))
                 })
                 .collect::<Result<BTreeMap<_, _>, EffectReportError>>()?;
-            let obligation_policies = concrete_effects.iter().map(|(effect, concrete)| {
-                ObligationEffectPolicy::new(
-                    effect.clone(),
-                    concrete.trusted_functions(),
-                    concrete.ignored_invocations(),
-                )
-                .with_ignored_functions(concrete.ignored_functions())
-            });
             let obligations = ObligationTracker::probe_with_filter(
                 &graph,
                 &annotations,
                 config.analysis.effect_doc_matching,
-                obligation_policies,
+                boundaries.iter().map(|(key, policy)| (key.clone(), policy)),
                 Some((&source_filter, &source_context)),
             );
             let tracked_effects = concrete_effects
@@ -273,7 +273,7 @@ pub fn trace_selected_workspace(
                 .map(|(effect, concrete)| {
                     (
                         effect.clone(),
-                        TrackedEffect::new(concrete, &obligations, effect.clone()),
+                        TrackedEffect::new(concrete, &obligations, &boundaries[effect]),
                     )
                 })
                 .collect::<BTreeMap<_, _>>();
@@ -316,7 +316,7 @@ pub fn trace_selected_workspace(
             let mut findings = Vec::new();
             for root_function in root_functions.iter().copied() {
                 let mut obligation_findings = Vec::new();
-                for (effect, concrete) in &concrete_effects {
+                for (effect, tracked) in &tracked_effects {
                     if let Some(trace) = effect_traces.get(effect) {
                         let metadata = selected_metadata
                             .iter()
@@ -327,7 +327,7 @@ pub fn trace_selected_workspace(
                             &graph,
                             &annotations,
                             metadata,
-                            &tracked_effects[effect],
+                            tracked,
                             trace,
                             active_nodes[effect].nodes(root_function),
                             &root,
@@ -341,7 +341,7 @@ pub fn trace_selected_workspace(
                             &graph,
                             &annotations,
                             metadata,
-                            concrete,
+                            tracked,
                             trace,
                             root_function,
                             &mut sites,
@@ -350,9 +350,7 @@ pub fn trace_selected_workspace(
                 }
                 for domain in &effects {
                     let effect = domain.key();
-                    let concrete = concrete_effects
-                        .get(effect)
-                        .expect("selected effect was probed");
+                    let policy = &boundaries[effect];
                     if domain
                         .config()
                         .effective_coverage()
@@ -371,13 +369,7 @@ pub fn trace_selected_workspace(
                         &annotations,
                         root_function,
                         metadata,
-                        domain.config(),
-                        &namespaces,
-                        |function, path: &EffectProvenance| {
-                            concrete.is_opaque_on_path(function, path)
-                        },
-                        |function| concrete.is_trusted_coverage_body(function),
-                        |invocation| concrete.is_ignored_invocation(invocation),
+                        policy,
                         &source_filter,
                         &source_context,
                         &mut sites,
@@ -410,12 +402,11 @@ pub fn trace_selected_workspace(
                     let reasons = missing_body_reasons(
                         artifact,
                         &graph,
-                        &namespaces,
+                        &boundaries[effect.key()],
                         dependencies,
                         local_stable_crate_id,
                         &root_functions,
                         pass_registry.requires_defining_body(effect.key()),
-                        effect.config(),
                         &mut sites,
                     );
                     (
@@ -881,8 +872,8 @@ fn active_node_findings(
         let Some(trace_node) = trace.node(node) else {
             continue;
         };
-        match trace_node.state() {
-            TrackedState::Concrete(_) => findings.concrete.extend(concrete_node_finding(
+        match trace_node.origin() {
+            TrackedOrigin::Concrete(_) => findings.concrete.extend(concrete_node_finding(
                 artifact,
                 graph,
                 annotations,
@@ -893,7 +884,7 @@ fn active_node_findings(
                 marker_probing,
                 renderer,
             )),
-            TrackedState::Obligation(_) => findings.obligations.extend(
+            TrackedOrigin::DocumentedInvocation { .. } => findings.obligations.extend(
                 obligation_node_findings(
                     artifact,
                     graph,
@@ -930,9 +921,6 @@ fn concrete_node_finding(
 ) -> Option<InterpretedFinding> {
     let effect_key = &metadata.key;
     let trace_node = trace.node(node)?;
-    let TrackedState::Concrete(_) = trace_node.state() else {
-        return None;
-    };
     let TrackedOrigin::Concrete(origin) = *trace_node.origin() else {
         return None;
     };
@@ -1030,19 +1018,19 @@ fn justified_undocumented_invocation_findings(
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
     metadata: &EffectMetadata,
-    concrete: &crate::effects::concrete::ConcreteEffect<'_>,
+    tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
     trace: &EffectTrace,
     root_function: crate::trace::FunctionId,
     renderer: &mut SiteRenderer<'_>,
 ) -> Vec<InterpretedFinding> {
+    let concrete = tracked.concrete();
+    let policy = tracked.boundaries();
     let mut findings = Vec::new();
     let mut seen_sources = BTreeSet::new();
     for handled in trace.handled() {
         let (
             TrackedOrigin::Concrete(ConcreteSource::Invocation { invocation }),
-            TrackedTermination::Concrete(
-                crate::effects::concrete::ConcreteTermination::Justification(_),
-            ),
+            TrackedTermination::Justification(_),
         ) = (handled.origin(), handled.termination())
         else {
             continue;
@@ -1068,16 +1056,16 @@ fn justified_undocumented_invocation_findings(
         }
         let owner = graph.invocation(*invocation).caller();
         let attribution =
-            RouteAttribution::Definition(|function| concrete.is_trusted_function(function));
+            RouteAttribution::Definition(|function| policy.is_trusted_function(function));
         for mut route in audited_routes(
             artifact,
             graph,
             root_function,
             owner,
             attribution.seed(graph, owner),
-            |function, provenance| concrete.is_opaque_on_path(function, provenance),
+            |function, provenance| policy.is_opaque_on_path(graph, function, provenance),
             attribution,
-            |candidate| concrete.is_ignored_invocation(candidate),
+            |candidate| policy.is_ignored_invocation(candidate),
             renderer,
             true,
         ) {
@@ -1141,11 +1129,7 @@ fn unresolved_call_target_findings(
     annotations: &AnnotationIndex,
     root_function: crate::trace::FunctionId,
     metadata: &EffectMetadata,
-    config: &EffectConfig,
-    namespaces: &DefinitionNamespaceIndex,
-    is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool + Copy,
-    is_trusted_coverage_body: impl Fn(FunctionId) -> bool + Copy,
-    is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool + Copy,
+    policy: &EffectBoundaries,
     source_filter: &EffectSourceFilter<'_>,
     source_context: &SourceFilterContext<'_>,
     renderer: &mut SiteRenderer<'_>,
@@ -1165,23 +1149,20 @@ fn unresolved_call_target_findings(
             let Some(body) = artifact.function_body(owner) else {
                 return Vec::new();
             };
-            let ignored = config
-                .ignored_namespaces()
-                .best_candidates_match(namespaces.candidates(owner))
-                .is_some();
-            if ignored {
+            if policy.is_ignored_definition(owner) {
                 return Vec::new();
             }
-            let attribution = RouteAttribution::Coverage(is_trusted_coverage_body);
+            let attribution =
+                RouteAttribution::Coverage(|function| policy.is_trusted_coverage_body(function));
             let base_routes = audited_routes(
                 artifact,
                 graph,
                 root_function,
                 caller,
                 attribution.seed(graph, caller),
-                is_opaque,
+                |function, path: &EffectProvenance| policy.is_opaque_on_path(graph, function, path),
                 attribution,
-                is_ignored_invocation,
+                |invocation| policy.is_ignored_invocation(invocation),
                 renderer,
                 true,
             );
@@ -1190,18 +1171,12 @@ fn unresolved_call_target_findings(
             }
             let mut seen_surfaces = BTreeSet::new();
             site.iter()
-                .filter(|invocation| !is_ignored_invocation(invocation.id()))
+                .filter(|invocation| !policy.is_ignored_invocation(invocation.id()))
                 .map(|invocation| invocation.edge())
                 .filter_map(|edge| unresolved_source_reason(edge).map(|reason| (edge, reason)))
                 .filter_map(|(edge, reason)| {
                     if reason == UnresolvedCallTargetReason::UnavailableBody
-                        || unresolved_source_is_covered(
-                            edge,
-                            annotations,
-                            &metadata.key,
-                            config,
-                            namespaces,
-                        )
+                        || unresolved_source_is_covered(edge, annotations, &metadata.key, policy)
                     {
                         return None;
                     }
@@ -1275,8 +1250,7 @@ fn unresolved_source_is_covered(
     edge: &crate::artifact::CallFact,
     annotations: &AnnotationIndex,
     effect: &EffectKey,
-    config: &EffectConfig,
-    namespaces: &DefinitionNamespaceIndex,
+    policy: &EffectBoundaries,
 ) -> bool {
     let Some(declaration) = invocation_surface(edge) else {
         return false;
@@ -1289,15 +1263,8 @@ fn unresolved_source_is_covered(
         return true;
     }
 
-    let candidates = namespaces.candidates(declaration.function);
-    config
-        .ignored_namespaces()
-        .best_candidates_match(candidates)
-        .is_some()
-        || config
-            .trusted_boundary_namespaces()
-            .best_candidates_match(candidates)
-            .is_some()
+    policy.is_ignored_definition(declaration.function)
+        || policy.is_trusted_definition(declaration.function)
 }
 
 fn invocation_surface(edge: &crate::artifact::CallFact) -> Option<&FunctionTargetFact> {
@@ -1346,8 +1313,8 @@ fn obligation_node_findings<C>(
     renderer: &mut SiteRenderer<'_>,
 ) -> Option<Vec<InterpretedFinding>> {
     let trace_node = trace.node(node)?;
-    let state = trace_node.state().obligation()?;
-    let contract = tracked.obligations().contract(state.contract())?;
+    let state = trace_node.state();
+    let contract = tracked.obligations().contract(state.contract()?)?;
     let annotation = annotations.contract(contract.id().annotation())?;
     let marker_evidence = trace_node.sites.source.and_then(|source| {
         let invocation = source.edge;
@@ -1376,7 +1343,7 @@ fn obligation_site_findings(
     artifact: &ArtifactFacts,
     metadata: &EffectMetadata,
     root: &InterpretationRoot,
-    state: &crate::effects::obligation::ObligationState,
+    state: &TrackedState,
     annotation: &crate::annotations::FunctionContractAnnotation,
     sites: InterpretedSites,
     marker_evidence: Option<MarkerEvidenceState>,
@@ -1572,16 +1539,15 @@ impl MissingBodyBoundary {
 fn missing_body_reasons(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
-    namespaces: &DefinitionNamespaceIndex,
+    policy: &EffectBoundaries,
     dependencies: &ArtifactAnalysisGraph,
     local_stable_crate_id: u64,
     roots: &[FunctionId],
     requires_defining_body: bool,
-    effect_config: &EffectConfig,
     renderer: &mut SiteRenderer<'_>,
 ) -> Vec<IncompleteReason> {
     let is_trusted = |function: FunctionId, path: &EffectProvenance| {
-        trusted_boundary(graph.stable_function(function), namespaces, effect_config)
+        policy.is_trusted_definition(graph.stable_function(function))
             && path.allows(graph, EvidenceContext::TrustedBoundary { function })
     };
     let mut boundaries = BTreeMap::<StableFunctionId, MissingBodyBoundary>::new();
@@ -1610,7 +1576,7 @@ fn missing_body_reasons(
             if body_is_available {
                 continue;
             }
-            if trusted_boundary(target.function, namespaces, effect_config) {
+            if policy.is_trusted_definition(target.function) {
                 continue;
             }
             let Some(mut route) = roots
@@ -1623,9 +1589,7 @@ fn missing_body_reasons(
                     {
                         provenance.cross_invocation(graph, invocation);
                     }
-                    let is_trusted_body = |function| {
-                        configured_body_trust(graph, namespaces, effect_config, function)
-                    };
+                    let is_trusted_body = |function| policy.configured_body_trust(graph, function);
                     provenance.enter_coverage(graph, caller, is_trusted_body(caller));
                     path_from_root_until(
                         artifact,
@@ -1683,18 +1647,6 @@ fn missing_body_boundary_is_shorter(
         .cmp(&current.distance)
         .then_with(|| candidate.path.cmp(&current.path))
         .is_lt()
-}
-
-fn trusted_boundary(
-    function: StableFunctionId,
-    namespaces: &DefinitionNamespaceIndex,
-    effect_config: &EffectConfig,
-) -> bool {
-    let candidates = namespaces.candidates(function);
-    effect_config
-        .trusted_boundary_namespaces()
-        .best_candidates_match(candidates)
-        .is_some()
 }
 
 fn is_managed_function(
@@ -1956,28 +1908,3 @@ fn interpreted_callee(target: &FunctionTargetFact) -> InterpretedCallee {
 
 #[cfg(test)]
 mod tests;
-
-fn configured_body_trust(
-    graph: &InvocationGraph,
-    namespaces: &DefinitionNamespaceIndex,
-    config: &EffectConfig,
-    function: FunctionId,
-) -> bool {
-    crate::effects::provenance::body_context_is_trusted(
-        graph,
-        function,
-        |f| trusted_boundary(graph.stable_function(f), namespaces, config),
-        |context| {
-            namespaces.iter().any(|(definition, candidates)| {
-                definition.stable_crate_id() == context
-                    && candidates.iter().any(|path| {
-                        !path.contains("::")
-                            && config
-                                .trusted_boundary_namespaces()
-                                .best_match(path)
-                                .is_some()
-                    })
-            })
-        },
-    )
-}

@@ -1,7 +1,6 @@
 //! Shared obligation tracking for every concrete effect domain.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use crate::trace::{FunctionId, InvocationId, Propagation, TraceNodeId};
 
@@ -11,7 +10,8 @@ use crate::compiler::invocations::InvocationGraph;
 use crate::config::EffectDocMatching;
 use crate::contracts::normalize_requirement_name;
 
-use super::concrete::{ConcreteEffectState, ConcreteSource, ConcreteTermination};
+use super::boundaries::EffectBoundaries;
+use super::concrete::ConcreteSource;
 use super::provenance::{EffectProvenance, EvidenceContext};
 use super::source_filter::{EffectSourceFilter, SourceFilterContext};
 
@@ -32,36 +32,72 @@ struct ObligationId {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ObligationState {
+pub struct TrackedState {
     effect: EffectKey,
-    contract: ContractId,
+    contract: Option<ContractId>,
+    invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
     // One invocation may contain concrete and declaration targets. Retaining
     // the current target lets propagation gate only the declaration edge.
     current_function: FunctionId,
-    remaining: BTreeSet<ObligationId>,
-    termination: Option<ObligationTermination>,
+    remaining: BTreeSet<usize>,
+    termination: Option<TrackedTermination>,
     provenance: EffectProvenance,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ObligationTermination {
-    Satisfaction(AnnotationId),
-    TrustedBoundary,
-}
+impl TrackedState {
+    pub(crate) fn operation(
+        graph: &InvocationGraph,
+        effect: EffectKey,
+        owner: FunctionId,
+        invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
+    ) -> Self {
+        Self {
+            effect,
+            contract: None,
+            current_function: owner,
+            invocation_guarantee,
+            remaining: BTreeSet::from([0]),
+            termination: None,
+            provenance: EffectProvenance::new(graph, owner),
+        }
+    }
 
-impl ObligationState {
+    pub(crate) fn documented(
+        graph: &InvocationGraph,
+        contract: &ObligationContract,
+        caller: FunctionId,
+    ) -> Self {
+        Self {
+            effect: contract.effect.clone(),
+            contract: Some(contract.id),
+            current_function: caller,
+            invocation_guarantee: None,
+            remaining: contract.obligations.iter().map(|id| id.index).collect(),
+            termination: None,
+            provenance: EffectProvenance::new(graph, caller),
+        }
+    }
+
+    pub(crate) fn scope(&self) -> crate::trace::EdgeScope {
+        if self.contract.is_some() {
+            crate::trace::EdgeScope::Signature
+        } else {
+            crate::trace::EdgeScope::Body
+        }
+    }
+
     #[must_use]
     pub fn provenance(&self) -> &EffectProvenance {
         &self.provenance
     }
 
-    pub(crate) fn termination(&self) -> Option<ObligationTermination> {
+    pub(crate) fn termination(&self) -> Option<TrackedTermination> {
         self.termination
     }
 
     #[must_use]
     pub fn remaining(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
-        self.remaining.iter().map(|obligation| obligation.index)
+        self.remaining.iter().copied()
     }
 
     #[must_use]
@@ -70,7 +106,7 @@ impl ObligationState {
     }
 
     #[must_use]
-    pub const fn contract(&self) -> ContractId {
+    pub const fn contract(&self) -> Option<ContractId> {
         self.contract
     }
 }
@@ -116,8 +152,8 @@ impl ObligationMarkerUse {
     }
 }
 
-pub(crate) struct ObligationTransition {
-    pub state: ObligationState,
+pub(crate) struct TraceTransition {
+    pub state: TrackedState,
     pub markers: Vec<AnnotationId>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,67 +191,27 @@ pub struct ObligationTracker<'annotations> {
     boundary_contracts: BTreeMap<EffectKey, Vec<Option<ContractId>>>,
     obligations: BTreeMap<ObligationId, Obligation>,
     effect_doc_matching: EffectDocMatching,
-    policies: BTreeMap<EffectKey, ObligationEffectPolicy>,
-}
-
-/// Effect-provided boundary facts consumed by shared obligation propagation.
-///
-/// Concrete probing resolves namespace configuration into graph identities.
-/// Obligation tracking reuses those identities and remains independent of the
-/// concrete effect kind and its user-facing configuration.
-pub struct ObligationEffectPolicy {
-    effect: EffectKey,
-    trusted_functions: BTreeSet<FunctionId>,
-    ignored_functions: BTreeSet<FunctionId>,
-    ignored_invocations: BTreeSet<InvocationId>,
-}
-
-impl ObligationEffectPolicy {
-    #[must_use]
-    pub fn with_ignored_functions(
-        mut self,
-        functions: impl IntoIterator<Item = FunctionId>,
-    ) -> Self {
-        self.ignored_functions = functions.into_iter().collect();
-        self
-    }
-
-    pub fn new(
-        effect: EffectKey,
-        trusted_functions: impl IntoIterator<Item = FunctionId>,
-        ignored_invocations: impl IntoIterator<Item = InvocationId>,
-    ) -> Self {
-        Self {
-            effect,
-            trusted_functions: trusted_functions.into_iter().collect(),
-            ignored_functions: BTreeSet::new(),
-            ignored_invocations: ignored_invocations.into_iter().collect(),
-        }
-    }
 }
 
 impl<'annotations> ObligationTracker<'annotations> {
-    pub fn probe(
+    pub fn probe<'p>(
         graph: &'annotations InvocationGraph,
         annotations: &'annotations AnnotationIndex,
         effect_doc_matching: EffectDocMatching,
-        policies: impl IntoIterator<Item = ObligationEffectPolicy>,
+        policies: impl IntoIterator<Item = (EffectKey, &'p EffectBoundaries)>,
     ) -> Self {
         Self::probe_with_filter(graph, annotations, effect_doc_matching, policies, None)
     }
 
-    pub fn probe_with_filter(
+    pub fn probe_with_filter<'p>(
         graph: &'annotations InvocationGraph,
         annotations: &'annotations AnnotationIndex,
         effect_doc_matching: EffectDocMatching,
-        policies: impl IntoIterator<Item = ObligationEffectPolicy>,
+        policies: impl IntoIterator<Item = (EffectKey, &'p EffectBoundaries)>,
         source_filter: Option<(&EffectSourceFilter<'_>, &SourceFilterContext<'_>)>,
     ) -> Self {
         let source_filter = source_filter.filter(|(filter, _)| filter.is_restricted());
-        let policies = policies
-            .into_iter()
-            .map(|policy| (policy.effect.clone(), policy))
-            .collect::<BTreeMap<_, _>>();
+        let policies = policies.into_iter().collect::<BTreeMap<_, _>>();
         // Resolve each visible function once per effect, rather than expanding
         // every instance-specific annotation back to all definition aliases.
         let mut functions_by_annotation = BTreeMap::<_, BTreeSet<_>>::new();
@@ -225,13 +221,13 @@ impl<'annotations> ObligationTracker<'annotations> {
             .collect::<BTreeMap<_, _>>();
         for function in graph.contract_visible_functions() {
             for (effect, boundaries) in &mut boundary_contracts {
-                if policies[effect].ignored_functions.contains(&function) {
+                if policies[effect].is_ignored_function(function) {
                     continue;
                 }
                 if let Some(annotation) = annotations.effective_contract(graph, function, effect) {
                     if graph
                         .function_aliases(annotation.owner())
-                        .any(|owner| policies[effect].ignored_functions.contains(&owner))
+                        .any(|owner| policies[effect].is_ignored_function(owner))
                     {
                         continue;
                     }
@@ -281,7 +277,6 @@ impl<'annotations> ObligationTracker<'annotations> {
             boundary_contracts,
             obligations,
             effect_doc_matching,
-            policies,
         }
     }
 
@@ -340,13 +335,15 @@ impl<'annotations> ObligationTracker<'annotations> {
 
     fn apply_satisfaction(
         &self,
-        state: &mut ObligationState,
+        state: &mut TrackedState,
         satisfaction: &crate::artifact::AnnotationSatisfactionFact,
     ) {
         if satisfaction.reason.trim().is_empty() {
             return;
         }
-        if self.effect_doc_matching == EffectDocMatching::AnyJustification {
+        if state.contract.is_none()
+            || self.effect_doc_matching == EffectDocMatching::AnyJustification
+        {
             state.remaining.clear();
             return;
         }
@@ -355,7 +352,7 @@ impl<'annotations> ObligationTracker<'annotations> {
             self.obligations
                 .iter()
                 .filter_map(|(id, obligation)| {
-                    (id.contract == state.contract
+                    (Some(id.contract) == state.contract
                         && matches!(obligation, Obligation::Named(name) if name == &normalized))
                     .then_some(*id)
                 })
@@ -370,81 +367,72 @@ impl<'annotations> ObligationTracker<'annotations> {
             self.obligations
                 .iter()
                 .filter_map(|(id, obligation)| {
-                    (id.contract == state.contract && obligation == &expected).then_some(*id)
+                    (Some(id.contract) == state.contract && obligation == &expected).then_some(*id)
                 })
                 .collect()
         };
         if let [obligation] = matching.as_slice() {
-            state.remaining.remove(obligation);
+            state.remaining.remove(&obligation.index);
         }
     }
 
-    #[must_use]
-    pub fn trusts_function(&self, effect: &EffectKey, function: FunctionId) -> bool {
-        self.policies
-            .get(effect)
-            .is_some_and(|policy| policy.trusted_functions.contains(&function))
-    }
-
-    #[must_use]
-    pub fn is_ignored_invocation(&self, effect: &EffectKey, invocation: InvocationId) -> bool {
-        self.policies
-            .get(effect)
-            .is_some_and(|policy| policy.ignored_invocations.contains(&invocation))
-    }
-
-    fn apply_call(
+    pub(crate) fn apply_call(
         &self,
-        mut next: ObligationState,
+        mut next: TrackedState,
         invocation: InvocationId,
         call: Option<CallId>,
-    ) -> Option<ObligationTransition> {
-        if self.is_ignored_invocation(&next.effect, invocation) {
-            return None;
-        }
-        next.termination = None;
+    ) -> TraceTransition {
         next.provenance.cross_invocation(self.graph, invocation);
+        let call = call.filter(|_| {
+            next.provenance
+                .allows(self.graph, EvidenceContext::InvocationComment)
+        });
         let mut markers = Vec::new();
-        let accepts_evidence = next
-            .provenance
-            .allows(self.graph, EvidenceContext::InvocationComment);
-        if let Some(call) = call.filter(|_| accepts_evidence) {
-            for comment in self
-                .annotations
-                .comments_at_raw_call(invocation, call, &next.effect)
-            {
-                let before = next.remaining.len();
-                for satisfaction in comment.satisfactions() {
-                    self.apply_satisfaction(&mut next, satisfaction);
-                }
-                if next.remaining.len() < before {
-                    markers.push(comment.id());
-                }
-                if before > 0 && next.remaining.is_empty() {
-                    next.termination = Some(ObligationTermination::Satisfaction(comment.id()));
+        if let Some(call) = call {
+            let effect = next.effect.clone();
+            markers = self.apply_comments(
+                &mut next,
+                self.annotations
+                    .comments_at_raw_call(invocation, call, &effect),
+            );
+        }
+        next.current_function = self.graph.caller(invocation);
+        TraceTransition {
+            state: next,
+            markers,
+        }
+    }
+
+    pub(crate) fn apply_comments<'a>(
+        &self,
+        state: &mut TrackedState,
+        comments: impl Iterator<Item = &'a crate::annotations::SiteCommentAnnotation>,
+    ) -> Vec<AnnotationId> {
+        let mut markers = Vec::new();
+        for comment in comments {
+            let before = state.remaining.len();
+            for satisfaction in comment.satisfactions() {
+                self.apply_satisfaction(state, satisfaction);
+            }
+            if state.remaining.len() < before {
+                markers.push(comment.id());
+                if state.remaining.is_empty() {
+                    state.termination = Some(TrackedTermination::Justification(comment.id()));
+                    break;
                 }
             }
         }
-        let caller = self.graph.caller(invocation);
-        if next.termination.is_none()
-            && self.policies[&next.effect]
-                .ignored_functions
-                .contains(&caller)
-        {
-            return None;
-        }
-        next.current_function = caller;
-        Some(ObligationTransition {
-            state: next,
-            markers,
-        })
+        markers
     }
 
     fn crosses_non_applicable_declaration(
         &self,
-        state: &ObligationState,
+        state: &TrackedState,
         invocation: InvocationId,
     ) -> bool {
+        let Some(contract) = state.contract else {
+            return false;
+        };
         let invocation = self.graph.invocation(invocation);
         let current = state.current_function;
         let is_concrete_edge = invocation
@@ -457,49 +445,36 @@ impl<'annotations> ObligationTracker<'annotations> {
         !is_concrete_edge
             && is_declaration_edge
             && !self
-                .contract(state.contract)
+                .contract(contract)
                 .is_some_and(|contract| contract.applies_to(current))
     }
 }
 
 impl ObligationTracker<'_> {
-    pub(crate) fn start_invocation(
-        &self,
-        contract: &ObligationContract,
-        invocation: InvocationId,
-        call: Option<CallId>,
-    ) -> Option<ObligationTransition> {
-        let caller = self.graph.caller(invocation);
-        let state = ObligationState {
-            effect: contract.effect.clone(),
-            contract: contract.id,
-            current_function: caller,
-            remaining: contract.obligations.clone(),
-            termination: None,
-            provenance: EffectProvenance::new(self.graph, caller),
-        };
-        self.apply_call(state, invocation, call)
-    }
-
     pub(crate) fn propagate(
         &self,
-        state: &ObligationState,
+        boundaries: &EffectBoundaries,
+        state: &TrackedState,
         invocation: InvocationId,
         call: Option<CallId>,
-    ) -> Propagation<ObligationTransition> {
-        if self.crosses_non_applicable_declaration(state, invocation) {
+    ) -> Propagation<TraceTransition> {
+        if state.invocation_guarantee.is_some_and(|guarantee| {
+            self.graph
+                .invocation_guarantees(invocation, state.current_function, guarantee)
+        }) || self.crosses_non_applicable_declaration(state, invocation)
+        {
             return Propagation::Ignore;
         }
-        let Some(mut next) = self.apply_call(state.clone(), invocation, call) else {
-            return Propagation::Ignore;
-        };
+        let mut next = self.apply_call(state.clone(), invocation, call);
+        // A protocol guarantee applies only to the immediate payload.
+        next.state.invocation_guarantee = None;
         if next.state.termination.is_none() {
             let caller = self.graph.caller(invocation);
             next.state.provenance.enter_caller(
                 self.graph,
                 caller,
                 invocation,
-                self.trusts_function(&state.effect, caller),
+                boundaries.is_trusted_function(caller),
             );
         }
         Propagation::Follow(next)
@@ -542,46 +517,7 @@ pub enum TrackedOrigin {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum TrackedState {
-    Concrete(ConcreteEffectState),
-    Obligation(Arc<ObligationState>),
-}
-
-impl TrackedState {
-    #[must_use]
-    pub fn obligation(&self) -> Option<&ObligationState> {
-        match self {
-            Self::Concrete(_) => None,
-            Self::Obligation(state) => Some(state),
-        }
-    }
-
-    #[must_use]
-    pub fn provenance(&self) -> &EffectProvenance {
-        match self {
-            Self::Concrete(state) => state.provenance(),
-            Self::Obligation(state) => state.provenance(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrackedTermination {
-    Concrete(ConcreteTermination),
-    Obligation(ObligationTermination),
-    ContractBoundary,
-}
-
-impl TrackedTermination {
-    #[must_use]
-    pub const fn trusted_boundary(state: &TrackedState) -> Self {
-        match state {
-            TrackedState::Concrete(_) => Self::Concrete(ConcreteTermination::TrustedBoundary),
-            TrackedState::Obligation(_) => Self::Obligation(ObligationTermination::TrustedBoundary),
-        }
-    }
-}
+pub use crate::trace::TrackedTermination;
 
 /// One effect-domain trace containing both compiler-discovered operations and
 /// documentation-derived contract carriers. `ObligationTracker` supplies the
@@ -589,6 +525,7 @@ impl TrackedTermination {
 /// source handling.
 pub struct TrackedEffect<'effect, 'annotations, C> {
     concrete: &'effect C,
+    boundaries: &'effect EffectBoundaries,
     obligations: &'effect ObligationTracker<'annotations>,
 }
 
@@ -597,17 +534,23 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
     pub fn new(
         concrete: &'effect C,
         obligations: &'effect ObligationTracker<'annotations>,
-        _effect: EffectKey,
+        boundaries: &'effect EffectBoundaries,
     ) -> Self {
         Self {
             concrete,
             obligations,
+            boundaries,
         }
     }
 
     #[must_use]
     pub const fn obligations(&self) -> &ObligationTracker<'annotations> {
         self.obligations
+    }
+
+    #[must_use]
+    pub const fn boundaries(&self) -> &EffectBoundaries {
+        self.boundaries
     }
 
     #[must_use]

@@ -984,7 +984,7 @@ mod tests {
         let annotations = AnnotationIndex::from_artifact(&facts, &graph).expect("annotations");
         let namespaces = facts.definition_namespace_index();
         let config = crate::config::test_config();
-        let panic = probe_concrete_effect_for::<Panic>(
+        let (panic, _) = probe_concrete_effect_for::<Panic>(
             &facts,
             &graph,
             &annotations,
@@ -1082,7 +1082,7 @@ mod tests {
         let graph = graph_for_all_bodies(&facts).expect("graph");
         let annotations = AnnotationIndex::from_artifact(&facts, &graph).expect("annotations");
         let config = crate::config::test_config();
-        let panic = probe_concrete_effect_for::<Panic>(
+        let (panic, panic_boundaries) = probe_concrete_effect_for::<Panic>(
             &facts,
             &graph,
             &annotations,
@@ -1095,14 +1095,10 @@ mod tests {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [crate::effects::obligation::ObligationEffectPolicy::new(
-                key.clone(),
-                panic.trusted_functions(),
-                panic.ignored_invocations(),
-            )],
+            [(key.clone(), &panic_boundaries)],
         );
         let tracked =
-            crate::effects::obligation::TrackedEffect::new(&panic, &obligations, key.clone());
+            crate::effects::obligation::TrackedEffect::new(&panic, &obligations, &panic_boundaries);
         let trace = crate::trace::trace_effect(
             &graph,
             &tracked,
@@ -1436,7 +1432,7 @@ mod tests {
         let graph = graph_for_all_bodies(&facts).expect("invocation graph");
         let annotations = AnnotationIndex::from_artifact(&facts, &graph).expect("annotation index");
         let namespaces = facts.definition_namespace_index();
-        let panic = probe_concrete_effect_for::<Panic>(
+        let (panic, panic_boundaries) = probe_concrete_effect_for::<Panic>(
             &facts,
             &graph,
             &annotations,
@@ -1449,17 +1445,10 @@ mod tests {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [crate::effects::obligation::ObligationEffectPolicy::new(
-                EffectKey::new("panic"),
-                panic.trusted_functions(),
-                panic.ignored_invocations(),
-            )],
+            [(EffectKey::new("panic"), &panic_boundaries)],
         );
-        let tracked = crate::effects::obligation::TrackedEffect::new(
-            &panic,
-            &obligations,
-            EffectKey::new("panic"),
-        );
+        let tracked =
+            crate::effects::obligation::TrackedEffect::new(&panic, &obligations, &panic_boundaries);
         let trace = crate::trace::trace_effect(
             &graph,
             &tracked,
@@ -1468,15 +1457,7 @@ mod tests {
             None,
         );
 
-        trace
-            .handled()
-            .next()
-            .and_then(|handled| match handled.termination() {
-                crate::effects::obligation::TrackedTermination::Concrete(termination) => {
-                    Some(*termination)
-                }
-                _ => None,
-            })
+        trace.handled().next().map(|handled| *handled.termination())
     }
 
     #[test]

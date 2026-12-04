@@ -11,11 +11,8 @@ use crate::artifact::{ArtifactFacts, EffectId, EffectKey, FunctionId as StableFu
 use crate::compiler::invocations::InvocationGraph;
 use crate::effects::EffectMetadata;
 use crate::effects::concrete::ConcreteSource;
-use crate::effects::obligation::{
-    MarkerContext, ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState,
-    TrackedTermination,
-};
-use crate::effects::provenance::{EffectProvenance, EvidenceContext};
+use crate::effects::obligation::{MarkerContext, TrackedEffect, TrackedOrigin, TrackedTermination};
+use crate::effects::provenance::EffectProvenance;
 use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedSites};
 
 use super::{
@@ -183,12 +180,8 @@ pub(super) fn collect_marker_claims(
             continue;
         };
         for handled in trace.handled() {
-            let (
-                TrackedOrigin::Concrete(origin),
-                TrackedTermination::Concrete(
-                    crate::effects::concrete::ConcreteTermination::Justification(annotation),
-                ),
-            ) = (handled.origin(), handled.termination())
+            let (TrackedOrigin::Concrete(origin), TrackedTermination::Justification(annotation)) =
+                (handled.origin(), handled.termination())
             else {
                 continue;
             };
@@ -297,16 +290,18 @@ fn marker_projection(
             site,
         } => match site {
             MarkerTraceSite::Source => {
-                let concrete = concrete_effects.get(effect)?;
+                let policy = tracked_effects.get(effect)?.boundaries();
                 let endpoint = concrete_source_owner(graph, *origin)?;
                 let route = audited_path_from_root(
                     artifact,
                     graph,
                     root_function,
                     endpoint,
-                    |function, path: &EffectProvenance| concrete.is_opaque_on_path(function, path),
-                    RouteAttribution::Definition(|function| concrete.is_trusted_function(function)),
-                    |invocation| concrete.is_ignored_invocation(invocation),
+                    |function, path: &EffectProvenance| {
+                        policy.is_opaque_on_path(graph, function, path)
+                    },
+                    RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
+                    |invocation| policy.is_ignored_invocation(invocation),
                     renderer,
                 )?;
                 (graph.stable_function(endpoint), route)
@@ -316,7 +311,7 @@ fn marker_projection(
                 node,
                 call,
             } => {
-                let concrete = concrete_effects.get(effect)?;
+                let policy = tracked_effects.get(effect)?.boundaries();
                 let effect_trace = traces.get(effect)?;
                 marker_invocation_projection(
                     artifact,
@@ -328,17 +323,12 @@ fn marker_projection(
                     *call,
                     renderer,
                     MarkerTraversalPolicy {
-                        provenance: match effect_trace.node(*node)?.state() {
-                            TrackedState::Concrete(state) => state.provenance().clone(),
-                            TrackedState::Obligation(_) => return None,
-                        },
+                        provenance: effect_trace.node(*node)?.state().provenance().clone(),
                         is_opaque: |function, path: &EffectProvenance| {
-                            concrete.is_opaque_on_path(function, path)
+                            policy.is_opaque_on_path(graph, function, path)
                         },
-                        is_trusted_definition: |function| concrete.is_trusted_function(function),
-                        is_ignored_invocation: |candidate| {
-                            concrete.is_ignored_invocation(candidate)
-                        },
+                        is_trusted_definition: |function| policy.is_trusted_function(function),
+                        is_ignored_invocation: |candidate| policy.is_ignored_invocation(candidate),
                     },
                 )?
             }
@@ -354,13 +344,12 @@ fn marker_projection(
             obligation_marker_projection(
                 artifact,
                 graph,
-                tracked.obligations(),
+                tracked.boundaries(),
                 traces.get(effect)?,
                 root_function,
                 *invocation,
                 *context,
                 *call,
-                effect,
                 renderer,
             )?
         }
@@ -403,20 +392,19 @@ fn marker_trace_site(site: &TerminationSite, node: Option<TraceNodeId>) -> Optio
 fn obligation_marker_projection(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
-    obligations: &ObligationTracker<'_>,
+    policy: &super::EffectBoundaries,
     trace: &EffectTrace,
     root_function: FunctionId,
     invocation: crate::trace::InvocationId,
     context: MarkerContext,
     call: Option<CallId>,
-    effect: &EffectKey,
     renderer: &mut SiteRenderer<'_>,
 ) -> Option<(StableFunctionId, AuditedRoute)> {
     let provenance = match context {
         MarkerContext::OriginatingCall { .. } => {
             EffectProvenance::new(graph, graph.caller(invocation))
         }
-        MarkerContext::Node(node) => trace.node(node)?.state().obligation()?.provenance().clone(),
+        MarkerContext::Node(node) => trace.node(node)?.state().provenance().clone(),
     };
     marker_invocation_projection(
         artifact,
@@ -430,11 +418,10 @@ fn obligation_marker_projection(
         MarkerTraversalPolicy {
             provenance,
             is_opaque: |function, path: &EffectProvenance| {
-                obligations.trusts_function(effect, function)
-                    && path.allows(graph, EvidenceContext::TrustedBoundary { function })
+                policy.is_trusted_on_path(graph, function, path)
             },
-            is_trusted_definition: |function| obligations.trusts_function(effect, function),
-            is_ignored_invocation: |candidate| obligations.is_ignored_invocation(effect, candidate),
+            is_trusted_definition: |function| policy.is_trusted_function(function),
+            is_ignored_invocation: |candidate| policy.is_ignored_invocation(candidate),
         },
     )
 }

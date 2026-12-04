@@ -10,7 +10,7 @@ mod model;
 mod routes;
 mod worklist;
 
-pub use effect::{EffectSeed, Propagation, TraceSite};
+pub use effect::{EffectSeed, Propagation, TrackedTermination};
 pub use graph::{FunctionId, InvocationId, UnknownBoundary, UnknownBoundaryKind};
 pub use model::{EffectTrace, HandledTrace, TerminationSite, TraceNode, TraceNodeId, UnknownTrace};
 pub use routes::{EdgeScope, RootRoutes};

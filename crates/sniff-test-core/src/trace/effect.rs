@@ -1,4 +1,4 @@
-use crate::trace::{FunctionId, InvocationId, UnknownBoundary};
+use crate::trace::{FunctionId, UnknownBoundary};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectSeed<O, S> {
@@ -19,10 +19,11 @@ impl<O, S> EffectSeed<O, S> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TraceSite<'a, O> {
-    Source(&'a O),
-    Function(FunctionId),
-    Invocation(InvocationId),
+pub enum TrackedTermination {
+    Justification(crate::annotations::AnnotationId),
+    IgnoredBoundary,
+    TrustedBoundary,
+    ContractBoundary,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

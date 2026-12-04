@@ -97,13 +97,6 @@ impl SiteCommentAnnotation {
     }
 
     #[must_use]
-    pub fn has_justification(&self) -> bool {
-        self.satisfactions
-            .iter()
-            .any(|satisfaction| !satisfaction.reason.trim().is_empty())
-    }
-
-    #[must_use]
     pub fn source_range(&self) -> Option<&SourceRangeFact> {
         self.source_range.as_ref()
     }
@@ -657,7 +650,7 @@ impl AnnotationIndex {
         self.comments_at_target(&AnnotationTarget::Effect { owner, effect }, effect_key)
     }
 
-    fn comments_at_target<'a>(
+    pub(crate) fn comments_at_target<'a>(
         &'a self,
         target: &AnnotationTarget,
         effect: &EffectKey,
@@ -1165,7 +1158,8 @@ mod tests {
         use super::AnnotationIndex;
         use crate::compiler::invocations::InvocationGraph;
         use crate::config::EffectDocMatching;
-        use crate::effects::obligation::{ObligationEffectPolicy, ObligationTracker};
+        use crate::effects::boundaries::EffectBoundaries;
+        use crate::effects::obligation::ObligationTracker;
 
         let root = function(0);
         let unrelated = function(1);
@@ -1215,13 +1209,12 @@ mod tests {
         let graph = InvocationGraph::from_artifact_roots(&artifact, &[root]).unwrap();
         let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
         let effects = [EffectKey::new("panic"), EffectKey::new("safety")];
+        let boundaries = EffectBoundaries::default();
         let tracker = ObligationTracker::probe(
             &graph,
             &annotations,
             EffectDocMatching::Exact,
-            effects
-                .iter()
-                .map(|effect| ObligationEffectPolicy::new(effect.clone(), [], [])),
+            effects.iter().map(|effect| (effect.clone(), &boundaries)),
         );
         for effect in &effects {
             let variants = annotations
