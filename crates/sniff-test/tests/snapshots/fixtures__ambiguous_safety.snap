@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:20:14: 20:42",
-    "containment-span": "src/lib.rs:20:14: 20:42",
     "effect": "safety",
     "finding": "ambiguous-requirement",
     "function": "ambiguous_safety::read_duplicate",

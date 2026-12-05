@@ -6,7 +6,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:13:17: 13:30",
-    "containment-span": "src/lib.rs:13:17: 13:30",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
@@ -28,7 +27,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:14:11: 14:38",
-    "containment-span": "src/lib.rs:14:11: 14:38",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
@@ -50,7 +48,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:22:25: 22:42",
-    "containment-span": "src/lib.rs:22:25: 22:42",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
@@ -72,7 +69,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:23:15: 23:32",
-    "containment-span": "src/lib.rs:23:15: 23:32",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
@@ -94,7 +90,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:18:5: 18:22",
-    "containment-span": "src/lib.rs:18:5: 18:22",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",

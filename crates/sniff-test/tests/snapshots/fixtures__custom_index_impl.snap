@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:5:16: 5:20",
-    "containment-span": "src/lib.rs:5:16: 5:20",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "custom_index_impl::custom_index_panics",

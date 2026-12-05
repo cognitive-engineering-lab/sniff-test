@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use crate::compiler::invocations::InvocationGraph;
 
-use super::{ContainmentCheck, FunctionId, InvocationId, PropagationSites};
+use super::{FunctionId, InvocationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeScope {
@@ -18,14 +18,12 @@ struct Reachable {
     root: FunctionId,
     body: Vec<bool>,
     signature: Vec<bool>,
-    anchors: Vec<bool>,
 }
 
 /// Reachability for each report-root alias, with caller edges shared by all roots.
 pub struct RootRoutes<'g> {
     graph: &'g InvocationGraph,
     reachable: Vec<Reachable>,
-    outgoing: Vec<Vec<InvocationId>>,
 }
 
 impl<'g> RootRoutes<'g> {
@@ -60,58 +58,14 @@ impl<'g> RootRoutes<'g> {
                         }
                     }
                 }
-                let anchors = surviving_sites(
-                    root,
-                    graph,
-                    &body,
-                    &outgoing,
-                    |_, _| false,
-                    SiteRole::Anchor,
-                );
                 Reachable {
                     root,
                     body,
                     signature,
-                    anchors,
                 }
             })
             .collect();
-        Self {
-            graph,
-            reachable,
-            outgoing,
-        }
-    }
-
-    pub(crate) fn site_routes(
-        &self,
-        can_contain: Option<&ContainmentCheck<'_>>,
-    ) -> SiteRoutes<'_, 'g> {
-        let containment = can_contain.map(|can_contain| {
-            self.reachable
-                .iter()
-                .map(|route| {
-                    surviving_sites(
-                        route.root,
-                        self.graph,
-                        &route.body,
-                        &self.outgoing,
-                        can_contain,
-                        SiteRole::Containment,
-                    )
-                })
-                .collect()
-        });
-        SiteRoutes {
-            routes: self,
-            containment,
-        }
-    }
-
-    pub(crate) fn root_index(&self, root: FunctionId) -> Option<usize> {
-        self.reachable
-            .binary_search_by_key(&root, |route| route.root)
-            .ok()
+        Self { graph, reachable }
     }
 
     pub(crate) fn root_alias(&self, root: usize) -> FunctionId {
@@ -175,80 +129,4 @@ impl<'g> RootRoutes<'g> {
     pub fn admits(&self, function: FunctionId, scope: EdgeScope) -> bool {
         self.roots_for(function, scope).next().is_some()
     }
-}
-
-pub(crate) struct SiteRoutes<'r, 'g> {
-    routes: &'r RootRoutes<'g>,
-    containment: Option<Vec<Vec<bool>>>,
-}
-
-impl SiteRoutes<'_, '_> {
-    pub fn root_index(&self, root: FunctionId) -> Option<usize> {
-        self.routes.root_index(root)
-    }
-
-    /// Drop sites which every continuation to this root will replace. The
-    /// caller graph here is a superset of the domain's policy-admitted edges.
-    pub fn retain(&self, root: usize, function: FunctionId, sites: &mut PropagationSites) {
-        if !self.routes.reachable[root].anchors[function.index()] {
-            sites.anchor = None;
-        }
-        if self
-            .containment
-            .as_ref()
-            .is_none_or(|routes| !routes[root][function.index()])
-        {
-            sites.containment = None;
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum SiteRole {
-    Anchor,
-    Containment,
-}
-
-/// Walk outward along edges that leave the corresponding incoming site
-/// untouched during propagation. A declaration can be reached directly but
-/// does not make its body reachable.
-fn surviving_sites(
-    root: FunctionId,
-    graph: &InvocationGraph,
-    bodies: &[bool],
-    outgoing: &[Vec<InvocationId>],
-    can_contain: impl Fn(crate::artifact::FunctionId, crate::artifact::CallId) -> bool,
-    role: SiteRole,
-) -> Vec<bool> {
-    let mut reachable = vec![false; graph.function_count()];
-    reachable[root.index()] = true;
-    let mut pending = VecDeque::from([root]);
-    while let Some(caller) = pending.pop_front() {
-        if !bodies[caller.index()] {
-            continue;
-        }
-        let mut admit = |target: FunctionId| {
-            if !std::mem::replace(&mut reachable[target.index()], true) {
-                pending.push_back(target);
-            }
-        };
-        for &id in &outgoing[caller.index()] {
-            let invocation = graph.invocation(id);
-            for target in invocation
-                .function_targets()
-                .chain(invocation.declaration_targets())
-            {
-                let replaces = match role {
-                    SiteRole::Anchor => true,
-                    SiteRole::Containment => {
-                        can_contain(graph.stable_function(caller), invocation.edge().id)
-                    }
-                };
-                if !replaces {
-                    admit(target);
-                }
-            }
-        }
-    }
-    reachable
 }

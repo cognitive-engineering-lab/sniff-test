@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:11:5: 11:27",
-    "containment-span": "src/lib.rs:11:5: 11:27",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "indirect_calls::call_documented",
@@ -27,7 +26,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:11:5: 11:27",
-    "containment-span": "src/lib.rs:11:5: 11:27",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_documented",
@@ -50,7 +48,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:19:5: 19:29",
-    "containment-span": "src/lib.rs:19:5: 19:29",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_dyn",
@@ -73,7 +70,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:19:5: 19:29",
-    "containment-span": "src/lib.rs:19:5: 19:29",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_dyn",
@@ -96,7 +92,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:23:5: 23:17",
-    "containment-span": "src/lib.rs:23:5: 23:17",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_pointer",
@@ -118,7 +113,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:23:5: 23:17",
-    "containment-span": "src/lib.rs:23:5: 23:17",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_pointer",
@@ -140,7 +134,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:15:5: 15:29",
-    "containment-span": "src/lib.rs:15:5: 15:29",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_undocumented",
@@ -163,7 +156,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:15:5: 15:29",
-    "containment-span": "src/lib.rs:15:5: 15:29",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "indirect_calls::call_undocumented",

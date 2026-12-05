@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:12:5: 12:57",
-    "containment-span": "src/lib.rs:12:5: 12:57",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "<dependency_generic_local_impl_app::Local as dependency_generic_local_impl::Action>::apply",

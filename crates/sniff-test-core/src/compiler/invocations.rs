@@ -1104,7 +1104,6 @@ mod tests {
             &tracked,
             &key,
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root")]),
-            None,
         );
         assert!(
             trace
@@ -1454,7 +1453,6 @@ mod tests {
             &tracked,
             &EffectKey::new("panic"),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(caller).expect("caller")]),
-            None,
         );
 
         trace.handled().next().map(|handled| *handled.termination())

@@ -25,10 +25,8 @@ use super::diagnostics::{empty_report_roots_diagnostic, missing_report_root_diag
 pub struct Finding {
     #[serde(flatten)]
     pub kind: FindingKind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub anchor_span: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub containment_span: Option<String>,
+    #[serde(rename = "anchor-span", skip_serializing_if = "Option::is_none")]
+    pub sink_span: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,8 +57,6 @@ pub struct Finding {
     #[serde(skip)]
     pub effect_span: Option<Span>,
     #[serde(skip)]
-    pub local_boundary_span: Option<Span>,
-    #[serde(skip)]
     pub justification_marker: Option<String>,
     #[serde(skip)]
     pub effect_display: Option<String>,
@@ -90,8 +86,7 @@ impl Finding {
     pub fn new(kind: FindingKind, reason: String, diagnostic: FindingDiagnostic) -> Self {
         Self {
             kind,
-            anchor_span: None,
-            containment_span: None,
+            sink_span: None,
             root: None,
             root_kind: None,
             root_span: None,
@@ -107,7 +102,6 @@ impl Finding {
             diagnostic,
             source_order: None,
             effect_span: None,
-            local_boundary_span: None,
             justification_marker: None,
             effect_display: None,
         }
@@ -265,12 +259,12 @@ fn aggregate_human_findings_iter_with<'a>(
                 .find(|&index| matches(&groups[index].0, &finding))
         });
         // Equality keeps report roots separate, so every group has at most
-        // its representative's root. Retain only the missing-anchor flag.
-        let root_without_anchor =
-            finding.finding.root.is_some() && finding.finding.anchor_span.is_none();
+        // its representative's root. Retain only the missing-sink flag.
+        let root_without_sink =
+            finding.finding.root.is_some() && finding.finding.sink_span.is_none();
         if let Some(index) = matching {
-            let (representative, group_root_without_anchor) = &mut groups[index];
-            *group_root_without_anchor |= root_without_anchor;
+            let (representative, group_root_without_sink) = &mut groups[index];
+            *group_root_without_sink |= root_without_sink;
             let mut messages = representative.finding.diagnostic.messages.clone();
             extend_unique_messages(&mut messages, &finding.finding.diagnostic.messages);
             representative.finding.diagnostic.messages = messages;
@@ -278,13 +272,13 @@ fn aggregate_human_findings_iter_with<'a>(
             if let Some(candidates) = candidates {
                 candidates.push(groups.len());
             }
-            groups.push((finding.into_owned(), root_without_anchor));
+            groups.push((finding.into_owned(), root_without_sink));
         }
     }
 
     groups
         .into_iter()
-        .map(|(mut finding, root_without_anchor)| {
+        .map(|(mut finding, root_without_sink)| {
             if is_source_finding(&finding.finding.kind) {
                 let has_local_primary = place_source_diagnostic(&mut finding.finding);
                 let has_reachability_note = finding
@@ -296,7 +290,7 @@ fn aggregate_human_findings_iter_with<'a>(
                 compact_human_diagnostic_paths(&mut finding.finding);
                 if !has_local_primary
                     && !has_reachability_note
-                    && root_without_anchor
+                    && root_without_sink
                     && let Some(root) = &finding.finding.root
                 {
                     let note = DiagnosticMessage::Note(format!(
@@ -352,8 +346,7 @@ impl Hash for HumanSourceFingerprint<'_> {
         finding.owner.hash(state);
         finding.source_evidence.hash(state);
         finding.reason.hash(state);
-        finding.anchor_span.hash(state);
-        finding.containment_span.hash(state);
+        finding.sink_span.hash(state);
         finding.missing_requirements.hash(state);
         finding.requirements.hash(state);
     }
@@ -373,8 +366,7 @@ fn same_human_source(left: &ResolvedFinding, right: &ResolvedFinding) -> bool {
         && left.finding.owner == right.finding.owner
         && left.finding.source_evidence == right.finding.source_evidence
         && left.finding.reason == right.finding.reason
-        && left.finding.anchor_span == right.finding.anchor_span
-        && left.finding.containment_span == right.finding.containment_span
+        && left.finding.sink_span == right.finding.sink_span
         && left.finding.missing_requirements == right.finding.missing_requirements
         && left.finding.requirements == right.finding.requirements
 }
@@ -504,7 +496,7 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         })
         .then_with(|| left.root_span.cmp(&right.root_span))
         .then_with(|| finding_domain_order(&left.kind).cmp(&finding_domain_order(&right.kind)))
-        .then_with(|| left.anchor_span.cmp(&right.anchor_span))
+        .then_with(|| left.sink_span.cmp(&right.sink_span))
         .then_with(|| left.source_order.cmp(&right.source_order))
         .then_with(|| left.kind.cmp(&right.kind))
         .then_with(|| left.function.cmp(&right.function))
@@ -514,7 +506,6 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         .then_with(|| left.source_evidence.cmp(&right.source_evidence))
         .then_with(|| left.unresolved_call.cmp(&right.unresolved_call))
         .then_with(|| left.reason.cmp(&right.reason))
-        .then_with(|| left.containment_span.cmp(&right.containment_span))
         .then_with(|| left.missing_requirements.cmp(&right.missing_requirements))
         .then_with(|| left.requirements.cmp(&right.requirements))
 }
@@ -1155,7 +1146,6 @@ mod tests {
             finding.target = Some(String::from("alloc::vec::Vec::push"));
             finding.reason = String::from("dependency call to `alloc::vec::Vec::push` may panic");
             finding.effect_span = Some(effect_span);
-            finding.local_boundary_span = Some(local_span);
             finding.diagnostic.span = Some(local_span);
             finding.source_evidence = Some(SourceEvidence::VerifiedAbsent);
             finding.justification_marker = Some(String::from("PANIC"));
@@ -1231,7 +1221,7 @@ mod tests {
         let at_call = |call: u32, local_span: Span, label: &str| {
             let mut finding = finding(effect("panic", EffectFindingClass::DocumentedObligation))
                 .with_source_order(Some(&source), Some(&range));
-            finding.anchor_span = Some(call.to_string());
+            finding.sink_span = Some(call.to_string());
             finding.owner = Some(FindingOwner {
                 scope: OwnerScope::Dependency,
                 crate_name: Some(String::from("dependency")),
@@ -1240,7 +1230,6 @@ mod tests {
             finding.target = Some(String::from("dependency::effect"));
             finding.reason = String::from("dependency effect is reachable");
             finding.effect_span = Some(effect_span);
-            finding.local_boundary_span = Some(local_span);
             finding.diagnostic.span = Some(local_span);
             finding.source_evidence = Some(SourceEvidence::VerifiedAbsent);
             finding.justification_marker = Some(String::from("PANIC"));

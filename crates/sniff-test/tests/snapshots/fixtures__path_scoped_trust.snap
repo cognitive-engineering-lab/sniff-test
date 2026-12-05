@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:14:5: 14:67",
-    "containment-span": "src/lib.rs:14:5: 14:67",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "path_scoped_app::app_callback_through_b_is_untrusted::{closure#0}",
@@ -28,7 +27,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:30:5: 33:7",
-    "containment-span": "src/lib.rs:30:5: 33:7",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "path_scoped_app::app_safety_callback_is_untrusted::{closure#0}",
@@ -50,7 +48,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:18:5: 18:58",
-    "containment-span": "src/lib.rs:18:5: 18:58",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dep_c::panic_effect",
@@ -73,7 +70,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:10:5: 10:31",
-    "containment-span": "src/lib.rs:10:5: 10:31",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dep_c::panic_effect",
@@ -96,7 +92,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:26:5: 26:27",
-    "containment-span": "src/lib.rs:26:5: 26:27",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "dep_c::safety_effect",

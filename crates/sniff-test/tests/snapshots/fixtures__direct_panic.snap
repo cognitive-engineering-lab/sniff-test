@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:2:5: 2:29",
-    "containment-span": "src/lib.rs:2:5: 2:29",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "direct_panic::direct_panic",

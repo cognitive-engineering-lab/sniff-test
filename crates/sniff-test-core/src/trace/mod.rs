@@ -17,8 +17,3 @@ pub use routes::{EdgeScope, RootRoutes};
 pub use worklist::trace_effect;
 
 pub(crate) use model::{PropagatedSite, PropagationSites};
-pub(crate) use routes::SiteRoutes;
-
-/// Whether a real source call can carry a workspace justification.
-pub type ContainmentCheck<'a> =
-    dyn Fn(crate::artifact::FunctionId, crate::artifact::CallId) -> bool + 'a;

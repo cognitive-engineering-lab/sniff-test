@@ -362,7 +362,6 @@ fn contract_boundary_trace(
             &tracked,
             &ReportEffect::Safety.key(),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
-            None,
         ),
         artifact,
     )
@@ -469,7 +468,7 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
         );
         let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
         let trace =
-            crate::trace::trace_effect(&graph, &tracked, &ReportEffect::Safety.key(), routes, None);
+            crate::trace::trace_effect(&graph, &tracked, &ReportEffect::Safety.key(), routes);
         let callers = trace
             .nodes()
             .filter_map(|node| node.sites.source.map(|site| site.edge))
@@ -871,7 +870,6 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         &tracked,
         &EffectKey::new(Allocation::EFFECT_NAME),
         &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
-        None,
     );
     let findings = super::active_node_findings(
         &artifact,
@@ -892,7 +890,7 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
-        &mut super::SiteRenderer::new(None),
+        &mut super::SiteRenderer::default(),
     )
     .concrete;
 
@@ -978,7 +976,6 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
             &tracked,
             &EffectKey::new(Allocation::EFFECT_NAME),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
-            None,
         );
         super::active_node_findings(
             &artifact,
@@ -1002,7 +999,7 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
                 kind: ReportRootKind::Concrete,
             },
             AnnotationProbingFact::SourceCallsite,
-            &mut super::SiteRenderer::new(None),
+            &mut super::SiteRenderer::default(),
         )
         .concrete
     }
@@ -1759,8 +1756,8 @@ fn only_the_real_invocation_site_retains_the_marker_call() {
     )
     .expect("valid trace fixture");
     let mut sites = InterpretedSites::default();
-    super::SiteRenderer::new(None).set_call_source(&artifact, owner, &edge, &mut sites);
-    assert_eq!(sites.anchor.unwrap().marker_call, None);
+    super::set_call_source(&artifact, owner, &edge, &mut sites);
+    assert_eq!(sites.sink.unwrap().marker_call, None);
     assert_eq!(sites.source.unwrap().marker_call, Some(CallId::new(7)));
 }
 
@@ -2477,7 +2474,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
     let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
     let root_id = graph.function(root).unwrap();
     let routes = RootRoutes::new(&graph, &[root_id]);
-    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
+    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes);
     assert_eq!(trace.unknown().count(), 0);
     let wrapper_id = graph.function(wrapper).unwrap();
     let seeded: Vec<_> = trace
@@ -2530,13 +2527,13 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
-        &mut super::SiteRenderer::new(None),
+        &mut super::SiteRenderer::default(),
     )
     .obligations;
     check_sibling_finding_paths(findings);
 
     let routes = RootRoutes::new(&graph, &[root_id, wrapper_id]);
-    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
+    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes);
     let marker_roots: std::collections::BTreeSet<_> = trace
         .obligation_markers
         .iter()
@@ -2560,7 +2557,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
 fn check_sibling_finding_paths(findings: Vec<InterpretedFinding>) {
     let mut paths = Vec::new();
     for finding in findings {
-        let outer = finding.sites.anchor.as_ref().expect("root invocation");
+        let outer = finding.sites.sink.as_ref().expect("root invocation");
         let inner = finding.sites.source.as_ref().expect("contract invocation");
         assert_eq!(
             finding.source_range.as_ref().unwrap().byte_start,
@@ -2695,7 +2692,7 @@ fn operation_and_contract_at_one_call_discharge_their_own_requirements() {
             [(key.clone(), &boundaries)],
         );
         let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
-        let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
+        let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes);
         let marker = trace.obligation_markers.as_slice();
         assert_eq!(marker.len(), 1);
         assert_eq!(marker[0].source_invocation(), invocation);
@@ -2802,7 +2799,6 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
                         &graph,
                         &[graph.function(root).expect("root function")],
                     ),
-                    None,
                 ),
             )
         })
@@ -2841,7 +2837,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         &claims,
         &[EffectMetadata::of::<Safety>()],
         root_function,
-        &mut super::SiteRenderer::new(None),
+        &mut super::SiteRenderer::default(),
     );
 
     assert!(matches!(
@@ -3275,7 +3271,6 @@ fn registered_passes_determine_missing_body_completeness_for_new_effects() {
         &cli_effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
-        None,
     )
     .expect("effect report");
 
@@ -3996,7 +3991,6 @@ fn ignored_macro_invocation_is_local_to_the_caller_report_root() {
             &graph,
             &[graph.function(boundary_root).expect("root function")],
         ),
-        None,
     );
 
     assert_eq!(trace.handled().count(), 1);
@@ -4399,7 +4393,6 @@ fn const_invocations_propagate_concrete_effects_and_contracts() {
                     &tracked,
                     &effect.key(),
                     &crate::trace::RootRoutes::new(&graph, &[root_id]),
-                    None,
                 );
                 assert!(
                     trace.nodes().any(|node| node.function() == root_id),
@@ -4679,7 +4672,6 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
             &tracked,
             &EffectKey::new("panic"),
             &RootRoutes::new(&graph, &[root_id]),
-            None,
         );
         let expected_origin = if documented {
             graph.function(boundary).unwrap()
@@ -4720,7 +4712,7 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
                 boundaries.is_trusted_function(function)
             }),
             |_| false,
-            &mut super::SiteRenderer::new(None),
+            &mut super::SiteRenderer::default(),
         );
         assert!(
             path.is_some(),
@@ -4917,11 +4909,10 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         &tracked,
                         &EffectKey::new(effect_name),
                         &routes,
-                        None,
                     );
                     let escaped_entry = trace.nodes().any(|node| {
                         node.function() == root_id
-                            && node.sites.anchor.is_some_and(|site| site.edge == ingress)
+                            && node.sites.sink.is_some_and(|site| site.edge == ingress)
                     });
                     assert_eq!(
                         escaped_entry, !documented,
@@ -4937,7 +4928,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         |f, p| boundaries.is_opaque_on_path(&graph, f, p),
                         super::RouteAttribution::Definition(|f| boundaries.is_trusted_function(f)),
                         |_| false,
-                        &mut super::SiteRenderer::new(None),
+                        &mut super::SiteRenderer::default(),
                     );
                     assert!(path.is_some());
                     let mut provenance = EffectProvenance::new(&graph, source_id);
@@ -5098,7 +5089,7 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
         [(key.clone(), &boundaries)],
     );
     let tracked = TrackedEffect::new(&concrete, &obligations, &boundaries);
-    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes, None);
+    let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes);
     assert_eq!(
         trace
             .nodes()
@@ -5167,7 +5158,6 @@ fn uncalled_trusted_root_discharges_its_implementation() {
             &tracked,
             &EffectKey::new("panic"),
             &RootRoutes::new(&graph, &[root]),
-            None,
         );
         assert_eq!(trace.escaped().count(), 0);
         assert!(trace.unknown().next().is_none());
@@ -5231,14 +5221,14 @@ fn deep_contract_propagation_keeps_both_root_call_sites() {
         .filter(|finding| matches!(finding.kind, InterpretedFindingKind::DocumentedObligation))
         .map(|finding| {
             assert_eq!(finding.sites.source.as_ref().unwrap().target, Some(source));
-            finding.sites.anchor.as_ref().unwrap().call
+            finding.sites.sink.as_ref().unwrap().call
         })
         .collect::<Vec<_>>();
     assert_eq!(root_calls, [CallId::new(0), CallId::new(1)]);
 }
 
 #[test]
-fn unresolved_coverage_retains_each_actionable_site_below_a_shared_anchor() {
+fn unresolved_coverage_merges_inner_routes_with_the_same_source_and_sink() {
     let root = function_in_crate(1, 0);
     let wrapper = function_in_crate(1, 1);
     let helper = function_in_crate(1, 2);
@@ -5293,10 +5283,9 @@ fn unresolved_coverage_retains_each_actionable_site_below_a_shared_anchor() {
         &effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
-        Some(&|caller, _| caller == wrapper),
     )
     .unwrap();
-    let calls = reports[0]
+    let findings = reports[0]
         .findings
         .iter()
         .filter(|finding| {
@@ -5306,13 +5295,8 @@ fn unresolved_coverage_retains_each_actionable_site_below_a_shared_anchor() {
                     InterpretedFindingKind::UnresolvedCallTarget { .. }
                 )
         })
-        .map(|finding| {
-            assert_eq!(finding.sites.anchor.as_ref().unwrap().caller, root);
-            assert_eq!(finding.sites.source.as_ref().unwrap().caller, helper);
-            let containment = finding.sites.containment.as_ref().unwrap();
-            assert_eq!(containment.caller, wrapper);
-            containment.call
-        })
         .collect::<Vec<_>>();
-    assert_eq!(calls, [CallId::new(0), CallId::new(1)]);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].sites.sink.as_ref().unwrap().caller, root);
+    assert_eq!(findings[0].sites.source.as_ref().unwrap().caller, helper);
 }

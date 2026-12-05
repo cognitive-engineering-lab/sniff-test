@@ -70,9 +70,7 @@ pub struct InterpretedCallee {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InterpretedSites {
     /// The first visible point where the report root reaches this finding.
-    pub anchor: Option<std::sync::Arc<InterpretedSite>>,
-    /// The nearest workspace call with a verified justification location.
-    pub containment: Option<std::sync::Arc<InterpretedSite>>,
+    pub sink: Option<std::sync::Arc<InterpretedSite>>,
     /// The source operation or invocation that created this finding.
     pub source: Option<std::sync::Arc<InterpretedSite>>,
 }

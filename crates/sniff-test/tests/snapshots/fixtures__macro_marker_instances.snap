@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:19:14: 19:23",
-    "containment-span": "src/lib.rs:19:14: 19:23",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "macro_marker_instances::direct_call_requires_justification",

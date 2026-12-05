@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:8:5: 8:64",
-    "containment-span": "src/lib.rs:8:5: 8:64",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_transitive_safety_app::documented_leaf",
@@ -27,7 +26,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:13:5: 13:63",
-    "containment-span": "src/lib.rs:13:5: 13:63",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_transitive_safety_app::justified_leaf",
@@ -49,7 +47,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:3:5: 3:66",
-    "containment-span": "src/lib.rs:3:5: 3:66",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_transitive_safety_app::undocumented_leaf",

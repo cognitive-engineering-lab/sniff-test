@@ -24,10 +24,9 @@ pub(crate) struct PropagatedSite {
 /// Finite site identity carried alongside the semantic state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct PropagationSites {
-    pub anchor: Option<PropagatedSite>,
-    pub containment: Option<PropagatedSite>,
+    /// Most recent call crossed toward the report root.
+    pub sink: Option<PropagatedSite>,
     pub source: Option<PropagatedSite>,
-    pub diagnostic_source: Option<PropagatedSite>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

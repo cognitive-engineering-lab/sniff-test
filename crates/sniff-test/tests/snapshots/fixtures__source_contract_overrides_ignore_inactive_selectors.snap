@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:10:5: 10:25",
-    "containment-span": "src/lib.rs:10:5: 10:25",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::caller",
@@ -33,7 +32,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:11:5: 11:25",
-    "containment-span": "src/lib.rs:11:5: 11:25",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "source_contract_overrides::adjacent_panic",
@@ -56,7 +54,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:12:5: 12:55",
-    "containment-span": "src/lib.rs:12:5: 12:55",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "source_contract_dependency::dependency_panic",

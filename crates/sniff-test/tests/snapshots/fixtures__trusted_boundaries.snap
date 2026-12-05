@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:24:5: 24:17",
-    "containment-span": "src/lib.rs:24:5: 24:17",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::trusted_through_fn_pointer",
@@ -27,7 +26,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:24:5: 24:17",
-    "containment-span": "src/lib.rs:24:5: 24:17",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::trusted_through_fn_pointer",
@@ -49,7 +47,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:77:5: 77:15",
-    "containment-span": "src/lib.rs:77:5: 77:15",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::trusted_unresolved_wrapper",
@@ -71,7 +68,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:77:5: 77:15",
-    "containment-span": "src/lib.rs:77:5: 77:15",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::trusted_unresolved_wrapper",
@@ -93,7 +89,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:33:14: 33:22",
-    "containment-span": "src/lib.rs:33:14: 33:22",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::trusted_unsafe_through_fn_pointer",
@@ -115,7 +110,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:33:14: 33:22",
-    "containment-span": "src/lib.rs:33:14: 33:22",
     "effect": "safety",
     "finding": "concrete-invocation",
     "function": "trusted_boundaries::trusted_unsafe_through_fn_pointer",
@@ -138,7 +132,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:33:14: 33:22",
-    "containment-span": "src/lib.rs:33:14: 33:22",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::trusted_unsafe_through_fn_pointer",
@@ -160,7 +153,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:28:14: 28:29",
-    "containment-span": "src/lib.rs:28:14: 28:29",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "trusted_boundaries::trusted_unsafe_without_docs",
@@ -179,7 +171,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:6:5: 6:29",
-    "containment-span": "src/lib.rs:6:5: 6:29",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "trusted_boundaries::trusted_with_docs",
@@ -201,7 +192,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:81:5: 81:15",
-    "containment-span": "src/lib.rs:81:5: 81:15",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::untrusted_unresolved_wrapper",
@@ -223,7 +213,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:81:5: 81:15",
-    "containment-span": "src/lib.rs:81:5: 81:15",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::untrusted_unresolved_wrapper",

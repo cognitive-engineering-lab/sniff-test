@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:19:5: 19:14",
-    "containment-span": "src/lib.rs:19:5: 19:14",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dependency_closure_dep::make_consumer::{closure#0}",

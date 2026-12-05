@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:27:5: 27:41",
-    "containment-span": "src/lib.rs:27:5: 27:41",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "panic_requirements::partially_satisfied",
@@ -36,7 +35,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:37:5: 37:30",
-    "containment-span": "src/lib.rs:37:5: 37:30",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "panic_requirements::reaches_documented_contract",

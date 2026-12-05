@@ -573,11 +573,10 @@ diagnostics stay on stderr. Only workspace rustc units emit sniff-test messages;
 dependency units cache facts silently. Each workspace unit emits at most one
 message with `"reason":"sniff-test-artifact"`. Reports have no dependency
 `scope`, cache identity, or dependency list because every public report is a
-workspace report. Reports use format version 23. When verified source locations are
+workspace report. Reports use format version 24. When verified source locations are
 available, `root-span` identifies the report root and `span` identifies the
-effect source. The optional `anchor-span` identifies the outer call site,
-and `containment-span` identifies the workspace call where the caller can
-address the finding. Distinct actionable sites can share an effect source.
+effect source. The optional `anchor-span` identifies the outer call site. Local justification guidance uses this call when it has a
+resolvable workspace marker location.
 
 Source findings include an `owner` with a `workspace`, `dependency`,
 `toolchain`, or `unknown` scope. The `source-evidence` field records

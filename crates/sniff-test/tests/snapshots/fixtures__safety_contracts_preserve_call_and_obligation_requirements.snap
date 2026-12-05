@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:57:5: 57:43",
-    "containment-span": "src/lib.rs:57:5: 57:43",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "safety_contract_requirements::trusted_obligation_exposes_missing_requirement",
@@ -33,7 +32,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:37:14: 37:38",
-    "containment-span": "src/lib.rs:37:14: 37:38",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "safety_contract_requirements::unsafe_call_exposes_missing_justification",
@@ -52,7 +50,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:33:14: 33:37",
-    "containment-span": "src/lib.rs:33:14: 33:37",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "safety_contract_requirements::unsafe_call_exposes_missing_requirement",

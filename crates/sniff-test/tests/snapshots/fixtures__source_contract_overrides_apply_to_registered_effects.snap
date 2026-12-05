@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/generic_effects.rs:11:5: 11:26",
-    "containment-span": "src/generic_effects.rs:11:5: 11:26",
     "effect": "allocation",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::allocation_missing",
@@ -33,7 +32,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/generic_effects.rs:21:5: 21:20",
-    "containment-span": "src/generic_effects.rs:21:5: 21:20",
     "effect": "file",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::file_missing",
@@ -61,7 +59,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/generic_effects.rs:33:14: 33:36",
-    "containment-span": "src/generic_effects.rs:33:14: 33:36",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::safety_missing",

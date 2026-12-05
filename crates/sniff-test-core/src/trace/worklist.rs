@@ -17,7 +17,7 @@ use crate::effects::obligation::{
 };
 use crate::effects::provenance::EvidenceContext;
 
-use super::routes::{EdgeScope, RootRoutes, SiteRoutes};
+use super::routes::{EdgeScope, RootRoutes};
 use super::{
     EffectTrace, FunctionId, HandledTrace, InvocationId, PropagatedSite, Propagation,
     PropagationSites, TerminationSite, TraceNode, TraceNodeId, UnknownBoundary, UnknownTrace,
@@ -30,18 +30,15 @@ pub fn trace_effect(
     tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
     effect: &EffectKey,
     routes: &RootRoutes<'_>,
-    can_contain: Option<&super::ContainmentCheck<'_>>,
 ) -> EffectTrace {
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
     let start = measure.then(std::time::Instant::now);
     let mut tracer = Tracer {
         expanded: 0,
-        can_contain,
         graph,
         tracked,
         effect,
         routes,
-        site_routes: routes.site_routes(can_contain),
         trace: EffectTrace::default(),
         queue: VecDeque::new(),
         seen: FxHashSet::default(),
@@ -131,12 +128,10 @@ struct CachedTransition {
 
 struct Tracer<'t, 'e, 'a, 'c> {
     expanded: usize,
-    can_contain: Option<&'t super::ContainmentCheck<'t>>,
     graph: &'t InvocationGraph,
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
     routes: &'t RootRoutes<'t>,
-    site_routes: SiteRoutes<'t, 't>,
     trace: EffectTrace,
     queue: VecDeque<TraceNodeId>,
     seen: FxHashSet<Position>,
@@ -232,7 +227,7 @@ impl Tracer<'_, '_, '_, '_> {
                 if self.stop_at_call(origin, None, *site, &state) {
                     continue;
                 }
-                sites = self.propagate_sites(sites, *site, state.scope());
+                sites = Self::propagate_sites(sites, *site, state.scope());
             }
             self.enqueue(origin, (seed.owner, root), Arc::clone(&state), sites);
         }
@@ -345,7 +340,7 @@ impl Tracer<'_, '_, '_, '_> {
                     );
                 }
                 if !self.stop_at_call(origin, Some(node), site, &transition.state) {
-                    let sites = self.propagate_sites(sites, site, transition.state.scope());
+                    let sites = Self::propagate_sites(sites, site, transition.state.scope());
                     self.enqueue(
                         origin,
                         (self.graph.caller(edge), root),
@@ -382,26 +377,14 @@ impl Tracer<'_, '_, '_, '_> {
     }
 
     fn propagate_sites(
-        &self,
         mut sites: PropagationSites,
         site: PropagatedSite,
         scope: EdgeScope,
     ) -> PropagationSites {
-        let edge = site.edge;
-        let signature = scope == EdgeScope::Signature;
-        if signature {
+        if scope == EdgeScope::Signature {
             sites.source.get_or_insert(site);
         }
-        let call = self.graph.invocation(edge).edge();
-        if self.can_contain.is_some_and(|check| {
-            check(self.graph.stable_function(self.graph.caller(edge)), call.id)
-        }) {
-            sites.containment = Some(site);
-        }
-        sites.anchor = Some(site);
-        if signature {
-            sites.diagnostic_source.get_or_insert(site);
-        }
+        sites.sink = Some(site);
         sites
     }
 
@@ -433,7 +416,10 @@ impl Tracer<'_, '_, '_, '_> {
         state: Arc<TrackedState>,
         mut sites: PropagationSites,
     ) {
-        self.site_routes.retain(root, function, &mut sites);
+        // Every subsequent hop replaces the sink.
+        if !self.routes.is_root(function, root) {
+            sites.sink = None;
+        }
         if !self.seen.insert(Position {
             origin,
             function,

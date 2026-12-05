@@ -17,7 +17,7 @@ use crate::report_model::{InterpretedFinding, InterpretedFindingKind, Interprete
 
 use super::{
     AuditedRoute, RouteAttribution, SiteRenderer, audited_path_from_root, display_path,
-    effect_fact, path_from_root_until, set_effect_source,
+    effect_fact, path_from_root_until, set_call_source, set_effect_source,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -102,7 +102,7 @@ pub(super) fn marker_ambiguities(
     claims: &MarkerClaims,
     metadata: &[EffectMetadata],
     root_function: FunctionId,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Vec<InterpretedFinding> {
     claims
         .iter()
@@ -281,7 +281,7 @@ fn marker_projection(
     traces: &BTreeMap<EffectKey, EffectTrace>,
     root_function: FunctionId,
     witness: MarkerWitness,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Option<MarkerProjection> {
     let (function, mut route) = match &witness {
         MarkerWitness::Concrete {
@@ -357,14 +357,7 @@ fn marker_projection(
     if let MarkerWitness::Concrete { effect, origin, .. } = witness
         && let Some(concrete) = concrete_effects.get(&effect)
     {
-        set_concrete_source(
-            artifact,
-            graph,
-            concrete,
-            origin,
-            &mut route.sites,
-            renderer,
-        );
+        set_concrete_source(artifact, graph, concrete, origin, &mut route.sites);
     }
     Some(MarkerProjection {
         function,
@@ -398,7 +391,7 @@ fn obligation_marker_projection(
     invocation: crate::trace::InvocationId,
     context: MarkerContext,
     call: Option<CallId>,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Option<(StableFunctionId, AuditedRoute)> {
     let provenance = match context {
         MarkerContext::OriginatingCall { .. } => {
@@ -438,7 +431,7 @@ fn marker_invocation_projection(
     invocation: crate::trace::InvocationId,
     context: MarkerContext,
     call: Option<CallId>,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
     policy: MarkerTraversalPolicy<
         impl Fn(FunctionId, &EffectProvenance) -> bool,
         impl Fn(crate::trace::InvocationId) -> bool,
@@ -479,7 +472,7 @@ fn marker_invocation_projection(
     let edge = graph.invocation(invocation).edge();
     debug_assert!(call.is_none_or(|id| id == edge.id));
     let caller = graph.stable_function(function);
-    renderer.set_call_source(artifact, caller, edge, &mut route.sites);
+    set_call_source(artifact, caller, edge, &mut route.sites);
     route.distance += edge.macro_expansions.len() + 1;
     if let Some(source) = route.sites.source.as_mut() {
         let source = std::sync::Arc::make_mut(source);
@@ -487,7 +480,6 @@ fn marker_invocation_projection(
         source.target_path = Some(display_path(artifact, graph.stable_function(target)));
     }
     let propagated = renderer.project(artifact, graph, sites);
-    route.sites.containment = route.sites.containment.or(propagated.containment);
     route.sites.source = propagated.source.or(route.sites.source);
     Some((caller, route))
 }
@@ -638,12 +630,11 @@ fn set_concrete_source(
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
     origin: ConcreteSource,
     sites: &mut InterpretedSites,
-    renderer: &SiteRenderer<'_>,
 ) {
     match origin {
         ConcreteSource::Invocation { invocation } => {
             if let Some(source) = concrete.invocation_source(invocation) {
-                set_invocation_source(artifact, graph, invocation, source, sites, renderer);
+                set_invocation_source(artifact, graph, invocation, source, sites);
             }
         }
         ConcreteSource::Effect { owner, effect } => {
@@ -660,9 +651,8 @@ fn set_invocation_source(
     invocation: crate::trace::InvocationId,
     source: &CallFact,
     sites: &mut InterpretedSites,
-    renderer: &SiteRenderer<'_>,
 ) {
-    renderer.set_call_source(
+    set_call_source(
         artifact,
         graph.stable_function(graph.invocation(invocation).caller()),
         source,

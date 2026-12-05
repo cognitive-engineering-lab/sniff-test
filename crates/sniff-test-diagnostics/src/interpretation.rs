@@ -1,7 +1,6 @@
 //! Adapts effect-trace results to diagnostics and JSON findings.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use rustc_hir::def_id::LOCAL_CRATE;
@@ -107,16 +106,6 @@ pub fn interpret_workspace<'tcx>(
         dependencies,
     };
 
-    let containment = RefCell::new(HashMap::new());
-    let can_contain = |caller, call| {
-        *containment
-            .borrow_mut()
-            .entry((caller, call))
-            .or_insert_with(|| {
-                sources.owner(caller).scope == OwnerScope::Workspace
-                    && sources.call_span(caller, call).is_some()
-            })
-    };
     let result = trace_selected_workspace(
         local,
         local_stable_crate_id,
@@ -129,7 +118,6 @@ pub fn interpret_workspace<'tcx>(
         cli_effects,
         item_effects,
         &crate_names,
-        Some(&can_contain),
     )?;
     Ok(adapt_result(
         &sources,
@@ -241,32 +229,23 @@ fn adapt_finding(
             "the recorded source location was unavailable: {error}"
         )));
     }
-    let anchor = finding
+    let sink = finding
         .sites
-        .anchor
+        .sink
         .as_ref()
         .and_then(|site| sources.resolve(site.source_range.as_ref()).0);
-    let containment = report_root_containment_span(sources, &finding.sites);
     if matches!(
         finding.kind,
         InterpretedFindingKind::UnresolvedCallTarget { .. }
             | InterpretedFindingKind::UndocumentedInvocation { .. }
     ) {
-        if let Some(site) = anchor.filter(|span| Some(*span) != effect_span) {
+        if let Some(site) = sink.filter(|span| Some(*span) != effect_span) {
             diagnostic.messages.push(DiagnosticMessage::SpanNote(
                 site,
                 format!(
                     "`{}` reaches this call here",
                     compact_function_name(&root.path)
                 ),
-            ));
-        }
-        if let Some(site) =
-            containment.filter(|span| Some(*span) != effect_span && Some(*span) != anchor)
-        {
-            diagnostic.messages.push(DiagnosticMessage::SpanNote(
-                site,
-                "this workspace call reaches the affected code".to_owned(),
             ));
         }
     }
@@ -286,11 +265,9 @@ fn adapt_finding(
         }
         _ => None,
     };
-    let local_boundary_span = containment.filter(|_| owner.scope == OwnerScope::Dependency);
 
     Finding {
-        anchor_span: anchor.map(|span| render_span(sources.tcx, span)),
-        containment_span: containment.map(|span| render_span(sources.tcx, span)),
+        sink_span: sink.map(|span| render_span(sources.tcx, span)),
         root: Some(root.path.clone()),
         root_kind: Some(root.kind),
         root_span: root_span.map(|span| render_span(sources.tcx, span)),
@@ -303,7 +280,6 @@ fn adapt_finding(
         missing_requirements,
         requirements,
         effect_span,
-        local_boundary_span,
         justification_marker,
         effect_display,
         ..Finding::new(kind, reason, diagnostic)
@@ -578,7 +554,7 @@ fn source_evidence_help(
     }
 }
 
-fn external_containment_help(
+fn external_justification_help(
     effect: &EffectMetadata,
     evidence: SourceEvidence,
     has_partial_path_evidence: bool,
@@ -686,7 +662,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         if let Some(span) = self
             .finding
             .sites
-            .anchor
+            .sink
             .as_ref()
             .and_then(|step| self.sources.resolve(step.source_range.as_ref()).0)
             .or(self.effect_span)
@@ -748,7 +724,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             .source_evidence
             .is_some_and(|evidence| is_unjustified_dependency_effect(self.owner, evidence));
         if dependency_effect {
-            add_external_containment_guidance(
+            add_external_justification_guidance(
                 self.sources,
                 self.diagnostic,
                 self.finding,
@@ -767,7 +743,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             self.source_evidence,
         );
         if !dependency_effect {
-            add_external_containment_guidance(
+            add_external_justification_guidance(
                 self.sources,
                 self.diagnostic,
                 self.finding,
@@ -811,19 +787,37 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         add_effect_note(self.diagnostic, self.effect_span, note);
     }
 
+    fn local_justification_span(&mut self) -> Option<Span> {
+        if self.owner.scope == OwnerScope::Workspace
+            && self.root.function.def_path_hash == self.finding.function.def_path_hash
+            && matches!(self.finding.kind, InterpretedFindingKind::Operation { .. })
+        {
+            if self.effect_span.is_none() {
+                self.diagnostic.messages.push(DiagnosticMessage::Note(
+                    "the source span for this operation is unavailable for a local justification"
+                        .to_owned(),
+                ));
+            }
+            return self.effect_span;
+        }
+        sink_justification_span(self.sources, self.diagnostic, &self.finding.sites)
+    }
+
     fn standard_source_help(&mut self, effect: &EffectMetadata) {
         let seed = if matches!(self.finding.kind, InterpretedFindingKind::Operation { .. }) {
             "operation"
         } else {
             "call"
         };
-        self.diagnostic
-            .messages
-            .push(DiagnosticMessage::Help(format!(
-                "if this {seed} cannot have {} effect, explain why with a `// {}:` comment",
-                effect.key.as_str(),
-                effect.justification
-            )));
+        if self.local_justification_span().is_some() {
+            self.diagnostic
+                .messages
+                .push(DiagnosticMessage::Help(format!(
+                    "if this {seed} cannot have {} effect, explain why with a `// {}:` comment",
+                    effect.key.as_str(),
+                    effect.justification
+                )));
+        }
         self.diagnostic
             .messages
             .push(DiagnosticMessage::Help(format!(
@@ -840,13 +834,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
     }
 
     fn available_source_help(&mut self, effect: &EffectMetadata) {
-        let local_span =
-            report_root_containment_span(self.sources, &self.finding.sites).or_else(|| {
-                (self.owner.scope == OwnerScope::Workspace
-                    && matches!(self.finding.kind, InterpretedFindingKind::Operation { .. }))
-                .then_some(self.effect_span)
-                .flatten()
-            });
+        let local_span = self.local_justification_span();
         self.diagnostic
             .messages
             .extend(available_source_help_messages(
@@ -1081,7 +1069,7 @@ fn add_source_evidence_help(
     }
 }
 
-fn add_external_containment_guidance(
+fn add_external_justification_guidance(
     sources: &SourceResolver<'_, '_>,
     diagnostic: &mut FindingDiagnostic,
     finding: &InterpretedFinding,
@@ -1097,7 +1085,7 @@ fn add_external_containment_guidance(
     }
     let has_partial_path_evidence = !finding.requirements.is_empty()
         && finding.missing_requirements.len() < finding.requirements.len();
-    let containment_help =
+    let justification_help =
         if is_unjustified_dependency_effect(owner, evidence) && !has_partial_path_evidence {
             format!(
                 "add a local `// {}:` justification after verifying {} obligations",
@@ -1105,19 +1093,15 @@ fn add_external_containment_guidance(
                 effect.key.as_str()
             )
         } else {
-            external_containment_help(effect, evidence, has_partial_path_evidence)
+            external_justification_help(effect, evidence, has_partial_path_evidence)
         };
-    if let Some(span) = report_root_containment_span(sources, &finding.sites) {
+    if let Some(span) = sink_justification_span(sources, diagnostic, &finding.sites) {
         diagnostic
             .messages
             .push(DiagnosticMessage::SpanAlternativeHelp(
                 span,
-                containment_help,
+                justification_help,
             ));
-    } else {
-        diagnostic
-            .messages
-            .push(DiagnosticMessage::AlternativeHelp(containment_help));
     }
 }
 
@@ -1125,12 +1109,46 @@ fn is_unjustified_dependency_effect(owner: &FindingOwner, evidence: SourceEviden
     owner.scope == OwnerScope::Dependency && evidence == SourceEvidence::VerifiedAbsent
 }
 
-fn report_root_containment_span(
+fn sink_justification_span(
     sources: &SourceResolver<'_, '_>,
+    diagnostic: &mut FindingDiagnostic,
     sites: &InterpretedSites,
 ) -> Option<Span> {
-    let site = sites.containment.as_ref()?;
-    sources.call_span(site.caller, site.marker_call?)
+    let result = resolve_justification_sink(
+        sites,
+        |caller| sources.owner(caller).scope == OwnerScope::Workspace,
+        |caller, call| sources.call_span(caller, call),
+    );
+    match result {
+        Ok(span) => Some(span),
+        Err(reason) => {
+            diagnostic
+                .messages
+                .push(DiagnosticMessage::Note(reason.to_owned()));
+            None
+        }
+    }
+}
+
+fn resolve_justification_sink(
+    sites: &InterpretedSites,
+    in_workspace: impl FnOnce(FunctionId) -> bool,
+    call_span: impl FnOnce(FunctionId, CallId) -> Option<Span>,
+) -> Result<Span, &'static str> {
+    let sink = sites
+        .sink
+        .as_ref()
+        .ok_or("no call site is available for a local justification")?;
+    if !in_workspace(sink.caller) {
+        return Err(
+            "the call is outside the workspace, so a local justification cannot be placed here",
+        );
+    }
+    let call = sink
+        .marker_call
+        .ok_or("this call site has no recognized justification marker location")?;
+    call_span(sink.caller, call)
+        .ok_or("the source span for this call is unavailable for a local justification")
 }
 
 fn add_contract_note(
@@ -1501,12 +1519,10 @@ fn adapt_incomplete(
         target: Some(path),
         span: effect_span.map(|span| render_span(sources.tcx, span)),
         owner: Some(sources.owner(function)),
-        anchor_span: sites
-            .anchor
+        sink_span: sites
+            .sink
             .as_ref()
             .and_then(|site| sources.resolve(site.source_range.as_ref()).0)
-            .map(|span| render_span(sources.tcx, span)),
-        containment_span: report_root_containment_span(sources, &sites)
             .map(|span| render_span(sources.tcx, span)),
         ..Finding::new(kind, reason, diagnostic)
     }
@@ -1741,7 +1757,7 @@ mod tests {
 
     use super::{
         add_missing_requirement_notes, available_source_help_messages, displayed_requirements,
-        exact_function_body_in, extern_paths_are_toolchain, external_containment_help,
+        exact_function_body_in, extern_paths_are_toolchain, external_justification_help,
         finding_description, missing_body_diagnostic_message, select_marker_call,
         source_evidence_help, source_evidence_reason, unresolved_action, unresolved_coverage_note,
     };
@@ -1824,7 +1840,65 @@ mod tests {
     }
 
     #[test]
-    fn containment_call_uses_the_exact_overlay_body_without_call_id_fallback() {
+    fn local_justification_uses_only_the_sink() {
+        use sniff_test_core::report_model::{InterpretedSite, InterpretedSiteKind};
+        use std::sync::Arc;
+
+        let caller = FunctionId::generic(
+            serde_json::from_str(r#""00000000000000000000000000000001""#).unwrap(),
+        );
+        let call = CallId::new(1);
+        let mut sites = InterpretedSites {
+            sink: Some(Arc::new(InterpretedSite {
+                caller,
+                caller_path: "app::run".into(),
+                call,
+                marker_call: Some(call),
+                kind: InterpretedSiteKind::Reachability(CallKindFact::DirectCall),
+                source_range: None,
+                target: None,
+                target_path: None,
+            })),
+            source: None,
+        };
+        let source = sites.sink.as_ref().unwrap().as_ref().clone();
+        sites.source = Some(Arc::new(InterpretedSite {
+            call: CallId::new(2),
+            marker_call: Some(CallId::new(2)),
+            ..source
+        }));
+
+        assert_eq!(
+            super::resolve_justification_sink(&sites, |_| true, |_, _| Some(DUMMY_SP)),
+            Ok(DUMMY_SP)
+        );
+        assert!(
+            super::resolve_justification_sink(
+                &sites,
+                |_| true,
+                |_, id| (id != call).then_some(DUMMY_SP)
+            )
+            .unwrap_err()
+            .contains("source span")
+        );
+        assert!(
+            super::resolve_justification_sink(&sites, |_| false, |_, _| Some(DUMMY_SP))
+                .unwrap_err()
+                .contains("outside the workspace")
+        );
+
+        let sink = Arc::make_mut(sites.sink.as_mut().unwrap());
+        sink.kind = InterpretedSiteKind::Reachability(CallKindFact::MacroExpansion);
+        sink.marker_call = None;
+        assert!(
+            super::resolve_justification_sink(&sites, |_| true, |_, _| Some(DUMMY_SP))
+                .unwrap_err()
+                .contains("marker location")
+        );
+    }
+
+    #[test]
+    fn justification_call_uses_the_exact_overlay_body_without_call_id_fallback() {
         let def_path =
             serde_json::from_str::<StableDefPathHash>("\"00000000000000000000000000000001\"")
                 .expect("valid definition identity");
@@ -2007,13 +2081,13 @@ mod tests {
             SourceEvidence::VerifiedAbsent,
             false,
         );
-        let help = source_evidence_help(
+        let audit_help = source_evidence_help(
             &EffectMetadata::of::<Panic>(),
             &owner,
             SourceEvidence::VerifiedAbsent,
             false,
         );
-        let containment = external_containment_help(
+        let help = external_justification_help(
             &EffectMetadata::of::<Panic>(),
             SourceEvidence::VerifiedAbsent,
             false,
@@ -2021,21 +2095,21 @@ mod tests {
 
         assert!(reason.contains("dependency crate `dependency-panic`"));
         assert!(reason.contains("no recorded `// PANIC:` justification"));
-        assert!(help.contains("audit"));
-        assert_eq!(containment, "justify this local call with `// PANIC:`");
+        assert!(audit_help.contains("audit"));
+        assert_eq!(help, "justify this local call with `// PANIC:`");
     }
 
     #[test]
     fn partial_path_evidence_only_recommends_recording_remaining_requirements() {
-        let containment = external_containment_help(
+        let help = external_justification_help(
             &EffectMetadata::of::<Safety>(),
             SourceEvidence::VerifiedAbsent,
             true,
         );
 
-        assert!(containment.contains("already discharges some `# Safety` requirements"));
-        assert!(containment.contains("record only the remaining requirements"));
-        assert!(!containment.contains("record a local `// SAFETY:` containment"));
+        assert!(help.contains("already discharges some `# Safety` requirements"));
+        assert!(help.contains("record only the remaining requirements"));
+        assert!(!help.contains("record a local `// SAFETY:` containment"));
     }
 
     #[test]

@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:6:9: 6:27",
-    "containment-span": "src/lib.rs:6:9: 6:27",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "unsafe_closure_inherit::justified_closure::{closure#0}",
@@ -24,7 +23,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:12:9: 12:27",
-    "containment-span": "src/lib.rs:12:9: 12:27",
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "unsafe_closure_inherit::unjustified_closure::{closure#0}",

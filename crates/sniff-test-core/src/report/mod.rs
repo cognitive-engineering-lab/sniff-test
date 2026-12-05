@@ -14,8 +14,8 @@ use std::sync::Arc;
 use rustc_data_structures::fx::{FxHashMap, FxHasher};
 
 use crate::trace::{
-    ContainmentCheck, EffectTrace, FunctionId, InvocationId, PropagatedSite, PropagationSites,
-    RootRoutes, SiteRoutes, TerminationSite, TraceNodeId,
+    EffectTrace, FunctionId, InvocationId, PropagatedSite, PropagationSites, RootRoutes,
+    TerminationSite, TraceNodeId,
 };
 
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
@@ -120,7 +120,6 @@ pub fn trace_workspace(
         &cli_effects,
         &BTreeMap::new(),
         &BTreeMap::new(),
-        None,
     )
 }
 
@@ -141,7 +140,6 @@ pub fn trace_selected_workspace(
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
-    can_contain: Option<&ContainmentCheck<'_>>,
 ) -> Result<Vec<RootInterpretation>, EffectReportError> {
     let source_filter = EffectSourceFilter::from_config(&config.analysis);
     let source_context = SourceFilterContext {
@@ -278,13 +276,13 @@ pub fn trace_selected_workspace(
                 })
                 .collect::<BTreeMap<_, _>>();
             let routes = RootRoutes::new(&graph, &root_functions);
-            let mut sites = SiteRenderer::with_routes(can_contain, &routes);
+            let mut sites = SiteRenderer::default();
             let effect_traces = tracked_effects
                 .iter()
                 .map(|(effect, tracked)| {
                     (
                         effect.clone(),
-                        crate::trace::trace_effect(&graph, tracked, effect, &routes, can_contain),
+                        crate::trace::trace_effect(&graph, tracked, effect, &routes),
                     )
                 })
                 .collect::<BTreeMap<_, EffectTrace>>();
@@ -472,7 +470,7 @@ fn audited_path_from_root(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Option<AuditedRoute> {
     path_from_root_until(
         artifact,
@@ -500,7 +498,7 @@ fn path_from_root_until(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Option<AuditedRoute> {
     audited_routes(
         artifact,
@@ -531,24 +529,16 @@ fn audited_routes(
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
     attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
     collect_all: bool,
 ) -> Vec<AuditedRoute> {
-    let root_index = renderer
-        .routes
-        .as_ref()
-        .and_then(|routes| routes.root_index(root));
     let mut queue =
         std::collections::VecDeque::from([(target, PropagationSites::default(), 0, provenance)]);
     let mut visited = rustc_data_structures::fx::FxHashSet::default();
     let mut results = Vec::new();
     while let Some((function, mut sites, distance, provenance)) = queue.pop_front() {
-        if let Some(root) = root_index {
-            renderer
-                .routes
-                .as_ref()
-                .unwrap()
-                .retain(root, function, &mut sites);
+        if function != root {
+            sites.sink = None;
         }
         let identity = if collect_all {
             sites
@@ -587,10 +577,7 @@ fn audited_routes(
             };
             if let Some(site) = renderer.render(artifact, graph, hop) {
                 next_distance += site.visible_steps;
-                next_sites.anchor = Some(hop);
-                if site.actionable {
-                    next_sites.containment = Some(hop);
-                }
+                next_sites.sink = Some(hop);
             }
             queue.push_back((parent, next_sites, next_distance, next));
         }
@@ -654,11 +641,7 @@ impl Hash for SourceFindingFingerprint<'_> {
         finding.missing_requirements.hash(state);
         finding.requirements.hash(state);
         finding.contract_source_range.hash(state);
-        for site in [
-            &finding.sites.anchor,
-            &finding.sites.containment,
-            &finding.sites.source,
-        ] {
+        for site in [&finding.sites.sink, &finding.sites.source] {
             site.as_ref()
                 .map(|site| (site.caller.def_path_hash, site.kind, &site.source_range))
                 .hash(state);
@@ -677,11 +660,7 @@ fn same_source_finding(left: &InterpretedFinding, right: &InterpretedFinding) ->
         && left.missing_requirements == right.missing_requirements
         && left.requirements == right.requirements
         && left.contract_source_range == right.contract_source_range
-        && same_site(left.sites.anchor.as_deref(), right.sites.anchor.as_deref())
-        && same_site(
-            left.sites.containment.as_deref(),
-            right.sites.containment.as_deref(),
-        )
+        && same_site(left.sites.sink.as_deref(), right.sites.sink.as_deref())
         && same_site(left.sites.source.as_deref(), right.sites.source.as_deref())
 }
 
@@ -862,7 +841,7 @@ fn active_node_findings(
     active_nodes: &[TraceNodeId],
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> ActiveNodeFindings {
     let mut findings = ActiveNodeFindings {
         concrete: Vec::new(),
@@ -917,7 +896,7 @@ fn concrete_node_finding(
     trace: &EffectTrace,
     node: TraceNodeId,
     marker_probing: AnnotationProbingFact,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Option<InterpretedFinding> {
     let effect_key = &metadata.key;
     let trace_node = trace.node(node)?;
@@ -968,7 +947,7 @@ fn concrete_node_finding(
                 && edge.target.function_target().is_some();
             let owner = graph.stable_function(graph.invocation(invocation).caller());
             let body = artifact.function_body(owner)?;
-            renderer.set_call_source(artifact, owner, edge, &mut sites);
+            set_call_source(artifact, owner, edge, &mut sites);
             if missing_required_documentation {
                 return undocumented_invocation_finding(
                     artifact, graph, metadata, edge, invocation, sites,
@@ -1021,7 +1000,7 @@ fn justified_undocumented_invocation_findings(
     tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
     trace: &EffectTrace,
     root_function: crate::trace::FunctionId,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Vec<InterpretedFinding> {
     let concrete = tracked.concrete();
     let policy = tracked.boundaries();
@@ -1069,7 +1048,7 @@ fn justified_undocumented_invocation_findings(
             renderer,
             true,
         ) {
-            renderer.set_call_source(
+            set_call_source(
                 artifact,
                 graph.stable_function(owner),
                 source,
@@ -1132,7 +1111,7 @@ fn unresolved_call_target_findings(
     policy: &EffectBoundaries,
     source_filter: &EffectSourceFilter<'_>,
     source_context: &SourceFilterContext<'_>,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Vec<InterpretedFinding> {
     graph
         .source_sites()
@@ -1201,7 +1180,7 @@ fn unresolved_call_target_findings(
                 })
                 .map(|(edge, site, base_sites)| {
                     let mut sites = base_sites.clone();
-                    renderer.set_call_source(artifact, owner, edge, &mut sites);
+                    set_call_source(artifact, owner, edge, &mut sites);
                     InterpretedFinding {
                         effect: metadata.clone(),
                         kind: InterpretedFindingKind::UnresolvedCallTarget { site },
@@ -1310,7 +1289,7 @@ fn obligation_node_findings<C>(
     node: TraceNodeId,
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Option<Vec<InterpretedFinding>> {
     let trace_node = trace.node(node)?;
     let state = trace_node.state();
@@ -1544,7 +1523,7 @@ fn missing_body_reasons(
     local_stable_crate_id: u64,
     roots: &[FunctionId],
     requires_defining_body: bool,
-    renderer: &mut SiteRenderer<'_>,
+    renderer: &mut SiteRenderer,
 ) -> Vec<IncompleteReason> {
     let is_trusted = |function: FunctionId, path: &EffectProvenance| {
         policy.is_trusted_definition(graph.stable_function(function))
@@ -1607,7 +1586,7 @@ fn missing_body_reasons(
             else {
                 continue;
             };
-            renderer.set_call_source(artifact, body.function, call, &mut route.sites);
+            set_call_source(artifact, body.function, call, &mut route.sites);
             let candidate = MissingBodyBoundary {
                 function: target.function,
                 path: target.display_path.clone(),
@@ -1663,39 +1642,17 @@ fn is_managed_function(
 
 #[derive(Clone)]
 struct SitePresentation {
-    anchor: Arc<InterpretedSite>,
+    sink: Arc<InterpretedSite>,
     source: Arc<InterpretedSite>,
-    actionable: bool,
     visible_steps: usize,
 }
 
-struct SiteRenderer<'a> {
-    can_contain: Option<&'a ContainmentCheck<'a>>,
+#[derive(Default)]
+struct SiteRenderer {
     sites: FxHashMap<PropagatedSite, Option<SitePresentation>>,
-    routes: Option<SiteRoutes<'a, 'a>>,
 }
 
-impl<'a> SiteRenderer<'a> {
-    #[cfg(test)]
-    fn new(can_contain: Option<&'a ContainmentCheck<'a>>) -> Self {
-        Self {
-            can_contain,
-            sites: FxHashMap::default(),
-            routes: None,
-        }
-    }
-
-    fn with_routes(
-        can_contain: Option<&'a ContainmentCheck<'a>>,
-        routes: &'a RootRoutes<'a>,
-    ) -> Self {
-        Self {
-            can_contain,
-            sites: FxHashMap::default(),
-            routes: Some(routes.site_routes(can_contain)),
-        }
-    }
-
+impl SiteRenderer {
     fn render(
         &mut self,
         artifact: &ArtifactFacts,
@@ -1709,10 +1666,10 @@ impl<'a> SiteRenderer<'a> {
                 let invocation = site.edge;
                 let edge = graph.invocation(invocation).edge();
                 let caller = graph.stable_function(graph.caller(invocation));
-                let mut presentation = render_call_site(artifact, caller, edge, self.can_contain);
+                let mut presentation = render_call_site(artifact, caller, edge);
                 Arc::make_mut(&mut presentation.source).target = Some(target);
                 if edge.macro_expansions.is_empty() {
-                    presentation.anchor = Arc::clone(&presentation.source);
+                    presentation.sink = Arc::clone(&presentation.source);
                 }
                 Some(presentation)
             })
@@ -1726,44 +1683,33 @@ impl<'a> SiteRenderer<'a> {
         sites: PropagationSites,
     ) -> InterpretedSites {
         InterpretedSites {
-            anchor: sites.anchor.and_then(|site| {
+            sink: sites.sink.and_then(|site| {
                 self.render(artifact, graph, site)
-                    .map(|site| Arc::clone(&site.anchor))
+                    .map(|site| Arc::clone(&site.sink))
             }),
-            containment: sites.containment.and_then(|site| {
-                self.render(artifact, graph, site)
-                    .map(|site| Arc::clone(&site.source))
-            }),
-            source: sites.diagnostic_source.and_then(|site| {
+            source: sites.source.and_then(|site| {
                 self.render(artifact, graph, site)
                     .map(|site| Arc::clone(&site.source))
             }),
         }
     }
+}
 
-    fn set_call_source(
-        &self,
-        artifact: &ArtifactFacts,
-        caller: StableFunctionId,
-        edge: &crate::artifact::CallFact,
-        sites: &mut InterpretedSites,
-    ) {
-        let site = render_call_site(artifact, caller, edge, self.can_contain);
-        sites.anchor.get_or_insert(site.anchor);
-        if site.actionable {
-            sites
-                .containment
-                .get_or_insert_with(|| Arc::clone(&site.source));
-        }
-        sites.source = Some(site.source);
-    }
+fn set_call_source(
+    artifact: &ArtifactFacts,
+    caller: StableFunctionId,
+    edge: &crate::artifact::CallFact,
+    sites: &mut InterpretedSites,
+) {
+    let site = render_call_site(artifact, caller, edge);
+    sites.sink.get_or_insert(site.sink);
+    sites.source = Some(site.source);
 }
 
 fn render_call_site(
     artifact: &ArtifactFacts,
     caller: StableFunctionId,
     edge: &crate::artifact::CallFact,
-    can_contain: Option<&ContainmentCheck<'_>>,
 ) -> SitePresentation {
     let caller_path = display_path(artifact, caller);
     let macro_path = edge
@@ -1790,7 +1736,7 @@ fn render_call_site(
             .map(|target| target.display_path.clone())
             .or_else(|| Some(boundary_description(edge))),
     });
-    let anchor = edge.macro_expansions.first().map_or_else(
+    let sink = edge.macro_expansions.first().map_or_else(
         || Arc::clone(&source),
         |frame| {
             macro_site(
@@ -1806,9 +1752,8 @@ fn render_call_site(
         },
     );
     SitePresentation {
-        anchor,
+        sink,
         source,
-        actionable: can_contain.is_some_and(|check| check(caller, edge.id)),
         visible_steps: edge.macro_expansions.len() + 1,
     }
 }
@@ -1850,7 +1795,7 @@ fn set_effect_source(body: &FunctionFact, fact: &EffectFact, sites: &mut Interpr
         target: None,
         target_path: Some(fact.kind.as_str().replace('-', " ")),
     });
-    sites.anchor.get_or_insert_with(|| {
+    sites.sink.get_or_insert_with(|| {
         fact.macro_expansions.first().map_or_else(
             || Arc::clone(&source),
             |frame| {

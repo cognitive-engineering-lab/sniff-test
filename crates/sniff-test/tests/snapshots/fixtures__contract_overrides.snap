@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:8:5: 8:25",
-    "containment-span": "src/lib.rs:8:5: 8:25",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "contract_overrides::panic_override_missing_marker",
@@ -33,7 +32,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:24:14: 24:42",
-    "containment-span": "src/lib.rs:24:14: 24:42",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "contract_overrides::safety_override_missing_requirement",

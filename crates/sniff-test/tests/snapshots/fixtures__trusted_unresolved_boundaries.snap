@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:81:5: 81:15",
-    "containment-span": "src/lib.rs:81:5: 81:15",
     "effect": "panic",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::untrusted_unresolved_wrapper",
@@ -27,7 +26,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:81:5: 81:15",
-    "containment-span": "src/lib.rs:81:5: 81:15",
     "effect": "safety",
     "finding": "unresolved-call-target",
     "function": "trusted_boundaries::untrusted_unresolved_wrapper",

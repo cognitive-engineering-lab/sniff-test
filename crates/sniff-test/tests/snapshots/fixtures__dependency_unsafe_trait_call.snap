@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:18:5: 18:61",
-    "containment-span": "src/lib.rs:18:5: 18:61",
     "effect": "safety",
     "finding": "ambiguous-requirement",
     "function": "dependency_unsafe_trait_call_dep::ambiguous_obligation",
@@ -24,7 +23,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:14:5: 14:68",
-    "containment-span": "src/lib.rs:14:5: 14:68",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "dependency_unsafe_trait_call_dep::invoke_unjustified",

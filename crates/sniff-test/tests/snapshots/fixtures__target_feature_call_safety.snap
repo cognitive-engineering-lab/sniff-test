@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:31:9: 31:32",
-    "containment-span": "src/lib.rs:31:9: 31:32",
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "target_feature_call_safety::ordinary_caller",

@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:2:5: 2:44",
-    "containment-span": "src/lib.rs:2:5: 2:44",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dependency_app::call_dependency",

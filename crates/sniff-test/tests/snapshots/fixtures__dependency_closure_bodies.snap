@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:2:5: 2:47",
-    "containment-span": "src/lib.rs:2:5: 2:47",
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dependency_closure_dep::check_value::{closure#0}",
@@ -28,7 +27,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:10:5: 10:50",
-    "containment-span": "src/lib.rs:10:5: 10:50",
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "dependency_closure_dep::read_pointer::{closure#0}",

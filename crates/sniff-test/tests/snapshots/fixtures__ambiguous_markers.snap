@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:30:5: 30:45",
-    "containment-span": "src/lib.rs:30:5: 30:45",
     "effect": "panic",
     "finding": "ambiguous-requirement",
     "function": "ambiguous_markers::duplicate_name_ratio",
@@ -28,7 +27,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:73:5: 73:32",
-    "containment-span": "src/lib.rs:73:5: 73:32",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "ambiguous_markers::marked_path_to_shared_sources",
@@ -46,7 +44,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:53:5: 53:48",
-    "containment-span": "src/lib.rs:53:5: 53:48",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "ambiguous_markers::marker_covers_documented_call_and_sink",
@@ -64,7 +61,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:11:21: 11:42",
-    "containment-span": "src/lib.rs:11:21: 11:42",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_block_marker",
@@ -86,7 +82,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:12:22: 12:43",
-    "containment-span": "src/lib.rs:12:22: 12:43",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_block_marker",
@@ -108,7 +103,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:77:5: 77:32",
-    "containment-span": "src/lib.rs:77:5: 77:32",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_documented_sources",
@@ -130,7 +124,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:77:5: 77:32",
-    "containment-span": "src/lib.rs:77:5: 77:32",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_documented_sources",

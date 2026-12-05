@@ -6,7 +6,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:4:5: 4:28",
-    "containment-span": "src/lib.rs:4:5: 4:28",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "core::ops::function::Fn::call",

@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:22:20: 22:41",
-    "containment-span": "src/lib.rs:22:20: 22:41",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "chain_markers::marked_and_unmarked_chain_links",
@@ -27,7 +26,6 @@ expression: "report[\"findings\"]"
   },
   {
     "anchor-span": "src/lib.rs:28:20: 28:34",
-    "containment-span": "src/lib.rs:28:20: 28:34",
     "effect": "panic",
     "finding": "ambiguous-marker",
     "function": "chain_markers::whole_statement_marker_is_ambiguous",

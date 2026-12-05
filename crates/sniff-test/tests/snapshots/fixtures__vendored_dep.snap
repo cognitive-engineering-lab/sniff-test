@@ -5,7 +5,6 @@ expression: "report[\"findings\"]"
 [
   {
     "anchor-span": "src/lib.rs:2:5: 2:28",
-    "containment-span": "src/lib.rs:2:5: 2:28",
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "vendored_app::use_vendored",
