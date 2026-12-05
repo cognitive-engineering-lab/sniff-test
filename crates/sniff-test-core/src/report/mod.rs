@@ -1302,7 +1302,7 @@ fn obligation_node_findings<C>(
             graph,
             Some(invocation),
             [graph.invocation(invocation).edge().id],
-            AnnotationFactKind::new(state.effect().clone(), AnnotationRole::Justification),
+            AnnotationFactKind::new(metadata.key.clone(), AnnotationRole::Justification),
             marker_probing,
         )
     });

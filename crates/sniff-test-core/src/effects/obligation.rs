@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::trace::{FunctionId, InvocationId, Propagation, TraceNodeId};
+use crate::trace::{FunctionId, InvocationId, PropagatedSite, Propagation, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
 use crate::artifact::{CallId, EffectKey};
@@ -33,12 +33,8 @@ struct ObligationId {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TrackedState {
-    effect: EffectKey,
     contract: Option<ContractId>,
     invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
-    // One invocation may contain concrete and declaration targets. Retaining
-    // the current target lets propagation gate only the declaration edge.
-    current_function: FunctionId,
     remaining: BTreeSet<usize>,
     termination: Option<TrackedTermination>,
     provenance: EffectProvenance,
@@ -47,14 +43,11 @@ pub struct TrackedState {
 impl TrackedState {
     pub(crate) fn operation(
         graph: &InvocationGraph,
-        effect: EffectKey,
         owner: FunctionId,
         invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
     ) -> Self {
         Self {
-            effect,
             contract: None,
-            current_function: owner,
             invocation_guarantee,
             remaining: BTreeSet::from([0]),
             termination: None,
@@ -68,9 +61,7 @@ impl TrackedState {
         caller: FunctionId,
     ) -> Self {
         Self {
-            effect: contract.effect.clone(),
             contract: Some(contract.id),
-            current_function: caller,
             invocation_guarantee: None,
             remaining: contract.obligations.iter().map(|id| id.index).collect(),
             termination: None,
@@ -98,11 +89,6 @@ impl TrackedState {
     #[must_use]
     pub fn remaining(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
         self.remaining.iter().copied()
-    }
-
-    #[must_use]
-    pub const fn effect(&self) -> &EffectKey {
-        &self.effect
     }
 
     #[must_use]
@@ -378,6 +364,7 @@ impl<'annotations> ObligationTracker<'annotations> {
 
     pub(crate) fn apply_call(
         &self,
+        effect: &EffectKey,
         mut next: TrackedState,
         invocation: InvocationId,
         call: Option<CallId>,
@@ -389,14 +376,12 @@ impl<'annotations> ObligationTracker<'annotations> {
         });
         let mut markers = Vec::new();
         if let Some(call) = call {
-            let effect = next.effect.clone();
             markers = self.apply_comments(
                 &mut next,
                 self.annotations
-                    .comments_at_raw_call(invocation, call, &effect),
+                    .comments_at_raw_call(invocation, call, effect),
             );
         }
-        next.current_function = self.graph.caller(invocation);
         TraceTransition {
             state: next,
             markers,
@@ -428,13 +413,13 @@ impl<'annotations> ObligationTracker<'annotations> {
     fn crosses_non_applicable_declaration(
         &self,
         state: &TrackedState,
-        invocation: InvocationId,
+        site: PropagatedSite,
     ) -> bool {
         let Some(contract) = state.contract else {
             return false;
         };
-        let invocation = self.graph.invocation(invocation);
-        let current = state.current_function;
+        let invocation = self.graph.invocation(site.edge);
+        let current = site.target;
         let is_concrete_edge = invocation
             .function_targets()
             .any(|target| target == current);
@@ -454,18 +439,19 @@ impl ObligationTracker<'_> {
     pub(crate) fn propagate(
         &self,
         boundaries: &EffectBoundaries,
+        effect: &EffectKey,
         state: &TrackedState,
-        invocation: InvocationId,
-        call: Option<CallId>,
+        site: PropagatedSite,
     ) -> Propagation<TraceTransition> {
+        let invocation = site.edge;
         if state.invocation_guarantee.is_some_and(|guarantee| {
             self.graph
-                .invocation_guarantees(invocation, state.current_function, guarantee)
-        }) || self.crosses_non_applicable_declaration(state, invocation)
+                .invocation_guarantees(invocation, site.target, guarantee)
+        }) || self.crosses_non_applicable_declaration(state, site)
         {
             return Propagation::Ignore;
         }
-        let mut next = self.apply_call(state.clone(), invocation, call);
+        let mut next = self.apply_call(effect, state.clone(), invocation, site.call);
         // A protocol guarantee applies only to the immediate payload.
         next.state.invocation_guarantee = None;
         if next.state.termination.is_none() {

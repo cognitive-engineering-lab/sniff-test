@@ -522,6 +522,21 @@ fn documented_obligation_source_is_its_first_invocation_caller() {
     );
 }
 
+fn origin_function(
+    graph: &InvocationGraph,
+    origin: &super::TrackedOrigin,
+) -> crate::trace::FunctionId {
+    match *origin {
+        super::TrackedOrigin::DocumentedInvocation { invocation, .. }
+        | super::TrackedOrigin::Concrete(super::ConcreteSource::Invocation { invocation }) => {
+            graph.caller(invocation)
+        }
+        super::TrackedOrigin::Concrete(super::ConcreteSource::Effect { owner, .. }) => {
+            graph.function(owner).unwrap()
+        }
+    }
+}
+
 fn assert_one_caller_seed(trace: &super::EffectTrace) {
     let mut nodes = trace.nodes().filter(|node| {
         matches!(
@@ -532,7 +547,6 @@ fn assert_one_caller_seed(trace: &super::EffectTrace) {
     let seed = nodes.next().expect("caller's obligation");
     assert!(nodes.next().is_none());
     let state = seed.state();
-    assert_eq!(seed.function(), state.provenance().origin);
     let site = seed.sites.source.expect("originating invocation");
     assert_eq!(
         *seed.origin(),
@@ -717,6 +731,61 @@ fn many_operations_share_one_documentation_traversal() {
 }
 
 #[test]
+fn converging_panic_sources_share_state_and_retain_both_origins() {
+    let root = function_in_crate(42, 0);
+    let mut calls = Vec::new();
+    let mut bodies = Vec::new();
+    for (id, path) in [(1, "sample::left"), (2, "sample::right")] {
+        let source = function_in_crate(42, id.into());
+        calls.push(call(id, target(source, path)));
+        let panic = EffectFact {
+            id: EffectId::new(0),
+            effect: EffectKey::new("panic"),
+            kind: EffectKind::new("bounds-check"),
+            effect_group: None,
+            source_range: None,
+            expanded_range: None,
+            marker_anchor_ranges: vec![],
+            macro_expansions: vec![],
+        };
+        bodies.push(body(source, path, vec![], vec![panic], vec![], vec![]));
+    }
+    bodies.push(body(root, "sample::root", calls, vec![], vec![], vec![]));
+    let artifact = ArtifactFacts::new(bodies, vec![]).unwrap();
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let config = crate::config::test_config();
+    let domain = effect::<Panic>(config.effect("panic"));
+    let (concrete, boundaries) = probe_concrete_effect(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        domain.as_ref(),
+    )
+    .unwrap();
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        config.analysis.effect_doc_matching,
+        [(domain.key().clone(), &boundaries)],
+    );
+    let root = graph.function(root).unwrap();
+    let trace = crate::trace::trace_effect(
+        &graph,
+        &super::TrackedEffect::new(&concrete, &obligations, &boundaries),
+        domain.key(),
+        &crate::trace::RootRoutes::new(&graph, &[root]),
+    );
+    let mut nodes = trace.nodes().filter(|node| node.function() == root);
+    let left = nodes.next().unwrap();
+    let right = nodes.next().unwrap();
+    assert!(nodes.next().is_none());
+    assert_ne!(left.origin(), right.origin());
+    assert!(std::ptr::eq(left.state(), right.state()));
+}
+
+#[test]
 fn documented_call_starts_with_its_callers_provenance() {
     use std::collections::BTreeSet;
 
@@ -739,21 +808,14 @@ fn documented_call_starts_with_its_callers_provenance() {
                     super::TrackedTermination::ContractBoundary
                 )
             })
-            .map(|handled| handled.node().unwrap())
+            .map(|handled| trace.node(handled.node().unwrap()).unwrap())
             .collect::<Vec<_>>();
         assert_eq!(stops.len(), 2);
-        let incoming = stops
-            .iter()
-            .map(|&node| {
-                let state = trace.node(node).unwrap().state();
-                state.provenance()
-            })
-            .collect::<Vec<_>>();
-        assert_ne!(incoming[0].origin, incoming[1].origin);
+        assert_ne!(stops[0].origin(), stops[1].origin());
         assert_eq!(
-            incoming
+            stops
                 .iter()
-                .map(|state| state.effective_crate())
+                .map(|node| node.state().provenance().effective_crate())
                 .collect::<BTreeSet<_>>(),
             effective_crates,
         );
@@ -772,7 +834,7 @@ fn documented_call_starts_with_its_callers_provenance() {
         let provenance = start.state().provenance();
         assert_eq!(provenance.effective_crate(), 9_970);
         assert_eq!(
-            provenance.origin,
+            start.function(),
             trace
                 .node(trace.escaped().next().unwrap().1)
                 .unwrap()
@@ -4486,19 +4548,27 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
         let seeds = concrete.sources().collect::<Vec<_>>();
         assert_eq!(seeds.len(), 2, "guarantees must not delete source facts");
         for (index, seed) in seeds.iter().enumerate() {
-            let propagate = |state: &super::TrackedState, caller| {
-                tracker.propagate(&boundaries, state, edge(caller), Some(CallId::new(0)))
+            let propagate = |state: &super::TrackedState, caller, target| {
+                let site = crate::trace::PropagatedSite {
+                    edge: edge(caller),
+                    target: graph.function(target).unwrap(),
+                    call: Some(CallId::new(0)),
+                };
+                tracker.propagate(&boundaries, domain.key(), state, site)
             };
             assert_eq!(
-                matches!(propagate(&seed.state, executor), Propagation::Ignore),
+                matches!(
+                    propagate(&seed.state, executor, payload),
+                    Propagation::Ignore
+                ),
                 index == 0 && !mixed_routes
             );
-            let Propagation::Follow(manual) = propagate(&seed.state, manual) else {
+            let Propagation::Follow(transition) = propagate(&seed.state, manual, payload) else {
                 panic!("manual polling must preserve every operation");
             };
             assert!(
                 matches!(
-                    propagate(&manual.state, outer_executor),
+                    propagate(&transition.state, outer_executor, manual),
                     Propagation::Follow(_)
                 ),
                 "executor guarantee must not hide nested manual polling"
@@ -4684,8 +4754,8 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
                 continue;
             }
             assert!(trace.nodes().any(|node| {
-                let provenance = node.state().provenance();
-                node.function() == function && provenance.origin == expected_origin
+                node.function() == function
+                    && origin_function(&graph, node.origin()) == expected_origin
             }));
         }
         if documented {
@@ -4698,8 +4768,7 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
                     )
                 })
                 .unwrap();
-            let source = trace.node(stop.node().unwrap()).unwrap().state();
-            assert_eq!(source.provenance().origin, origin_id);
+            assert_eq!(origin_function(&graph, stop.origin()), origin_id);
         }
         let path = super::path_from_root_until(
             &artifact,
@@ -4755,7 +4824,6 @@ fn callable_shim_replaces_provenance_even_when_trusted() {
     let mut provenance = EffectProvenance::new(&graph, source);
     provenance.enter(&graph, shim, true);
     assert_eq!(provenance.effective_crate(), 103);
-    assert_eq!(provenance.origin, source);
 }
 
 #[test]
@@ -4945,16 +5013,11 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         effective,
                         "trusted bodies preserve previously acquired provenance"
                     );
-                    assert_eq!(provenance.origin, source_id);
                     assert!(provenance.allows(&graph, EvidenceContext::SourceComment));
                     for node in trace.nodes() {
-                        let expected = match node.origin() {
-                            super::TrackedOrigin::DocumentedInvocation { invocation, .. } => {
-                                graph.caller(*invocation)
-                            }
-                            super::TrackedOrigin::Concrete(_) => source_id,
-                        };
-                        assert_eq!(node.state().provenance().origin, expected);
+                        if matches!(node.origin(), super::TrackedOrigin::Concrete(_)) {
+                            assert_eq!(origin_function(&graph, node.origin()), source_id);
+                        }
                     }
                 }
             }

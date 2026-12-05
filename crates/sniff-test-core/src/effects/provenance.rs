@@ -2,10 +2,9 @@ use crate::artifact::CallbackBoundary;
 use crate::compiler::invocations::InvocationGraph;
 use crate::trace::{FunctionId, InvocationId};
 
-/// The diagnostic source stays fixed while untrusted bodies replace its owner.
+/// Path-dependent context used to evaluate trust and callback boundaries.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EffectProvenance {
-    pub origin: FunctionId,
     effective_crate: u64,
     pending_callbacks: Vec<CallbackBoundary>,
 }
@@ -43,7 +42,6 @@ impl EffectProvenance {
     #[must_use]
     pub fn new(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
-            origin,
             effective_crate: graph
                 .shim_consumer(origin)
                 .unwrap_or_else(|| defining_crate(graph, origin)),
@@ -53,7 +51,6 @@ impl EffectProvenance {
 
     pub(crate) fn for_body_context(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
-            origin,
             effective_crate: graph.body_context(origin),
             pending_callbacks: Vec::new(),
         }

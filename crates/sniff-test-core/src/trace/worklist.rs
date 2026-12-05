@@ -98,6 +98,7 @@ impl TransitionCache {
         &mut self,
         tracker: &ObligationTracker<'_>,
         boundaries: &crate::effects::boundaries::EffectBoundaries,
+        effect: &EffectKey,
         state: &Arc<TrackedState>,
         site: PropagatedSite,
     ) -> Propagation<CachedTransition> {
@@ -106,7 +107,7 @@ impl TransitionCache {
             return next.clone();
         }
         let next = tracker
-            .propagate(boundaries, state, site.edge, site.call)
+            .propagate(boundaries, effect, state, site)
             .map(|transition| self.intern_transition(transition));
         self.transitions.insert(key, next.clone());
         next
@@ -204,7 +205,7 @@ impl Tracer<'_, '_, '_, '_> {
                 }
                 // The call is the source in this caller. Apply its evidence once,
                 // without entering the caller as an additional propagation hop.
-                let transition = tracker.apply_call(state, site.edge, site.call);
+                let transition = tracker.apply_call(self.effect, state, site.edge, site.call);
                 state = transition.state;
                 (origin, Some((site, transition.markers)))
             }
@@ -327,6 +328,7 @@ impl Tracer<'_, '_, '_, '_> {
         match self.transitions.propagate(
             self.tracked.obligations(),
             self.tracked.boundaries(),
+            self.effect,
             &self.trace.nodes[node.index()].state,
             site,
         ) {

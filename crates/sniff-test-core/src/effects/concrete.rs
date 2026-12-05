@@ -282,12 +282,7 @@ impl<'annotations> ConcreteEffect<'annotations> {
         let seeds = seeds
             .into_iter()
             .map(|seed| {
-                let state = TrackedState::operation(
-                    graph,
-                    effect.clone(),
-                    seed.owner,
-                    seed.invocation_guarantee,
-                );
+                let state = TrackedState::operation(graph, seed.owner, seed.invocation_guarantee);
                 EffectSeed::new(seed.source, seed.owner, state)
             })
             .collect();
