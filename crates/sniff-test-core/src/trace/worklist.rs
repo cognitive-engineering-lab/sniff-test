@@ -159,11 +159,7 @@ impl Tracer<'_, '_, '_, '_> {
                     .parents(target, EdgeScope::Signature)
                     .filter(|&(_, caller)| obligations.caller_selected(caller))
                     .map(move |(edge, caller)| {
-                        let site = PropagatedSite {
-                            edge,
-                            target,
-                            call: Some(graph.invocation(edge).edge().id),
-                        };
+                        let site = PropagatedSite { edge, target };
                         super::EffectSeed::new(
                             SeedSite::DocumentedCall {
                                 contract: contract.id(),
@@ -205,7 +201,7 @@ impl Tracer<'_, '_, '_, '_> {
                 }
                 // The call is the source in this caller. Apply its evidence once,
                 // without entering the caller as an additional propagation hop.
-                let transition = tracker.apply_call(self.effect, state, site.edge, site.call);
+                let transition = tracker.apply_call(self.effect, state, site.edge);
                 state = transition.state;
                 (origin, Some((site, transition.markers)))
             }
@@ -245,7 +241,7 @@ impl Tracer<'_, '_, '_, '_> {
             self.trace.obligation_markers.push(ObligationMarkerUse {
                 annotation,
                 invocation: site.edge,
-                call: site.call,
+                call: Some(self.graph.invocation(site.edge).edge().id),
                 source_invocation,
                 source_call: Some(self.graph.invocation(source_invocation).edge().id),
                 context,
@@ -308,7 +304,6 @@ impl Tracer<'_, '_, '_, '_> {
     }
 
     fn step(&mut self, node: TraceNodeId, edge: InvocationId) {
-        let call = Some(self.graph.invocation(edge).edge().id);
         let current = &self.trace.nodes[node.index()];
         let (origin, function, root, sites) = (
             *current.origin(),
@@ -320,7 +315,6 @@ impl Tracer<'_, '_, '_, '_> {
         let site = PropagatedSite {
             edge,
             target: function,
-            call,
         };
         if self.stop_ignored_invocation(origin, Some(node), site) {
             return;
@@ -369,7 +363,7 @@ impl Tracer<'_, '_, '_, '_> {
                 previous,
                 TerminationSite::Invocation {
                     invocation: site.edge,
-                    call: site.call,
+                    call: Some(self.graph.invocation(site.edge).edge().id),
                 },
                 termination,
             );
@@ -404,7 +398,7 @@ impl Tracer<'_, '_, '_, '_> {
             previous,
             TerminationSite::Invocation {
                 invocation: site.edge,
-                call: site.call,
+                call: Some(self.graph.invocation(site.edge).edge().id),
             },
             TrackedTermination::IgnoredBoundary,
         );

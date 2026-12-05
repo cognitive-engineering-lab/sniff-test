@@ -367,21 +367,21 @@ impl<'annotations> ObligationTracker<'annotations> {
         effect: &EffectKey,
         mut next: TrackedState,
         invocation: InvocationId,
-        call: Option<CallId>,
     ) -> TraceTransition {
         next.provenance.cross_invocation(self.graph, invocation);
-        let call = call.filter(|_| {
-            next.provenance
-                .allows(self.graph, EvidenceContext::InvocationComment)
-        });
-        let mut markers = Vec::new();
-        if let Some(call) = call {
-            markers = self.apply_comments(
+        let markers = if next
+            .provenance
+            .allows(self.graph, EvidenceContext::InvocationComment)
+        {
+            let call = self.graph.invocation(invocation).edge().id;
+            self.apply_comments(
                 &mut next,
                 self.annotations
                     .comments_at_raw_call(invocation, call, effect),
-            );
-        }
+            )
+        } else {
+            Vec::new()
+        };
         TraceTransition {
             state: next,
             markers,
@@ -451,7 +451,7 @@ impl ObligationTracker<'_> {
         {
             return Propagation::Ignore;
         }
-        let mut next = self.apply_call(effect, state.clone(), invocation, site.call);
+        let mut next = self.apply_call(effect, state.clone(), invocation);
         // A protocol guarantee applies only to the immediate payload.
         next.state.invocation_guarantee = None;
         if next.state.termination.is_none() {

@@ -571,7 +571,6 @@ fn audited_routes(
             let mut next_sites = sites;
             let mut next_distance = distance;
             let hop = PropagatedSite {
-                call: None,
                 edge,
                 target: function,
             };

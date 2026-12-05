@@ -17,7 +17,6 @@ impl TraceNodeId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PropagatedSite {
     pub edge: InvocationId,
-    pub call: Option<crate::artifact::CallId>,
     pub target: FunctionId,
 }
 

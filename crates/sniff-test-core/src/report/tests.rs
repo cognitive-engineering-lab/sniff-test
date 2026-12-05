@@ -2553,7 +2553,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
                 }
             );
             (
-                site.call.unwrap().index(),
+                graph.invocation(site.edge).edge().id.index(),
                 state.remaining().collect::<Vec<_>>(),
             )
         })
@@ -4552,7 +4552,6 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
                 let site = crate::trace::PropagatedSite {
                     edge: edge(caller),
                     target: graph.function(target).unwrap(),
-                    call: Some(CallId::new(0)),
                 };
                 tracker.propagate(&boundaries, domain.key(), state, site)
             };
