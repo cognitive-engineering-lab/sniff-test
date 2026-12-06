@@ -14,16 +14,12 @@ pub enum EdgeScope {
     Signature,
 }
 
-struct Reachable {
-    root: FunctionId,
-    body: Vec<bool>,
-    signature: Vec<bool>,
-}
-
-/// Reachability for each report-root alias, with caller edges shared by all roots.
+/// Union of the bodies and contract surfaces reachable from the selected roots.
 pub struct RootRoutes<'g> {
     graph: &'g InvocationGraph,
-    reachable: Vec<Reachable>,
+    roots: Vec<bool>,
+    body: Vec<bool>,
+    signature: Vec<bool>,
 }
 
 impl<'g> RootRoutes<'g> {
@@ -34,73 +30,40 @@ impl<'g> RootRoutes<'g> {
         for invocation in graph.invocations() {
             outgoing[invocation.caller().index()].push(invocation.id());
         }
-        let mut roots = roots.to_vec();
-        roots.sort_unstable();
-        roots.dedup();
-        let reachable = roots
-            .into_iter()
-            .map(|root| {
-                let mut body = vec![false; count];
-                let mut signature = vec![false; count];
-                let mut pending = VecDeque::from([root]);
-                body[root.index()] = true;
-                while let Some(function) = pending.pop_front() {
-                    signature[function.index()] = true;
-                    for &id in &outgoing[function.index()] {
-                        let invocation = graph.invocation(id);
-                        for declaration in invocation.declaration_targets() {
-                            signature[declaration.index()] = true;
-                        }
-                        for target in invocation.function_targets() {
-                            if !std::mem::replace(&mut body[target.index()], true) {
-                                pending.push_back(target);
-                            }
-                        }
+        let mut body = vec![false; count];
+        let mut selected = vec![false; count];
+        let mut signature = vec![false; count];
+        let mut pending = VecDeque::new();
+        for &root in roots {
+            selected[root.index()] = true;
+            if !std::mem::replace(&mut body[root.index()], true) {
+                pending.push_back(root);
+            }
+        }
+        while let Some(function) = pending.pop_front() {
+            signature[function.index()] = true;
+            for &id in &outgoing[function.index()] {
+                let invocation = graph.invocation(id);
+                for declaration in invocation.declaration_targets() {
+                    signature[declaration.index()] = true;
+                }
+                for target in invocation.function_targets() {
+                    if !std::mem::replace(&mut body[target.index()], true) {
+                        pending.push_back(target);
                     }
                 }
-                Reachable {
-                    root,
-                    body,
-                    signature,
-                }
-            })
-            .collect();
-        Self { graph, reachable }
+            }
+        }
+        Self {
+            graph,
+            roots: selected,
+            body,
+            signature,
+        }
     }
 
-    pub(crate) fn root_alias(&self, root: usize) -> FunctionId {
-        self.reachable[root].root
-    }
-
-    pub(crate) fn roots_for(
-        &self,
-        function: FunctionId,
-        scope: EdgeScope,
-    ) -> impl Iterator<Item = usize> + '_ {
-        self.reachable
-            .iter()
-            .enumerate()
-            .filter_map(move |(index, reachable)| {
-                let functions = match scope {
-                    EdgeScope::Body => &reachable.body,
-                    EdgeScope::Signature => &reachable.signature,
-                };
-                functions[function.index()].then_some(index)
-            })
-    }
-
-    pub(crate) fn is_root(&self, function: FunctionId, root: usize) -> bool {
-        self.reachable[root].root == function
-    }
-
-    pub(crate) fn parents_for(
-        &self,
-        function: FunctionId,
-        scope: EdgeScope,
-        root: usize,
-    ) -> impl Iterator<Item = (InvocationId, FunctionId)> + '_ {
-        self.caller_edges(function, scope)
-            .filter(move |&(_, caller)| self.reachable[root].body[caller.index()])
+    pub(crate) fn is_root(&self, function: FunctionId) -> bool {
+        self.roots[function.index()]
     }
 
     pub fn parents(
@@ -127,6 +90,9 @@ impl<'g> RootRoutes<'g> {
 
     #[must_use]
     pub fn admits(&self, function: FunctionId, scope: EdgeScope) -> bool {
-        self.roots_for(function, scope).next().is_some()
+        match scope {
+            EdgeScope::Body => self.body[function.index()],
+            EdgeScope::Signature => self.signature[function.index()],
+        }
     }
 }

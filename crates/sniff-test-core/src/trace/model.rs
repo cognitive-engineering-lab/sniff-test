@@ -33,7 +33,6 @@ pub struct TraceNode {
     pub(crate) origin: TrackedOrigin,
     pub(crate) function: FunctionId,
     pub(crate) state: std::sync::Arc<TrackedState>,
-    pub(crate) root: usize,
     pub(crate) sites: PropagationSites,
 }
 
@@ -132,6 +131,7 @@ impl UnknownTrace {
 
 #[derive(Clone, Debug, Default)]
 pub struct EffectTrace {
+    pub(crate) expanded_hops: usize,
     pub(crate) nodes: Vec<TraceNode>,
     pub(crate) obligation_markers: Vec<ObligationMarkerUse>,
     pub(crate) handled: Vec<HandledTrace>,

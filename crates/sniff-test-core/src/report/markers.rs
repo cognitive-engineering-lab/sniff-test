@@ -111,8 +111,9 @@ pub(super) fn marker_ambiguities(
                 return None;
             }
             let projections = groups
-                .values()
-                .filter_map(|witnesses| {
+                .iter()
+                .filter(|(group, _)| metadata.iter().any(|effect| effect.key == group.effect))
+                .filter_map(|(_, witnesses)| {
                     witnesses
                         .iter()
                         .cloned()
@@ -441,11 +442,8 @@ fn marker_invocation_projection(
     let function = graph.invocation(invocation).caller();
     let mut provenance = policy.provenance;
     let (target, sites) = match context {
-        MarkerContext::OriginatingCall { target, root } => {
-            if root != root_function {
-                return None;
-            }
-            (target, Default::default())
+        MarkerContext::OriginatingCall { target } => {
+            (target, crate::trace::PropagationSites::default())
         }
         MarkerContext::Node(node) => {
             let trace_node = effect_trace.node(node)?;

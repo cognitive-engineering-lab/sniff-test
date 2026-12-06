@@ -640,7 +640,7 @@ fn ignored_caller_stops_both_concrete_and_documented_effects_at_the_function() {
     let origins: Vec<_> = trace
         .handled()
         .filter(|handled| {
-            matches!(handled.site(), super::TerminationSite::Function(_))
+            matches!(handled.site(), crate::trace::TerminationSite::Function(_))
                 && *handled.termination() == super::TrackedTermination::IgnoredBoundary
         })
         .map(|handled| handled.origin())
@@ -940,12 +940,8 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
         &EffectMetadata::of::<Allocation>(),
         &tracked,
         &trace,
-        super::ActiveRootNodeIndex::new(
-            &trace,
-            &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root function")]),
-            graph.function_count(),
-        )
-        .nodes(graph.function(root).expect("root function")),
+        super::ActiveRootNodeIndex::new(&trace, graph.function_count())
+            .nodes(graph.function(root).expect("root function")),
         &InterpretationRoot {
             function: root,
             path: String::from("sample::root"),
@@ -1046,15 +1042,8 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
             &EffectMetadata::of::<Allocation>(),
             &tracked,
             &trace,
-            super::ActiveRootNodeIndex::new(
-                &trace,
-                &crate::trace::RootRoutes::new(
-                    &graph,
-                    &[graph.function(root).expect("root function")],
-                ),
-                graph.function_count(),
-            )
-            .nodes(graph.function(root).expect("root function")),
+            super::ActiveRootNodeIndex::new(&trace, graph.function_count())
+                .nodes(graph.function(root).expect("root function")),
             &InterpretationRoot {
                 function: root,
                 path: String::from("sample::root"),
@@ -2563,7 +2552,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
         .invocation_for_raw_call(wrapper, CallId::new(3))
         .unwrap();
     let completion = trace.handled().find(|handled| {
-        matches!(handled.site(), super::TerminationSite::Invocation { invocation, .. } if *invocation == satisfied)
+        matches!(handled.site(), crate::trace::TerminationSite::Invocation { invocation, .. } if *invocation == satisfied)
     }).expect("fully justified at the original call");
     assert!(completion.node().is_none());
     let uses = &trace.obligation_markers;
@@ -2582,7 +2571,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
         &EffectMetadata::of::<Safety>(),
         &tracked,
         &trace,
-        super::ActiveRootNodeIndex::new(&trace, &routes, graph.function_count()).nodes(root_id),
+        super::ActiveRootNodeIndex::new(&trace, graph.function_count()).nodes(root_id),
         &InterpretationRoot {
             function: root,
             path: "sample::root".into(),
@@ -2596,24 +2585,25 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
 
     let routes = RootRoutes::new(&graph, &[root_id, wrapper_id]);
     let trace = crate::trace::trace_effect(&graph, &tracked, &key, &routes);
-    let marker_roots: std::collections::BTreeSet<_> = trace
+    let mut uses = trace
         .obligation_markers
         .iter()
-        .filter(|usage| usage.invocation() == satisfied)
-        .map(|usage| match usage.context {
-            crate::effects::obligation::MarkerContext::OriginatingCall { root, target } => {
-                assert!(
-                    graph
-                        .invocation(satisfied)
-                        .function_targets()
-                        .any(|callee| callee == target)
-                );
-                root
-            }
-            _ => panic!("expected evidence captured during seeding"),
-        })
-        .collect();
-    assert_eq!(marker_roots, [root_id, wrapper_id].into_iter().collect());
+        .filter(|usage| usage.invocation() == satisfied);
+    let usage = uses.next().expect("originating marker");
+    assert!(
+        uses.next().is_none(),
+        "the shared seed records its evidence once"
+    );
+    let crate::effects::obligation::MarkerContext::OriginatingCall { target } = usage.context
+    else {
+        panic!("expected evidence captured during seeding");
+    };
+    assert!(
+        graph
+            .invocation(satisfied)
+            .function_targets()
+            .any(|callee| callee == target)
+    );
 }
 
 fn check_sibling_finding_paths(findings: Vec<InterpretedFinding>) {
@@ -5093,45 +5083,15 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
     .unwrap();
     let graph = graph_for_all_bodies(&artifact).unwrap();
     let entry = graph.function(entry).unwrap();
-    let nested = graph.function(nested).unwrap();
     let shared = graph.function(shared).unwrap();
     let roots = roots.map(|root| graph.function(root).unwrap());
     let routes = RootRoutes::new(&graph, &roots);
-    let aliases = routes
-        .roots_for(shared, EdgeScope::Body)
-        .collect::<Vec<_>>();
-    assert_eq!(aliases.len(), 2);
-    let [first_root, second_root] = aliases[..] else {
-        unreachable!("two root aliases");
-    };
-    assert!(routes.is_root(roots[0], first_root));
-    assert!(routes.is_root(roots[1], second_root));
-    let ingress = routes
-        .parents_for(entry, EdgeScope::Body, first_root)
-        .collect::<Vec<_>>();
+    assert!(routes.admits(shared, EdgeScope::Body));
+    let ingress = routes.parents(entry, EdgeScope::Body).collect::<Vec<_>>();
     assert_eq!(ingress.len(), 2);
     assert_ne!(ingress[0].0, ingress[1].0);
     assert!(ingress.iter().all(|(_, caller)| *caller == roots[0]));
-    assert_eq!(
-        routes
-            .parents_for(shared, EdgeScope::Body, first_root)
-            .map(|(_, caller)| caller)
-            .collect::<Vec<_>>(),
-        [nested],
-    );
-    assert_eq!(
-        routes
-            .parents_for(shared, EdgeScope::Body, second_root)
-            .map(|(_, caller)| caller)
-            .collect::<BTreeSet<_>>(),
-        BTreeSet::from([nested, roots[1]]),
-    );
-    assert!(
-        routes
-            .parents_for(entry, EdgeScope::Body, second_root)
-            .next()
-            .is_none()
-    );
+    assert!(roots.iter().all(|&root| routes.is_root(root)));
     let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
     let config = trusted_declaration_config();
     let domain = effect::<Panic>(config.effect("panic"));
@@ -5158,8 +5118,8 @@ fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
             .filter(|node| node.function() == shared
                 && node.sites == crate::trace::PropagationSites::default())
             .count(),
-        2,
-        "each root alias starts one state for the shared panic",
+        1,
+        "both root aliases share the initial panic position",
     );
     assert_eq!(
         trace
@@ -5225,6 +5185,218 @@ fn uncalled_trusted_root_discharges_its_implementation() {
         assert!(trace.unknown().next().is_none());
         assert!(trace.handled().next().is_some());
     }
+}
+
+fn concrete_root((function, path): (FunctionId, &str)) -> InterpretationRoot {
+    InterpretationRoot {
+        function,
+        path: path.into(),
+        kind: ReportRootKind::Concrete,
+    }
+}
+
+#[test]
+fn combined_roots_match_separate_item_effects_overrides_and_markers() {
+    use std::collections::BTreeMap;
+    let generic = function_in_crate(1, 0);
+    let instance = exact_function(generic, 8);
+    let marked = function_in_crate(1, 1);
+    let safety = function_in_crate(1, 2);
+    let target_fn = function_in_crate(1, 3);
+    let mut bodies = Vec::new();
+    for (function, path) in [
+        (generic, "app::generic"),
+        (instance, "app::generic"),
+        (marked, "app::marked"),
+        (safety, "app::safety"),
+    ] {
+        let markers = if function == marked {
+            vec![shared_justification_marker(
+                0,
+                "marked",
+                annotation_kind::<Panic>(AnnotationRole::Justification),
+                AnnotationTargetFact::Call(CallId::new(0)),
+            )]
+        } else {
+            vec![]
+        };
+        bodies.push(body(
+            function,
+            path,
+            vec![call(0, target(target_fn, "app::target"))],
+            vec![],
+            markers,
+            vec![],
+        ));
+    }
+    bodies.push(body(
+        target_fn,
+        "app::target",
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    ));
+    let artifact = ArtifactFacts::new(bodies, vec![]).unwrap();
+    let roots = [
+        (generic, "app::generic"),
+        (marked, "app::marked"),
+        (safety, "app::safety"),
+    ]
+    .map(concrete_root);
+    let mut config = crate::config::test_config();
+    config.analysis.marker_probing = MarkerProbing::SourceCallsite;
+    config.contracts.overrides = crate::contracts::ContractDocOverrides::new(vec![(
+        "app::target".into(),
+        "# Panics\nRequires valid input.".into(),
+    )])
+    .unwrap();
+    let effects = [
+        effect::<Panic>(config.effect("panic")),
+        effect::<Safety>(config.effect("safety")),
+    ];
+    let selected = roots
+        .iter()
+        .zip(["panic", "panic", "safety"])
+        .map(|(root, effect)| {
+            (
+                root.path.clone(),
+                [EffectKey::new(effect)].into_iter().collect(),
+            )
+        })
+        .collect();
+    let reports = |roots: &[InterpretationRoot]| {
+        super::trace_selected_workspace(
+            &artifact,
+            1,
+            &ArtifactAnalysisGraph::default(),
+            &BTreeMap::new(),
+            roots,
+            &config,
+            &crate::source_overrides::ResolvedSourceOverrides::default(),
+            &effects,
+            &std::collections::BTreeSet::new(),
+            &selected,
+            &BTreeMap::new(),
+        )
+        .unwrap()
+    };
+    let combined = reports(&roots);
+    for (report, root) in combined.iter().zip(&roots) {
+        assert_eq!(
+            std::slice::from_ref(report),
+            reports(std::slice::from_ref(root))
+        );
+        assert_eq!(report.completeness.effects.len(), 1);
+    }
+    assert!(
+        combined[0]
+            .findings
+            .iter()
+            .any(|f| f.kind == InterpretedFindingKind::DocumentedObligation)
+    );
+    assert!(combined[1..].iter().all(|r| r.findings.is_empty()));
+}
+
+#[test]
+fn nested_report_roots_keep_each_sink_and_expand_shared_hops_once() {
+    let outer = function_in_crate(1, 0);
+    let a = function_in_crate(1, 1);
+    let b = function_in_crate(1, 2);
+    let wrapper = function_in_crate(1, 3);
+    let inner = function_in_crate(1, 4);
+    let source = function_in_crate(1, 5);
+    let mut second = call(1, target(wrapper, "app::wrapper"));
+    second.call_site = CallSiteId::new(1);
+    let mut bodies = vec![];
+    for (function, path, calls) in [
+        (outer, "app::outer", vec![call(0, target(a, "app::a"))]),
+        (
+            a,
+            "app::a",
+            vec![call(0, target(wrapper, "app::wrapper")), second],
+        ),
+        (b, "app::b", vec![call(0, target(wrapper, "app::wrapper"))]),
+        (
+            wrapper,
+            "app::wrapper",
+            vec![call(0, target(inner, "app::inner"))],
+        ),
+        (
+            inner,
+            "app::inner",
+            vec![call(0, target(source, "app::source"))],
+        ),
+    ] {
+        bodies.push(body(function, path, calls, vec![], vec![], vec![]));
+    }
+    bodies.push(body(
+        source,
+        "app::source",
+        vec![],
+        vec![],
+        vec![marker(
+            0,
+            annotation_kind::<Safety>(AnnotationRole::Contract),
+            AnnotationTargetFact::Function(source),
+        )],
+        vec![],
+    ));
+    let artifact = ArtifactFacts::new(bodies, vec![]).unwrap();
+    let mut config = crate::config::test_config();
+    config.analysis.marker_probing = MarkerProbing::SourceCallsite;
+    let roots = [(outer, "app::outer"), (a, "app::a"), (b, "app::b")].map(concrete_root);
+    let reports = |roots: &[InterpretationRoot]| {
+        trace_workspace(
+            &artifact,
+            1,
+            &ArtifactAnalysisGraph::default(),
+            roots,
+            &config,
+        )
+        .unwrap()
+    };
+    for ((report, root), expected_calls) in
+        reports(&roots)
+            .into_iter()
+            .zip(&roots)
+            .zip([vec![0], vec![0, 1], vec![0]])
+    {
+        assert_eq!(report, reports(std::slice::from_ref(root)).remove(0));
+        let calls: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.kind == InterpretedFindingKind::DocumentedObligation)
+            .map(|f| f.sites.sink.as_ref().unwrap().call.index())
+            .collect();
+        assert_eq!(calls, expected_calls);
+    }
+
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let domain = effect::<Safety>(config.effect("safety"));
+    let (concrete, boundaries) = probe_concrete_effect(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        domain.as_ref(),
+    )
+    .unwrap();
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        config.analysis.effect_doc_matching,
+        [(domain.key().clone(), &boundaries)],
+    );
+    let tracked = super::TrackedEffect::new(&concrete, &obligations, &boundaries);
+    let routes = crate::trace::RootRoutes::new(
+        &graph,
+        &roots.map(|root| graph.function(root.function).unwrap()),
+    );
+    let trace = crate::trace::trace_effect(&graph, &tracked, domain.key(), &routes);
+    // One originating call, then one expansion per distinct caller edge.
+    assert_eq!(trace.expanded_hops, 6);
 }
 
 #[test]

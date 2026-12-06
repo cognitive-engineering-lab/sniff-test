@@ -99,10 +99,7 @@ impl TrackedState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum MarkerContext {
-    OriginatingCall {
-        target: FunctionId,
-        root: FunctionId,
-    },
+    OriginatingCall { target: FunctionId },
     Node(TraceNodeId),
 }
 

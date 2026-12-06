@@ -34,7 +34,6 @@ pub fn trace_effect(
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
     let start = measure.then(std::time::Instant::now);
     let mut tracer = Tracer {
-        expanded: 0,
         graph,
         tracked,
         effect,
@@ -46,13 +45,13 @@ pub fn trace_effect(
     };
     tracer.seed_occurrences();
     while let Some(node) = tracer.queue.pop_front() {
-        tracer.visit(node);
+        tracer.step_to_callers(node);
     }
     if let Some(start) = start {
         eprintln!(
             "sniff-propagation {} {} {}",
             start.elapsed().as_nanos(),
-            tracer.expanded,
+            tracer.trace.expanded_hops,
             tracer.trace.nodes.len()
         );
     }
@@ -63,9 +62,8 @@ pub fn trace_effect(
 struct Position {
     origin: TrackedOrigin,
     function: FunctionId,
-    root: usize,
     state: *const TrackedState,
-    sites: PropagationSites,
+    source: Option<PropagatedSite>,
 }
 
 enum SeedSite {
@@ -128,7 +126,6 @@ struct CachedTransition {
 }
 
 struct Tracer<'t, 'e, 'a, 'c> {
-    expanded: usize,
     graph: &'t InvocationGraph,
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
@@ -207,27 +204,23 @@ impl Tracer<'_, '_, '_, '_> {
             }
         };
         let state = self.transitions.intern(state);
-        let routes = self.routes;
-        for root in routes.roots_for(seed.owner, EdgeScope::Body) {
-            let mut sites = PropagationSites::default();
-            if let Some((site, markers)) = &initial_call {
-                self.expanded += 1;
-                self.record_markers(
-                    site.edge,
-                    *site,
-                    markers,
-                    MarkerContext::OriginatingCall {
-                        target: site.target,
-                        root: routes.root_alias(root),
-                    },
-                );
-                if self.stop_at_call(origin, None, *site, &state) {
-                    continue;
-                }
-                sites = Self::propagate_sites(sites, *site, state.scope());
+        let mut sites = PropagationSites::default();
+        if let Some((site, markers)) = initial_call {
+            self.trace.expanded_hops += 1;
+            self.record_markers(
+                site.edge,
+                site,
+                &markers,
+                MarkerContext::OriginatingCall {
+                    target: site.target,
+                },
+            );
+            if self.stop_at_call(origin, None, site, &state) {
+                return;
             }
-            self.enqueue(origin, (seed.owner, root), Arc::clone(&state), sites);
+            sites = Self::propagate_sites(sites, site, state.scope());
         }
+        self.enqueue(origin, seed.owner, state, sites);
     }
 
     fn record_markers(
@@ -249,54 +242,39 @@ impl Tracer<'_, '_, '_, '_> {
         }
     }
 
-    fn visit(&mut self, node: TraceNodeId) {
-        let current = &self.trace.nodes[node.index()];
-        let (origin, function) = (*current.origin(), current.function());
-        if let Some(termination) = self.function_stop(node) {
-            self.handled(
-                origin,
-                Some(node),
-                TerminationSite::Function(function),
-                termination,
-            );
-            return;
-        }
-        self.step_to_callers(node);
-    }
-
-    fn function_stop(&self, node: TraceNodeId) -> Option<TrackedTermination> {
-        let current = &self.trace.nodes[node.index()];
+    fn function_stop(
+        &self,
+        function: FunctionId,
+        state: &TrackedState,
+    ) -> Option<TrackedTermination> {
         if self
             .tracked
             .obligations()
-            .boundary_contract(current.function(), self.effect)
+            .boundary_contract(function, self.effect)
             .is_some()
-            && current
-                .state()
+            && state
                 .provenance()
                 .allows(self.graph, EvidenceContext::ContractBoundary)
         {
             return Some(TrackedTermination::ContractBoundary);
         }
-        let function = current.function();
         if self.tracked.boundaries().is_ignored_function(function) {
             return Some(TrackedTermination::IgnoredBoundary);
         }
         self.tracked
             .boundaries()
-            .is_trusted_on_path(self.graph, function, current.state().provenance())
+            .is_trusted_on_path(self.graph, function, state.provenance())
             .then_some(TrackedTermination::TrustedBoundary)
     }
 
     fn step_to_callers(&mut self, node: TraceNodeId) {
         let routes = self.routes;
         let current = &self.trace.nodes[node.index()];
-        let (origin, function, root) = (*current.origin(), current.function(), current.root);
+        let (origin, function) = (*current.origin(), current.function());
         let scope = current.state().scope();
-        let mut parents = routes.parents_for(function, scope, root).peekable();
-        if routes.is_root(function, root) || parents.peek().is_none() {
+        let mut parents = routes.parents(function, scope).peekable();
+        if parents.peek().is_none() && !routes.is_root(function) {
             self.trace.escaped.push((origin, node));
-            return;
         }
         for (edge, _) in parents {
             self.step(node, edge);
@@ -305,13 +283,8 @@ impl Tracer<'_, '_, '_, '_> {
 
     fn step(&mut self, node: TraceNodeId, edge: InvocationId) {
         let current = &self.trace.nodes[node.index()];
-        let (origin, function, root, sites) = (
-            *current.origin(),
-            current.function(),
-            current.root,
-            current.sites,
-        );
-        self.expanded += 1;
+        let (origin, function, sites) = (*current.origin(), current.function(), current.sites);
+        self.trace.expanded_hops += 1;
         let site = PropagatedSite {
             edge,
             target: function,
@@ -337,12 +310,7 @@ impl Tracer<'_, '_, '_, '_> {
                 }
                 if !self.stop_at_call(origin, Some(node), site, &transition.state) {
                     let sites = Self::propagate_sites(sites, site, transition.state.scope());
-                    self.enqueue(
-                        origin,
-                        (self.graph.caller(edge), root),
-                        transition.state,
-                        sites,
-                    );
+                    self.enqueue(origin, self.graph.caller(edge), transition.state, sites);
                 }
             }
             Propagation::Ignore => {}
@@ -408,32 +376,47 @@ impl Tracer<'_, '_, '_, '_> {
     fn enqueue(
         &mut self,
         origin: TrackedOrigin,
-        (function, root): (FunctionId, usize),
+        function: FunctionId,
         state: Arc<TrackedState>,
         mut sites: PropagationSites,
     ) {
-        // Every subsequent hop replaces the sink.
-        if !self.routes.is_root(function, root) {
-            sites.sink = None;
-        }
-        if !self.seen.insert(Position {
+        let is_root = self.routes.is_root(function);
+        let position = Position {
             origin,
             function,
-            root,
             state: Arc::as_ptr(&state),
-            sites,
-        }) {
-            return;
+            source: sites.source,
+        };
+        let first_visit = self.seen.insert(position);
+        if !is_root {
+            if !first_visit {
+                return;
+            }
+            sites.sink = None;
         }
         let id = TraceNodeId(self.trace.nodes.len());
+        let termination = self.function_stop(function, &state);
         self.trace.nodes.push(TraceNode {
             origin,
             function,
             state,
-            root,
             sites,
         });
-        self.queue.push_back(id);
+        if let Some(reason) = termination {
+            self.handled(
+                origin,
+                Some(id),
+                TerminationSite::Function(function),
+                reason,
+            );
+        } else if is_root {
+            // Each incoming call is reportable even when this state has
+            // already propagated to the root's callers.
+            self.trace.escaped.push((origin, id));
+        }
+        if first_visit && termination.is_none() {
+            self.queue.push_back(id);
+        }
     }
 
     fn handled(

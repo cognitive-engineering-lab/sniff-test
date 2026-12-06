@@ -15,7 +15,7 @@ use rustc_data_structures::fx::{FxHashMap, FxHasher};
 
 use crate::trace::{
     EffectTrace, FunctionId, InvocationId, PropagatedSite, PropagationSites, RootRoutes,
-    TerminationSite, TraceNodeId,
+    TraceNodeId,
 };
 
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
@@ -197,125 +197,150 @@ pub fn trace_selected_workspace(
         &all_metadata,
     );
 
-    roots
+    let selected_for = |root: &InterpretationRoot, key: &EffectKey| {
+        cli_effects.contains(key)
+            || item_effects
+                .get(&root.path)
+                .is_some_and(|items| items.contains(key))
+    };
+    let mut graph = InvocationGraph::from_function_lookup_roots(
+        artifact,
+        &function_lookup,
+        &roots.iter().map(|root| root.function).collect::<Vec<_>>(),
+    )
+    .map_err(|error| EffectReportError::new(error.to_string()))?;
+    graph.set_dependencies(&crate_dependencies);
+    let root_aliases = roots
         .iter()
-        .cloned()
         .map(|root| {
-            let effects = effects
-                .iter()
-                .filter(|effect| {
-                    cli_effects.contains(effect.key())
-                        || item_effects
-                            .get(&root.path)
-                            .is_some_and(|items| items.contains(effect.key()))
-                })
-                .collect::<Vec<_>>();
-            let selected_metadata = effects
-                .iter()
-                .map(|effect| effect.metadata().clone())
-                .collect::<Vec<_>>();
-            let mut graph = InvocationGraph::from_function_lookup_roots(
-                artifact,
-                &function_lookup,
-                &[root.function],
-            )
-            .map_err(|error| EffectReportError::new(error.to_string()))?;
-            graph.set_dependencies(&crate_dependencies);
-            let root_functions = graph.function_aliases(root.function).collect::<Vec<_>>();
-            if root_functions.is_empty() {
+            let aliases = graph.function_aliases(root.function).collect::<Vec<_>>();
+            if aliases.is_empty() {
                 return Err(EffectReportError::new(format!(
                     "report root `{}` is absent from the invocation graph",
                     root.path
                 )));
             }
-            let annotations = AnnotationIndex::from_workspace_index(
+            Ok(aliases)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let effects: Vec<_> = effects
+        .iter()
+        .filter(|effect| roots.iter().any(|root| selected_for(root, effect.key())))
+        .collect();
+    let selected_metadata: Vec<_> = effects
+        .iter()
+        .map(|effect| effect.metadata().clone())
+        .collect();
+    let annotations = AnnotationIndex::from_workspace_index(
+        artifact,
+        &graph,
+        &annotation_index,
+        &selected_metadata,
+    )
+    .map_err(|error| EffectReportError::new(error.to_string()))?;
+    let boundaries: BTreeMap<_, _> = effects
+        .iter()
+        .map(|effect| {
+            (
+                effect.key().clone(),
+                EffectBoundaries::resolve(artifact, &graph, &namespaces, effect.config()),
+            )
+        })
+        .collect();
+    let concrete_effects = effects
+        .iter()
+        .map(|effect| {
+            let concrete = probe_concrete_effect_with_filter(
                 artifact,
                 &graph,
-                &annotation_index,
-                &selected_metadata,
+                &annotations,
+                &boundaries[effect.key()],
+                effect.as_ref(),
+                Some((&source_filter, &source_context)),
             )
             .map_err(|error| EffectReportError::new(error.to_string()))?;
-            let boundaries: BTreeMap<_, _> = effects
+            Ok((effect.key().clone(), concrete))
+        })
+        .collect::<Result<BTreeMap<_, _>, EffectReportError>>()?;
+    let obligations = ObligationTracker::probe_with_filter(
+        &graph,
+        &annotations,
+        config.analysis.effect_doc_matching,
+        boundaries.iter().map(|(key, policy)| (key.clone(), policy)),
+        Some((&source_filter, &source_context)),
+    );
+    let tracked_effects = concrete_effects
+        .iter()
+        .map(|(effect, concrete)| {
+            (
+                effect.clone(),
+                TrackedEffect::new(concrete, &obligations, &boundaries[effect]),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    let mut sites = SiteRenderer::default();
+    let effect_traces = tracked_effects
+        .iter()
+        .map(|(effect, tracked)| {
+            let aliases = roots
                 .iter()
-                .map(|effect| {
-                    (
-                        effect.key().clone(),
-                        EffectBoundaries::resolve(artifact, &graph, &namespaces, effect.config()),
-                    )
-                })
+                .zip(&root_aliases)
+                .filter(|(root, _)| selected_for(root, effect))
+                .flat_map(|(_, aliases)| aliases.iter().copied())
+                .collect::<Vec<_>>();
+            let routes = RootRoutes::new(&graph, &aliases);
+            (
+                effect.clone(),
+                crate::trace::trace_effect(&graph, tracked, effect, &routes),
+            )
+        })
+        .collect::<BTreeMap<_, EffectTrace>>();
+    let active_nodes = effect_traces
+        .iter()
+        .map(|(effect, trace)| {
+            (
+                effect.clone(),
+                ActiveRootNodeIndex::new(trace, graph.function_count()),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let ambiguity_effects = effects
+        .iter()
+        .filter(|effect| !effect.config().finding_lints().ambiguous_marker.is_allow())
+        .map(|effect| effect.key().clone())
+        .collect::<BTreeSet<_>>();
+    let marker_claims = if ambiguity_effects.is_empty() {
+        BTreeMap::new()
+    } else {
+        collect_marker_claims(
+            artifact,
+            &graph,
+            &concrete_effects,
+            &effect_traces,
+            &ambiguity_effects,
+        )
+    };
+    roots
+        .iter()
+        .cloned()
+        .zip(root_aliases)
+        .map(|(root, root_functions)| {
+            let effects: Vec<_> = effects
+                .iter()
+                .copied()
+                .filter(|effect| selected_for(&root, effect.key()))
                 .collect();
-            let concrete_effects = effects
+            let selected_metadata: Vec<_> = effects
                 .iter()
-                .map(|effect| {
-                    let concrete = probe_concrete_effect_with_filter(
-                        artifact,
-                        &graph,
-                        &annotations,
-                        &boundaries[effect.key()],
-                        effect.as_ref(),
-                        Some((&source_filter, &source_context)),
-                    )
-                    .map_err(|error| EffectReportError::new(error.to_string()))?;
-                    Ok((effect.key().clone(), concrete))
-                })
-                .collect::<Result<BTreeMap<_, _>, EffectReportError>>()?;
-            let obligations = ObligationTracker::probe_with_filter(
-                &graph,
-                &annotations,
-                config.analysis.effect_doc_matching,
-                boundaries.iter().map(|(key, policy)| (key.clone(), policy)),
-                Some((&source_filter, &source_context)),
-            );
-            let tracked_effects = concrete_effects
-                .iter()
-                .map(|(effect, concrete)| {
-                    (
-                        effect.clone(),
-                        TrackedEffect::new(concrete, &obligations, &boundaries[effect]),
-                    )
-                })
-                .collect::<BTreeMap<_, _>>();
-            let routes = RootRoutes::new(&graph, &root_functions);
-            let mut sites = SiteRenderer::default();
-            let effect_traces = tracked_effects
-                .iter()
-                .map(|(effect, tracked)| {
-                    (
-                        effect.clone(),
-                        crate::trace::trace_effect(&graph, tracked, effect, &routes),
-                    )
-                })
-                .collect::<BTreeMap<_, EffectTrace>>();
-            let active_nodes = effect_traces
-                .iter()
-                .map(|(effect, trace)| {
-                    (
-                        effect.clone(),
-                        ActiveRootNodeIndex::new(trace, &routes, graph.function_count()),
-                    )
-                })
-                .collect::<BTreeMap<_, _>>();
-            let ambiguity_effects = effects
-                .iter()
-                .filter(|effect| !effect.config().finding_lints().ambiguous_marker.is_allow())
-                .map(|effect| effect.key().clone())
-                .collect::<BTreeSet<_>>();
-            let marker_claims = if ambiguity_effects.is_empty() {
-                BTreeMap::new()
-            } else {
-                collect_marker_claims(
-                    artifact,
-                    &graph,
-                    &concrete_effects,
-                    &effect_traces,
-                    &ambiguity_effects,
-                )
-            };
+                .map(|effect| effect.metadata().clone())
+                .collect();
             let mut findings = Vec::new();
             for root_function in root_functions.iter().copied() {
                 let mut obligation_findings = Vec::new();
                 for (effect, tracked) in &tracked_effects {
-                    if let Some(trace) = effect_traces.get(effect) {
+                    if selected_for(&root, effect) {
+                        let trace = &effect_traces[effect];
                         let metadata = selected_metadata
                             .iter()
                             .find(|metadata| &metadata.key == effect)
@@ -390,7 +415,7 @@ pub fn trace_selected_workspace(
                 findings.extend(obligation_findings);
             }
             // A source definition can have both generic and monomorphized graph
-            // identities. They are deliberately traced independently, but they
+            // identities. Their root call sites are distinct, but they
             // still describe one source-level finding when their projected path
             // and state are identical.
             let unique = deduplicate_source_findings(findings);
@@ -1013,7 +1038,7 @@ fn justified_undocumented_invocation_findings(
         else {
             continue;
         };
-        if !seen_sources.insert(*invocation) {
+        if seen_sources.contains(invocation) {
             continue;
         }
         let Some(source) = concrete.invocation_source(*invocation) else {
@@ -1032,6 +1057,27 @@ fn justified_undocumented_invocation_findings(
         {
             continue;
         }
+        // A justification reached through a sibling root is evidence only
+        // for roots that can reach the call carrying that justification.
+        if let crate::trace::TerminationSite::Invocation {
+            invocation: justified,
+            ..
+        } = handled.site()
+            && audited_path_from_root(
+                artifact,
+                graph,
+                root_function,
+                graph.caller(*justified),
+                |function, path| policy.is_opaque_on_path(graph, function, path),
+                RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
+                |candidate| policy.is_ignored_invocation(candidate),
+                renderer,
+            )
+            .is_none()
+        {
+            continue;
+        }
+        seen_sources.insert(*invocation);
         let owner = graph.invocation(*invocation).caller();
         let attribution =
             RouteAttribution::Definition(|function| policy.is_trusted_function(function));
@@ -1470,18 +1516,11 @@ struct ActiveRootNodeIndex {
 }
 
 impl ActiveRootNodeIndex {
-    fn new(trace: &EffectTrace, routes: &RootRoutes<'_>, function_count: usize) -> Self {
-        let mut suppressed = vec![false; trace.nodes().len()];
-        for handled in trace.handled() {
-            if let (TerminationSite::Function(_), Some(node)) = (handled.site(), handled.node()) {
-                suppressed[node.index()] = true;
-            }
-        }
+    fn new(trace: &EffectTrace, function_count: usize) -> Self {
         let mut by_function = vec![Vec::new(); function_count];
-        for (index, node) in trace.nodes().enumerate() {
-            if !suppressed[index] && node.function() == routes.root_alias(node.root) {
-                by_function[node.function().index()].push(TraceNodeId(index));
-            }
+        for (_, id) in trace.escaped() {
+            let node = &trace.nodes[id.index()];
+            by_function[node.function().index()].push(id);
         }
         Self { by_function }
     }
