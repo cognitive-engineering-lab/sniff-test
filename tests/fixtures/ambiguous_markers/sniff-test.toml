@@ -10,5 +10,7 @@ report-roots = [
 
 [panic]
 [panic.lints]
+ambiguous-marker = "deny"
+ambiguous-requirement = "deny"
 operation = "deny"
 invocation = "deny"

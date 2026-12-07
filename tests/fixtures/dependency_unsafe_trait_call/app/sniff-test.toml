@@ -9,4 +9,5 @@ report-roots = [
 ]
 
 [safety.lints]
+ambiguous-requirement = "deny"
 invocation = "deny"

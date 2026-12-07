@@ -80,13 +80,18 @@ mod tests {
     use sniff_test_core::config::{EXAMPLE_MANIFEST, LintLevel, SniffTestConfig};
 
     #[test]
-    fn all_effects_allow_coverage_by_default_and_after_init() {
+    fn lint_defaults_match_generated_manifest() {
         let defaults = registered_effect_configs();
         let initialized =
             SniffTestConfig::from_manifest_str_with_effects(EXAMPLE_MANIFEST, defaults.clone())
                 .expect("generated manifest should parse");
 
+        assert_eq!(
+            initialized.analysis.lints,
+            SniffTestConfig::default().analysis.lints
+        );
         for (name, config) in defaults {
+            assert_eq!(config.lints, initialized.effect(&name).lints, "{name}");
             for coverage in [
                 config.effective_coverage(),
                 initialized.effect(&name).effective_coverage(),

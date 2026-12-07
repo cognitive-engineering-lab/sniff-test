@@ -607,8 +607,8 @@ pub struct EffectLintConfig {
 impl Default for EffectLintConfig {
     fn default() -> Self {
         Self {
-            ambiguous_marker: LintLevel::Deny,
-            ambiguous_requirement: LintLevel::Deny,
+            ambiguous_marker: LintLevel::Warn,
+            ambiguous_requirement: LintLevel::Warn,
             invocation: LintLevel::Warn,
             operation: LintLevel::Warn,
             operations: BTreeMap::new(),
@@ -1358,11 +1358,11 @@ mod tests {
         );
         assert_eq!(
             parsed.effect("panic").lints.ambiguous_marker,
-            LintLevel::Deny
+            LintLevel::Warn
         );
         assert_eq!(
             parsed.effect("safety").lints.ambiguous_marker,
-            LintLevel::Deny
+            LintLevel::Warn
         );
         assert_eq!(parsed.effect("panic").lints.invocation, LintLevel::Allow);
         assert_eq!(parsed.effect("panic").lints.operation, LintLevel::Warn);
@@ -1389,28 +1389,28 @@ mod tests {
                 .effect("panic")
                 .lints
                 .ambiguous_marker,
-            LintLevel::Deny
+            LintLevel::Warn
         );
         assert_eq!(
             crate::config::test_config()
                 .effect("safety")
                 .lints
                 .ambiguous_marker,
-            LintLevel::Deny
+            LintLevel::Warn
         );
         assert_eq!(
             crate::config::test_config()
                 .effect("panic")
                 .lints
                 .ambiguous_requirement,
-            LintLevel::Deny
+            LintLevel::Warn
         );
         assert_eq!(
             crate::config::test_config()
                 .effect("safety")
                 .lints
                 .ambiguous_requirement,
-            LintLevel::Deny
+            LintLevel::Warn
         );
         assert_eq!(
             crate::config::test_config()

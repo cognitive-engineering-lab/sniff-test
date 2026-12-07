@@ -5,4 +5,5 @@ report-roots = ["source_justification_overrides::ambiguous"]
 override-files = ["ambiguous-override.toml"]
 
 [panic.lints]
+ambiguous-marker = "deny"
 operation = "deny"
