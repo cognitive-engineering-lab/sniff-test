@@ -5,6 +5,7 @@ use rustc_hir::def_id::LocalDefId;
 use rustc_middle::thir::visit::{self, Visitor};
 use rustc_middle::thir::{Block, Stmt, StmtKind, Thir};
 use rustc_middle::ty::TyCtxt;
+use rustc_span::hygiene::DesugaringKind;
 use rustc_span::{ExpnId, SourceFile, Span};
 
 use crate::artifact::UnverifiedMarkerProbeReason;
@@ -398,6 +399,21 @@ impl<'a, 'tcx> Visitor<'a, 'tcx> for ContainingStatementVisitor<'a, 'tcx> {
 }
 
 fn select_unique_innermost_statement(mut spans: Vec<Span>, target: Span) -> Option<Span> {
+    // rustc gives the iterator expression and the generated loop the same
+    // desugaring context. Recover the expression's written range before
+    // source_callsite() collapses both candidates onto the whole loop.
+    for span in &mut spans {
+        if span.is_desugaring(DesugaringKind::ForLoop)
+            && let Some(for_loop) = span.parent_callsite()
+            && for_loop.lo() < span.lo()
+            && span.hi() < for_loop.hi()
+        {
+            let written = span.with_ctxt(for_loop.ctxt());
+            if span_contains_exact(written, target) {
+                *span = written;
+            }
+        }
+    }
     let exact = spans
         .iter()
         .copied()

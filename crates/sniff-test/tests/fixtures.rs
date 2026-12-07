@@ -559,6 +559,24 @@ fn occurrence_propagation() {
 }
 
 #[test]
+fn for_iterator_markers() {
+    let reports = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "for_iterator_markers",
+        "for_iterator_markers",
+        &Case::new().args(&["-e", "panic"]),
+    );
+    let findings = reports[0]["findings"].as_array().expect("findings");
+    assert_eq!(findings.len(), 2, "{findings:#?}");
+    for finding in findings {
+        assert_eq!(finding["root"], "for_iterator_markers::unmarked");
+        assert_eq!(finding["source-evidence"]["status"], "verified-absent");
+    }
+}
+
+#[test]
 fn higher_order_tunneling() {
     let messages = run_case(
         &repo_root(),
