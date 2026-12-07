@@ -8,7 +8,7 @@ use crate::trace::{EffectTrace, FunctionId, TerminationSite, TraceNodeId};
 use crate::annotations::{AnnotationId, AnnotationIndex};
 use crate::artifact::CallFact;
 use crate::artifact::{
-    ArtifactFacts, EffectId, EffectKey, FunctionId as StableFunctionId, SourceRangeFact,
+    ArtifactFacts, EffectId, EffectKey, EffectKind, FunctionId as StableFunctionId, SourceRangeFact,
 };
 use crate::compiler::invocations::InvocationGraph;
 use crate::effects::EffectMetadata;
@@ -424,12 +424,22 @@ fn marker_projection(
             )?
         }
     };
-    let (origin_range, contract) = match witness {
+    let (effect, operation, origin_range, contract) = match witness {
         MarkerWitness::Concrete { effect, origin, .. } => {
-            let range = concrete_effects.get(&effect).and_then(|concrete| {
-                set_concrete_source(artifact, graph, concrete, origin, &mut route.sites)
-            });
-            (range, None)
+            let (range, operation) = concrete_effects
+                .get(&effect)
+                .and_then(|concrete| {
+                    set_concrete_source(
+                        artifact,
+                        graph,
+                        concrete,
+                        &effect,
+                        origin,
+                        &mut route.sites,
+                    )
+                })
+                .unwrap_or_default();
+            (effect, operation, range, None)
         }
         MarkerWitness::Obligation {
             effect, context, ..
@@ -444,7 +454,7 @@ fn marker_projection(
                     .and_then(|node| node.state().contract())
                     .and_then(|id| annotations.contract(id.annotation())),
             };
-            (None, contract)
+            (effect, None, None, contract)
         }
     };
     let site = route.sites.source.as_deref();
@@ -452,6 +462,8 @@ fn marker_projection(
         .and_then(|site| site.target_path.clone())
         .unwrap_or_else(|| display_path(artifact, function));
     let evidence = MarkerEffectSite {
+        effect,
+        operation,
         source_range: origin_range.or_else(|| site.and_then(|site| site.source_range.clone())),
         description,
         callee_contract: contract.map(|contract| {
@@ -733,19 +745,25 @@ fn set_concrete_source(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
+    effect_key: &EffectKey,
     origin: ConcreteSource,
     sites: &mut InterpretedSites,
-) -> Option<SourceRangeFact> {
+) -> Option<(Option<SourceRangeFact>, Option<EffectKind>)> {
     match origin {
         ConcreteSource::Invocation { invocation } => {
             let source = concrete.invocation_source(invocation)?;
             set_invocation_source(artifact, graph, invocation, source, sites);
-            source.source_range.clone()
+            let operation = source
+                .invocation_effects
+                .iter()
+                .find(|fact| &fact.effect == effect_key)
+                .map(|fact| fact.kind.clone());
+            Some((source.source_range.clone(), operation))
         }
         ConcreteSource::Effect { owner, effect } => {
             let (body, fact) = effect_fact(artifact, owner, effect)?;
             set_effect_source(body, fact, sites);
-            fact.source_range.clone()
+            Some((fact.source_range.clone(), Some(fact.kind.clone())))
         }
     }
 }

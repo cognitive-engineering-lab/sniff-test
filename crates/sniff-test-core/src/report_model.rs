@@ -69,6 +69,8 @@ pub struct InterpretedCallee {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MarkerEffectSite {
+    pub effect: EffectKey,
+    pub operation: Option<EffectKind>,
     pub source_range: Option<SourceRangeFact>,
     pub description: String,
     pub callee_contract: Option<InterpretedCallee>,

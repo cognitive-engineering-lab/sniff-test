@@ -136,6 +136,26 @@ note: `ratio` has documented `# Panics` obligation
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `shared_block_marker` can have panic effect, add a `# Panics` section
 
+error: [sniff-test::panic::ambiguous-marker] function `signed_remainder` has an ambiguous `// PANIC:` marker
+  --> src/lib.rs:97:1
+   |
+97 | /     // PANIC: the caller checked the operands.
+98 | |     x % y
+   | |_^
+   |
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 (panic::overflow) comes from
+  --> src/lib.rs:98:5
+   |
+98 |     x % y
+   |     ^^^^^
+note: effect 2 (panic::remainder-by-zero) comes from
+  --> src/lib.rs:98:5
+   |
+98 |     x % y
+   |     ^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
 error: function `unmarked_path_to_shared_sources` may have panic effect
   --> src/lib.rs:76:1
    |
@@ -186,4 +206,4 @@ note: `second_documented_source` has documented `# Panics` obligation
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_path_to_shared_sources` can have panic effect, add a `# Panics` section
 
-error: could not compile `ambiguous-markers` (lib) due to 7 previous errors
+error: could not compile `ambiguous-markers` (lib) due to 8 previous errors

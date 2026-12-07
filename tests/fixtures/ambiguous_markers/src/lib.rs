@@ -92,3 +92,8 @@ pub fn marked_panic_branches(first: bool) {
 pub fn unmarked_panic_branches(first: bool) {
     panic_in_either_branch(first);
 }
+
+pub fn signed_remainder(x: i32, y: i32) -> i32 {
+    // PANIC: the caller checked the operands.
+    x % y
+}

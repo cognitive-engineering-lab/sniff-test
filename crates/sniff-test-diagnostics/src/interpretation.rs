@@ -1,6 +1,6 @@
 //! Adapts effect-trace results to diagnostics and JSON findings.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use rustc_hir::def_id::LOCAL_CRATE;
@@ -948,9 +948,34 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 justification_count,
                 effects.len(),
             )));
+        let mut kinds_by_range = HashMap::new();
+        for site in effects {
+            if let Some(range) = &site.source_range {
+                kinds_by_range
+                    .entry(range)
+                    .or_insert_with(BTreeSet::new)
+                    .insert((&site.effect, site.operation.as_ref()));
+            }
+        }
         for (index, site) in effects.iter().enumerate() {
             let span = self.sources.resolve(site.source_range.as_ref()).0;
-            let mut note = format!("effect {} comes from", index + 1);
+            let number = index + 1;
+            let shared_with_another_kind = site
+                .source_range
+                .as_ref()
+                .and_then(|range| kinds_by_range.get(range))
+                .is_some_and(|kinds| kinds.len() > 1);
+            let mut note = if let Some(operation) = &site.operation
+                && shared_with_another_kind
+            {
+                format!(
+                    "effect {number} ({}::{}) comes from",
+                    site.effect.as_str(),
+                    operation.as_str()
+                )
+            } else {
+                format!("effect {number} comes from")
+            };
             if span.is_none() {
                 note.push_str(&format!(" `{}`", site.description));
             }

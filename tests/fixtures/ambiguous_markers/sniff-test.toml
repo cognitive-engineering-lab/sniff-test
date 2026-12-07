@@ -1,6 +1,7 @@
 [analysis]
 effect-doc-matching = "exact"
 report-roots = [
+    "ambiguous_markers::signed_remainder",
     "ambiguous_markers::shared_block_marker",
     "ambiguous_markers::duplicate_name_marker",
     "ambiguous_markers::marker_covers_documented_call_and_sink",
