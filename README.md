@@ -33,10 +33,7 @@ Pass Cargo arguments after `--`:
 cargo sniff-test -- --all-features
 ```
 
-Run `cargo sniff-test --help` for options. See the [extended documentation](docs/README.md)
-for configuration, output formats, analysis behavior, direct-driver usage, and
-contributor commands.
-
+Run `cargo sniff-test --help` for options.
 
 ## Effect Example
 Use a `# Panics` section to document when callers may observe a panic, and a
