@@ -28,6 +28,8 @@ use crate::path_patterns::PathPatterns;
 pub const DEFAULT_MANIFEST_FILE: &str = "sniff-test.toml";
 pub const EXAMPLE_MANIFEST: &str = include_str!("../example-manifest.toml");
 
+const REGENERATE_MANIFEST_HELP: &str = "The configuration may be outdated. To regenerate it, run `cargo sniff-test init --force`. This may overwrite your existing configuration.";
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SniffTestConfig {
     pub compiler: CompilerConfig,
@@ -41,6 +43,7 @@ pub struct SniffTestConfig {
 pub struct ConfigWarning {
     pub field: String,
     pub message: String,
+    unknown_entry: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -52,7 +55,7 @@ struct RawSniffTestConfig {
     #[serde(default)]
     contracts: ContractsConfig,
     #[serde(flatten)]
-    effects: BTreeMap<String, RawEffectConfig>,
+    effects: BTreeMap<String, toml::Value>,
 }
 
 impl<'de> Deserialize<'de> for SniffTestConfig {
@@ -83,12 +86,16 @@ impl SniffTestConfig {
             config.warnings.push(ConfigWarning {
                 field: String::from("analysis.source-crates"),
                 message: String::from("no source crate is selected"),
+                unknown_entry: false,
             });
         }
         for (name, effect) in raw.effects {
             let Some(default) = config.effects.get_mut(&name) else {
                 return Err(format!("unknown effect section `{name}`"));
             };
+            let effect: RawEffectConfig = effect
+                .try_into()
+                .map_err(|error| format!("in section `{name}`: {error}"))?;
             effect.apply(&name, default, &mut config.warnings);
         }
         Ok(config)
@@ -163,6 +170,9 @@ impl SniffTestConfig {
                 warning.field,
                 warning.message
             );
+        }
+        if self.warnings.iter().any(|warning| warning.unknown_entry) {
+            eprintln!("help: {REGENERATE_MANIFEST_HELP}");
         }
     }
 }
@@ -694,6 +704,7 @@ fn warn_unknown_fields(
         warnings.push(ConfigWarning {
             field: format!("{prefix}.{name}"),
             message: String::from("unknown configuration field; ignored"),
+            unknown_entry: true,
         });
     }
 }
@@ -732,6 +743,7 @@ impl RawEffectConfig {
                     warnings.push(ConfigWarning {
                         field: format!("{prefix}.operations.{name}"),
                         message: String::from("unsupported effect operation; ignored"),
+                        unknown_entry: true,
                     });
                 }
             }
@@ -917,6 +929,18 @@ impl std::error::Error for ContractSourceOverrideError {
             Self::InvalidSelector(source) => Some(source),
             Self::DuplicateSelector(_) => None,
         }
+    }
+}
+
+impl ConfigError {
+    pub fn help(&self) -> Option<&'static str> {
+        let Self::Parse { source, .. } = self else {
+            return None;
+        };
+        // Serde exposes unknown-field errors through the TOML error message.
+        let message = source.message();
+        (message.starts_with("unknown field `") || message.starts_with("unknown effect section `"))
+            .then_some(REGENERATE_MANIFEST_HELP)
     }
 }
 

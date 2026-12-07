@@ -11,7 +11,7 @@ use rustc_interface::interface;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::symbol::Symbol;
 use sniff_test_core::artifact_cache::default_cache_dir;
-use sniff_test_core::config::SniffTestConfig;
+use sniff_test_core::config::{ConfigError, SniffTestConfig};
 
 use super::args::{ColorChoice, CrateOutputScope, DriverCli, MANIFEST_PATH_ENV, SniffTestArgs};
 use super::driver::{analyze_crate, is_proc_macro, load_config};
@@ -52,6 +52,12 @@ pub(super) fn render_error_chain(error: &anyhow::Error) -> String {
         for (index, cause) in causes.into_iter().enumerate() {
             let _ = write!(rendered, "\n    {index}: {cause}");
         }
+    }
+    if let Some(help) = error
+        .downcast_ref::<Box<ConfigError>>()
+        .and_then(|error| error.help())
+    {
+        let _ = write!(rendered, "\nhelp: {help}");
     }
     rendered
 }

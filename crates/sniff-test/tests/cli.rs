@@ -2478,6 +2478,42 @@ fn direct_driver_fails_when_required_artifact_facts_cannot_be_cached() {
 }
 
 #[test]
+fn unknown_manifest_entries_suggest_regeneration_once() {
+    let repo = repo_root();
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    for (config, diagnostic) in [
+        (
+            "\n[analysis]\nold-option = true",
+            "unknown field `old-option`",
+        ),
+        ("\n[obsolete]", "unknown effect section `obsolete`"),
+        (
+            "\nold-option = true\n[panic.lints.operations]\nold-op = 'warn'",
+            "panic.lints.operations.old-op",
+        ),
+    ] {
+        let (output, _, _temp) = run_case(
+            &repo,
+            &binary,
+            "unknown_manifest_entry",
+            "direct_panic",
+            &Case::new().config_append(config),
+        );
+        let stderr = output.stderr;
+        assert!(stderr.contains(diagnostic), "{stderr}");
+        assert_eq!(
+            stderr.matches("cargo sniff-test init --force").count(),
+            1,
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains("may overwrite your existing configuration"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
 fn invalid_config_is_rendered_once_by_cargo_frontend() {
     let temp = tempfile::tempdir().expect("temp dir");
     fs::create_dir(temp.path().join("src")).expect("create source directory");
@@ -2502,6 +2538,7 @@ fn invalid_config_is_rendered_once_by_cargo_frontend() {
 
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("cargo sniff-test init --force"));
     let load_context = stderr
         .find("error: failed to load configuration")
         .expect("outer load context should be rendered");
