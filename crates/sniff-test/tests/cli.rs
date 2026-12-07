@@ -1045,6 +1045,95 @@ fn every_cargo_run_emits_the_workspace_report() {
 }
 
 #[test]
+fn only_selected_packages_supply_report_roots() {
+    let temp = tempfile::tempdir().expect("create test workspace");
+    let root = temp.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("dep/src")).unwrap();
+    fs::write(
+        root.join("Cargo.toml"),
+        r#"
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+[workspace]
+members = ["dep"]
+[dependencies]
+dep = { path = "dep" }
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("dep/Cargo.toml"),
+        "[package]\nname = \"dep\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("dep/src/lib.rs"),
+        "pub fn greeting() {}\npub fn boom() { panic!(\"boom\"); }\n",
+    )
+    .unwrap();
+    let main = root.join("src/main.rs");
+    fs::write(&main, "fn main() { dep::greeting(); }\n").unwrap();
+    let config = root.join("sniff-test.toml");
+    fs::write(&config, "[analysis]\nreport-roots = \"public\"\n").unwrap();
+
+    let _cargo_guard = lock_nested_cargo();
+    let run = |selection: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+        clean_cargo_package_env(&mut command);
+        let output = command
+            .env("CARGO_PRIMARY_PACKAGE", "1")
+            .current_dir(root)
+            .args(["-e", "panic", "--message-format", "json", "--"])
+            .args(selection)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|report| report["reason"] == "sniff-test-artifact")
+            .map(|report| {
+                (
+                    report["artifact"]["crate-name"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned(),
+                    report["findings"].clone(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let app_only = run(&[]);
+    assert_eq!(app_only.len(), 1);
+    assert_eq!(app_only["app"], serde_json::json!([]));
+    let dep_only = run(&["-p", "dep"]);
+    assert_eq!(dep_only.len(), 1);
+    assert_eq!(dep_only["dep"][0]["root"], "dep::boom");
+    assert_eq!(run(&["-p", "app"]), app_only);
+    let workspace = run(&["--workspace"]);
+    assert_eq!(workspace.len(), 2);
+    assert_eq!(workspace["dep"], dep_only["dep"]);
+    assert_eq!(workspace["app"], app_only["app"]);
+
+    fs::write(config, "[analysis]\nreport-roots = [\"app::main\"]\n").unwrap();
+    assert_eq!(run(&[]), app_only);
+    fs::write(main, "fn main() { dep::boom(); }\n").unwrap();
+    let reachable = run(&[]);
+    assert_eq!(reachable.len(), 1);
+    let finding = &reachable["app"][0];
+    assert_eq!(finding["root"], "app::main");
+    assert!(finding.to_string().contains("dep::boom"), "{finding}");
+}
+
+#[test]
 fn cargo_frontend_skips_build_scripts() {
     check_build_script_scope("build.rs", false);
 }

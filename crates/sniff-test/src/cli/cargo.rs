@@ -84,6 +84,9 @@ fn try_cargo_frontend() -> Result<ExitCode> {
         .collect::<Result<_>>()?;
 
     let mut cargo = Command::new("cargo");
+    // Let this Cargo invocation mark its own primary packages, including
+    // when the frontend itself was launched by another Cargo command.
+    cargo.env_remove("CARGO_PRIMARY_PACKAGE");
     cargo.args(["check", "--target-dir"]).arg(&target_dir);
     if std::env::var_os("CARGO_VERBOSE").is_some() {
         cargo.arg("-vv");
@@ -93,8 +96,8 @@ fn try_cargo_frontend() -> Result<ExitCode> {
         serde_json::to_string(&args).context("failed to encode driver arguments")?,
     );
     // The workspace callback records this value in rustc dep-info. Changing it
-    // makes Cargo rerun report-producing workspace units so each invocation
-    // validates and reinterprets cached facts; dependency units never record it.
+    // makes Cargo revisit workspace units even if one that previously built
+    // as a dependency is now a primary package.
     cargo.env(SNIFF_TEST_RUN_ID_ENV, run_id);
     modify_cargo(&mut cargo, &args)?;
     let status = cargo.status().context("failed to run Cargo")?;

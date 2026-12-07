@@ -234,8 +234,7 @@ fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> Result<ExitCode>
     if !args.under_cargo {
         config.emit_warnings(&args.manifest_path());
     }
-    let output_scope =
-        CrateOutputScope::current(&args).context("failed to determine crate output scope")?;
+    let output_scope = CrateOutputScope::current(&args);
     let mut callbacks = SniffTestCallbacks {
         args,
         config,
@@ -422,7 +421,13 @@ impl Callbacks for SniffTestCallbacks {
             .opts
             .crate_types
             .contains(&rustc_session::config::CrateType::ProcMacro);
-        if !should_track_workspace_run(self.output_scope, self.is_build_script, is_proc_macro) {
+        // Cargo can reuse the same compilation unit across package selections.
+        // A workspace member built as a dependency must run again if selected.
+        let tracks_workspace_run = self.output_scope == CrateOutputScope::Workspace
+            || std::env::var_os("CARGO_MANIFEST_PATH")
+                .and_then(|path| PathBuf::from(path).canonicalize().ok())
+                .is_some_and(|path| self.args.workspace_manifests.contains(&path));
+        if self.is_build_script || is_proc_macro || !tracks_workspace_run {
             return;
         }
         let encoded_args = std::env::var(SNIFF_TEST_ARGS_ENV).ok();
@@ -465,14 +470,6 @@ impl Callbacks for SniffTestCallbacks {
     }
 }
 
-const fn should_track_workspace_run(
-    output_scope: CrateOutputScope,
-    is_build_script: bool,
-    is_proc_macro: bool,
-) -> bool {
-    matches!(output_scope, CrateOutputScope::Workspace) && !is_build_script && !is_proc_macro
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -482,10 +479,9 @@ mod tests {
     use sniff_test_core::config::SniffTestConfig;
 
     use super::{
-        analysis_rustflags, encode_rustflags, render_error_chain, should_track_workspace_run,
-        tracked_config_files_from_config,
+        analysis_rustflags, encode_rustflags, render_error_chain, tracked_config_files_from_config,
     };
-    use crate::cli::args::{CrateOutputScope, SniffTestArgs};
+    use crate::cli::args::SniffTestArgs;
 
     #[test]
     fn error_chains_render_context_and_numbered_causes() {
@@ -513,30 +509,6 @@ mod tests {
             encode_rustflags(Vec::new(), &[String::from("-Zno-steal-thir")]),
             "-Zno-steal-thir"
         );
-    }
-
-    #[test]
-    fn run_nonce_tracks_only_report_producing_workspace_units() {
-        assert!(should_track_workspace_run(
-            CrateOutputScope::Workspace,
-            false,
-            false
-        ));
-        assert!(!should_track_workspace_run(
-            CrateOutputScope::Dependency,
-            false,
-            false
-        ));
-        assert!(!should_track_workspace_run(
-            CrateOutputScope::Workspace,
-            true,
-            false
-        ));
-        assert!(!should_track_workspace_run(
-            CrateOutputScope::Workspace,
-            false,
-            true
-        ));
     }
 
     #[test]

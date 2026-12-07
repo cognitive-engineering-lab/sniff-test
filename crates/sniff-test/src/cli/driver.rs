@@ -1,9 +1,8 @@
 //! Per-rustc-unit analysis orchestration.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use anyhow::Context;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
 use sniff_test_core::artifact::EffectKey;
@@ -152,42 +151,11 @@ impl CrateOutputScope {
         }
     }
 
-    pub(crate) fn current(args: &SniffTestArgs) -> anyhow::Result<Self> {
+    pub(crate) fn current(args: &SniffTestArgs) -> Self {
         if !args.under_cargo {
-            return Ok(args.direct_scope);
+            return args.direct_scope;
         }
-        let cargo_manifest = std::env::var_os("CARGO_MANIFEST_PATH")
-            .map(|path| {
-                let path = PathBuf::from(path);
-                path.canonicalize().with_context(|| {
-                    format!("failed to canonicalize Cargo manifest {}", path.display())
-                })
-            })
-            .transpose()?;
-        Ok(Self::from_manifest_paths(
-            &args.workspace_manifests,
-            cargo_manifest.as_deref(),
-            std::env::var_os("CARGO_PRIMARY_PACKAGE").is_some(),
-        ))
-    }
-
-    #[must_use]
-    fn from_manifest_paths(
-        workspace_manifests: &[PathBuf],
-        cargo_manifest: Option<&Path>,
-        primary_package: bool,
-    ) -> Self {
-        // Membership comes from `cargo metadata`, plumbed by the frontend;
-        // path prefixes would demote out-of-dir members and promote vendored
-        // crates. CARGO_PRIMARY_PACKAGE is only the wrapper-mode fallback
-        // when the frontend has no member list.
-        let is_workspace_crate = match cargo_manifest {
-            Some(manifest) if !workspace_manifests.is_empty() => {
-                workspace_manifests.iter().any(|member| member == manifest)
-            }
-            _ => primary_package,
-        };
-        if is_workspace_crate {
+        if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_some() {
             Self::Workspace
         } else {
             Self::Dependency
@@ -228,13 +196,8 @@ pub(crate) fn load_config(
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
-
     use rustc_session::config::CrateType;
 
-    use sniff_test_core::artifact_cache::ArtifactScope;
-
-    use super::CrateOutputScope;
     use sniff_test_core::analysis::{describe_candidate_crates, has_loadable_crate_output};
 
     #[test]
@@ -268,68 +231,5 @@ mod tests {
             CrateType::Executable,
             CrateType::Rlib,
         ]));
-    }
-
-    #[test]
-    fn output_scope_classifies_workspace_dependency_and_fallback_crates() {
-        let members = [
-            PathBuf::from("/repo/crates/sniff-test/Cargo.toml"),
-            PathBuf::from("/shared/utils/Cargo.toml"),
-        ];
-
-        assert_eq!(
-            CrateOutputScope::from_manifest_paths(
-                &members,
-                Some(Path::new("/repo/crates/sniff-test/Cargo.toml")),
-                false,
-            ),
-            CrateOutputScope::Workspace
-        );
-        assert_eq!(
-            CrateOutputScope::from_manifest_paths(
-                &members,
-                Some(Path::new("/shared/utils/Cargo.toml")),
-                false,
-            ),
-            CrateOutputScope::Workspace
-        );
-        assert_eq!(
-            CrateOutputScope::from_manifest_paths(
-                &members,
-                Some(Path::new("/repo/vendor/foo/Cargo.toml")),
-                false,
-            ),
-            CrateOutputScope::Dependency
-        );
-        assert_eq!(
-            CrateOutputScope::from_manifest_paths(
-                &members,
-                Some(Path::new(
-                    "/home/user/.cargo/registry/src/index.crates.io/hashbrown/Cargo.toml",
-                )),
-                true,
-            ),
-            CrateOutputScope::Dependency
-        );
-        assert_eq!(
-            CrateOutputScope::from_manifest_paths(&[], None, true),
-            CrateOutputScope::Workspace
-        );
-        assert_eq!(
-            CrateOutputScope::from_manifest_paths(
-                &[],
-                Some(Path::new("/repo/crates/sniff-test/Cargo.toml")),
-                false,
-            ),
-            CrateOutputScope::Dependency
-        );
-        assert_eq!(
-            CrateOutputScope::Workspace.artifact_scope(),
-            ArtifactScope::Workspace
-        );
-        assert_eq!(
-            CrateOutputScope::Dependency.artifact_scope(),
-            ArtifactScope::Dependency
-        );
     }
 }

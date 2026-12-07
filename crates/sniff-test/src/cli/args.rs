@@ -228,9 +228,7 @@ pub struct SniffTestArgs {
     pub(crate) build_std: bool,
     pub(crate) release: bool,
     pub(crate) cargo_args: Vec<String>,
-    /// Workspace member manifests from `cargo metadata`, plumbed to the
-    /// driver so crate scope uses real membership instead of path prefixes.
-    /// Empty in direct driver mode.
+    /// Workspace units must be eligible to rerun when their reporting role changes.
     pub(crate) workspace_manifests: Vec<PathBuf>,
     /// Build scripts from workspace and dependency package metadata.
     #[serde(default)]
