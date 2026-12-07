@@ -536,8 +536,8 @@ impl<'effect, 'annotations, C> TrackedEffect<'effect, 'annotations, C> {
     ) -> Self {
         Self {
             concrete,
-            obligations,
             boundaries,
+            obligations,
         }
     }
 

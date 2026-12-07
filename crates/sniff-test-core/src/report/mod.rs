@@ -25,7 +25,9 @@ use crate::artifact::{
     FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
     UnverifiedMarkerProbeReason,
 };
-use crate::compiler::invocations::{FunctionLookup, InvocationGraph, UnresolvedCallTargetReason};
+use crate::compiler::invocations::{
+    FunctionLookup, Invocation, InvocationGraph, UnresolvedCallTargetReason,
+};
 use crate::config::{MarkerProbing, SniffTestConfig};
 use crate::contracts::normalize_requirement_name;
 
@@ -491,10 +493,10 @@ impl<Trust: Fn(FunctionId) -> bool> RouteAttribution<Trust> {
     ) {
         match self {
             Self::Definition(trusted) => {
-                provenance.enter_caller(graph, function, edge, trusted(function))
+                provenance.enter_caller(graph, function, edge, trusted(function));
             }
             Self::Coverage(trusted) => {
-                provenance.enter_coverage(graph, function, trusted(function))
+                provenance.enter_coverage(graph, function, trusted(function));
             }
         }
     }
@@ -510,7 +512,7 @@ fn audited_path_from_root(
     root: FunctionId,
     target: FunctionId,
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
-    attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
+    attribution: &RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
     renderer: &mut SiteRenderer,
 ) -> Option<AuditedRoute> {
@@ -538,7 +540,7 @@ fn path_from_root_until(
     target: FunctionId,
     provenance: EffectProvenance,
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
-    attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
+    attribution: &RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
     renderer: &mut SiteRenderer,
 ) -> Option<AuditedRoute> {
@@ -569,7 +571,7 @@ fn audited_routes(
     target: FunctionId,
     provenance: EffectProvenance,
     is_opaque: impl Fn(FunctionId, &EffectProvenance) -> bool,
-    attribution: RouteAttribution<impl Fn(FunctionId) -> bool>,
+    attribution: &RouteAttribution<impl Fn(FunctionId) -> bool>,
     is_ignored_invocation: impl Fn(crate::trace::InvocationId) -> bool,
     renderer: &mut SiteRenderer,
     collect_all: bool,
@@ -1111,7 +1113,7 @@ fn justified_undocumented_invocation_findings(
                 root_function,
                 justified,
                 |function, path| policy.is_opaque_on_path(graph, function, path),
-                RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
+                &RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
                 |candidate| policy.is_ignored_invocation(candidate),
                 renderer,
             )
@@ -1130,7 +1132,7 @@ fn justified_undocumented_invocation_findings(
             owner,
             attribution.seed(graph, owner),
             |function, provenance| policy.is_opaque_on_path(graph, function, provenance),
-            attribution,
+            &attribution,
             |candidate| policy.is_ignored_invocation(candidate),
             renderer,
             true,
@@ -1202,7 +1204,7 @@ fn unresolved_call_target_findings(
 ) -> Vec<InterpretedFinding> {
     graph
         .source_sites()
-        .filter(|site| site.iter().any(|invocation| invocation.is_unresolved()))
+        .filter(|site| site.iter().any(Invocation::is_unresolved))
         .flat_map(|site| {
             let caller = site[0].caller();
             let partially_resolved = site
@@ -1227,7 +1229,7 @@ fn unresolved_call_target_findings(
                 caller,
                 attribution.seed(graph, caller),
                 |function, path: &EffectProvenance| policy.is_opaque_on_path(graph, function, path),
-                attribution,
+                &attribution,
                 |invocation| policy.is_ignored_invocation(invocation),
                 renderer,
                 true,
@@ -1238,7 +1240,7 @@ fn unresolved_call_target_findings(
             let mut seen_surfaces = BTreeSet::new();
             site.iter()
                 .filter(|invocation| !policy.is_ignored_invocation(invocation.id()))
-                .map(|invocation| invocation.edge())
+                .map(Invocation::edge)
                 .filter_map(|edge| unresolved_source_reason(edge).map(|reason| (edge, reason)))
                 .filter_map(|(edge, reason)| {
                     if reason == UnresolvedCallTargetReason::UnavailableBody
@@ -1400,12 +1402,12 @@ fn obligation_node_findings<C>(
         if let Some(edge) = supplier {
             let target = graph.invocation(edge).function_targets().next()?;
             let provider = renderer.render(artifact, graph, PropagatedSite { edge, target })?;
-            let mut supplied = Arc::clone(&provider.source);
-            let site = Arc::make_mut(&mut supplied);
+            let mut attributed_source = Arc::clone(&provider.source);
+            let site = Arc::make_mut(&mut attributed_source);
             site.target = source.target;
             site.target_path.clone_from(&source.target_path);
             site.kind = InterpretedSiteKind::CallbackSupplier;
-            *source = supplied;
+            *source = attributed_source;
         } else {
             Arc::make_mut(source).kind = InterpretedSiteKind::UnresolvedCallbackSupplier;
         }
@@ -1681,7 +1683,7 @@ fn missing_body_reasons(
                         caller,
                         provenance,
                         is_trusted,
-                        RouteAttribution::Coverage(is_trusted_body),
+                        &RouteAttribution::Coverage(is_trusted_body),
                         |_| false,
                         renderer,
                     )

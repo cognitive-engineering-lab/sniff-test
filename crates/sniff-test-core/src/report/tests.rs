@@ -643,7 +643,7 @@ fn ignored_caller_stops_both_concrete_and_documented_effects_at_the_function() {
             matches!(handled.site(), crate::trace::TerminationSite::Function(_))
                 && *handled.termination() == super::TrackedTermination::IgnoredBoundary
         })
-        .map(|handled| handled.origin())
+        .map(crate::trace::HandledTrace::origin)
         .collect();
     assert!(
         origins
@@ -874,7 +874,7 @@ fn contract_cycle_has_two_finite_invocation_origins() {
         .nodes()
         .filter_map(|node| match node.origin() {
             super::TrackedOrigin::DocumentedInvocation { invocation, .. } => Some(invocation),
-            _ => None,
+            super::TrackedOrigin::Concrete(_) => None,
         })
         .collect();
     assert_eq!(origins.len(), 2);
@@ -1704,8 +1704,8 @@ fn missing_body_targets(completeness: &DomainCompleteness) -> Vec<FunctionId> {
     completeness
         .reasons
         .iter()
-        .filter_map(|reason| match reason {
-            IncompleteReason::MissingBody { function, .. } => Some(*function),
+        .map(|reason| match reason {
+            IncompleteReason::MissingBody { function, .. } => *function,
         })
         .collect()
 }
@@ -2548,6 +2548,10 @@ fn sibling_obligation_artifact(root: FunctionId, wrapper: FunctionId) -> Artifac
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the graph fixture and its assertions together"
+)]
 fn sibling_obligations_retain_each_reportable_call_pair() {
     use crate::trace::RootRoutes;
 
@@ -3468,6 +3472,10 @@ fn trusted_boundary_filters_each_concrete_target_in_its_own_domain() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the graph fixture and its assertions together"
+)]
 fn report_root_does_not_owe_or_duplicate_effective_trait_contracts() {
     let implementation = stable_function(0);
     let declaration = stable_function(1);
@@ -4508,6 +4516,10 @@ fn const_invocations_propagate_concrete_effects_and_contracts() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the graph fixture and its assertions together"
+)]
 fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_routes() {
     use crate::artifact::InvocationGuarantee;
     use crate::trace::Propagation;
@@ -4753,6 +4765,10 @@ fn marker_ambiguity_compares_header_count_with_distinct_groups() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the graph fixture and its assertions together"
+)]
 fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
     use crate::effects::obligation::TrackedEffect;
     use crate::trace::RootRoutes;
@@ -4883,7 +4899,7 @@ fn documented_invocation_in_a_trusted_caller_uses_its_own_context() {
             origin_id,
             crate::effects::provenance::EffectProvenance::new(&graph, origin_id),
             |function, provenance| boundaries.is_opaque_on_path(&graph, function, provenance),
-            super::RouteAttribution::Definition(|function| {
+            &super::RouteAttribution::Definition(|function| {
                 boundaries.is_trusted_function(function)
             }),
             |_| false,
@@ -4933,6 +4949,10 @@ fn callable_shim_replaces_provenance_even_when_trusted() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the graph fixture and its assertions together"
+)]
 fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
     use crate::effects::obligation::TrackedEffect;
     use crate::effects::provenance::{EffectProvenance, EvidenceContext};
@@ -5100,7 +5120,7 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
                         instantiated,
                         EffectProvenance::new(&graph, source_id),
                         |f, p| boundaries.is_opaque_on_path(&graph, f, p),
-                        super::RouteAttribution::Definition(|f| boundaries.is_trusted_function(f)),
+                        &super::RouteAttribution::Definition(|f| boundaries.is_trusted_function(f)),
                         |_| false,
                         &mut super::SiteRenderer::default(),
                     );
@@ -5131,6 +5151,10 @@ fn instantiated_trusted_definitions_preserve_untrusted_effect_provenance() {
     }
 }
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the graph fixture and its assertions together"
+)]
 fn root_routes_keep_caller_occurrences_and_recursive_root_aliases() {
     use std::collections::BTreeSet;
 

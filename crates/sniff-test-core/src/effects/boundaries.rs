@@ -118,10 +118,10 @@ impl EffectBoundaries {
             trusted_definitions,
             ignored_definitions,
             trusted_contexts,
-            ignored_functions,
             trusted_functions,
-            ignored_invocations,
+            ignored_functions,
             trusted_coverage_bodies,
+            ignored_invocations,
         }
     }
 

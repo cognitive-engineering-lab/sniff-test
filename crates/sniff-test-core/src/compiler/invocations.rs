@@ -81,6 +81,7 @@ impl Invocation {
         self.provenance.callback.is_some()
     }
 
+    #[must_use]
     pub fn edge(&self) -> &CallFact {
         &self.edge
     }
@@ -261,7 +262,7 @@ impl InvocationGraph {
         self.local_marker_ranges.get(&site)
     }
 
-    /// The context that owns execution of this body, independent of its DefId.
+    /// The context that owns execution of this body, independent of its `DefId`.
     #[must_use]
     pub fn body_context(&self, function: FunctionId) -> u64 {
         self.body_contexts[function.index()]
@@ -608,6 +609,7 @@ impl InvocationGraph {
 
     /// A source site guarantees a protocol only when every route to this
     /// concrete body supplies it.
+    #[must_use]
     pub fn invocation_guarantees(
         &self,
         invocation: InvocationId,

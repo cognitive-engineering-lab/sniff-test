@@ -215,7 +215,12 @@ impl<'tcx> BodyEdgeCollector<'tcx> {
             }) => {}
             Some(glue) => self.emit_instance(glue, ReachabilityEdgeKind::Drop, span),
             None => {
-                self.emit_indirect_with_callable(dropped_ty, ReachabilityEdgeKind::Drop, span, None)
+                self.emit_indirect_with_callable(
+                    dropped_ty,
+                    ReachabilityEdgeKind::Drop,
+                    span,
+                    None,
+                );
             }
         }
     }

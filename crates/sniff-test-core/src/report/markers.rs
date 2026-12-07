@@ -312,9 +312,9 @@ pub(super) fn collect_marker_claims(
     // A root sees either zero groups or the one group justified by this comment.
     claims.retain(|annotation, groups| {
         groups.len() != 1
-            || !annotations
+            || annotations
                 .site_comment(*annotation)
-                .is_some_and(|comment| comment.justification_count() == 1)
+                .is_none_or(|comment| comment.justification_count() != 1)
     });
     for groups in claims.values_mut() {
         for witnesses in groups.values_mut() {
@@ -353,77 +353,15 @@ fn marker_projection(
     witness: MarkerWitness,
     renderer: &mut SiteRenderer,
 ) -> Option<MarkerProjection> {
-    let (function, mut route) = match &witness {
-        MarkerWitness::Concrete {
-            effect,
-            origin,
-            site,
-        } => match site {
-            MarkerTraceSite::Source => {
-                let policy = tracked_effects.get(effect)?.boundaries();
-                let endpoint = concrete_source_owner(graph, *origin)?;
-                let route = audited_path_from_root(
-                    artifact,
-                    graph,
-                    root_function,
-                    endpoint,
-                    |function, path: &EffectProvenance| {
-                        policy.is_opaque_on_path(graph, function, path)
-                    },
-                    RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
-                    |invocation| policy.is_ignored_invocation(invocation),
-                    renderer,
-                )?;
-                (graph.stable_function(endpoint), route)
-            }
-            MarkerTraceSite::Invocation {
-                invocation,
-                node,
-                call,
-            } => {
-                let policy = tracked_effects.get(effect)?.boundaries();
-                let effect_trace = traces.get(effect)?;
-                marker_invocation_projection(
-                    artifact,
-                    graph,
-                    effect_trace,
-                    root_function,
-                    *invocation,
-                    MarkerContext::Node(*node),
-                    *call,
-                    renderer,
-                    MarkerTraversalPolicy {
-                        provenance: effect_trace.node(*node)?.state().provenance().clone(),
-                        is_opaque: |function, path: &EffectProvenance| {
-                            policy.is_opaque_on_path(graph, function, path)
-                        },
-                        is_trusted_definition: |function| policy.is_trusted_function(function),
-                        is_ignored_invocation: |candidate| policy.is_ignored_invocation(candidate),
-                    },
-                )?
-            }
-        },
-        MarkerWitness::Obligation {
-            source: _,
-            call,
-            effect,
-            invocation,
-            context,
-        } => {
-            let tracked = tracked_effects.get(effect)?;
-            obligation_marker_projection(
-                artifact,
-                graph,
-                tracked.boundaries(),
-                traces.get(effect)?,
-                root_function,
-                *invocation,
-                *context,
-                *call,
-                renderer,
-            )?
-        }
-    };
+    let (function, mut route) = marker_route(
+        artifact,
+        graph,
+        tracked_effects,
+        traces,
+        root_function,
+        &witness,
+        renderer,
+    )?;
     let (effect, operation, origin_range, contract) = match witness {
         MarkerWitness::Concrete { effect, origin, .. } => {
             let (range, operation) = concrete_effects
@@ -482,6 +420,91 @@ fn marker_projection(
         function,
         function_path: display_path(artifact, function),
         route,
+    })
+}
+
+fn marker_route(
+    artifact: &ArtifactFacts,
+    graph: &InvocationGraph,
+    tracked_effects: &BTreeMap<
+        EffectKey,
+        TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
+    >,
+    traces: &BTreeMap<EffectKey, EffectTrace>,
+    root_function: FunctionId,
+    witness: &MarkerWitness,
+    renderer: &mut SiteRenderer,
+) -> Option<(StableFunctionId, AuditedRoute)> {
+    Some(match witness {
+        MarkerWitness::Concrete {
+            effect,
+            origin,
+            site,
+        } => match site {
+            MarkerTraceSite::Source => {
+                let policy = tracked_effects.get(effect)?.boundaries();
+                let endpoint = concrete_source_owner(graph, *origin)?;
+                let route = audited_path_from_root(
+                    artifact,
+                    graph,
+                    root_function,
+                    endpoint,
+                    |function, path: &EffectProvenance| {
+                        policy.is_opaque_on_path(graph, function, path)
+                    },
+                    &RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
+                    |invocation| policy.is_ignored_invocation(invocation),
+                    renderer,
+                )?;
+                (graph.stable_function(endpoint), route)
+            }
+            MarkerTraceSite::Invocation {
+                invocation,
+                node,
+                call,
+            } => {
+                let policy = tracked_effects.get(effect)?.boundaries();
+                let effect_trace = traces.get(effect)?;
+                marker_invocation_projection(
+                    artifact,
+                    graph,
+                    effect_trace,
+                    root_function,
+                    *invocation,
+                    MarkerContext::Node(*node),
+                    *call,
+                    renderer,
+                    MarkerTraversalPolicy {
+                        provenance: effect_trace.node(*node)?.state().provenance().clone(),
+                        is_opaque: |function, path: &EffectProvenance| {
+                            policy.is_opaque_on_path(graph, function, path)
+                        },
+                        is_trusted_definition: |function| policy.is_trusted_function(function),
+                        is_ignored_invocation: |candidate| policy.is_ignored_invocation(candidate),
+                    },
+                )?
+            }
+        },
+        MarkerWitness::Obligation {
+            source: _,
+            call,
+            effect,
+            invocation,
+            context,
+        } => {
+            let tracked = tracked_effects.get(effect)?;
+            obligation_marker_projection(
+                artifact,
+                graph,
+                tracked.boundaries(),
+                traces.get(effect)?,
+                root_function,
+                *invocation,
+                *context,
+                *call,
+                renderer,
+            )?
+        }
     })
 }
 
@@ -581,7 +604,7 @@ fn marker_invocation_projection(
         function,
         provenance,
         policy.is_opaque,
-        RouteAttribution::Definition(policy.is_trusted_definition),
+        &RouteAttribution::Definition(policy.is_trusted_definition),
         policy.is_ignored_invocation,
         renderer,
     )?;

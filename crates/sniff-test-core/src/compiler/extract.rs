@@ -503,7 +503,8 @@ fn callback_facts<'tcx>(
                 _ => return None,
             };
             Some(CallableArgument {
-                callee_parameter: index as u32,
+                callee_parameter: u32::try_from(index)
+                    .expect("rustc generic parameter indices fit in u32"),
                 caller_parameter,
             })
         })
@@ -559,7 +560,7 @@ fn drop_glue_owner(instance: Instance<'_>) -> Option<DefId> {
     };
     // Attribute named glue to the dropped type. Effects from any consumer
     // destructors still carry the provenance of the implementations reached.
-    Some(match ty.map(|ty| ty.kind()) {
+    Some(match ty.map(rustc_middle::ty::Ty::kind) {
         Some(TyKind::Adt(def, _)) => def.did(),
         Some(
             TyKind::Closure(owner, _)

@@ -245,21 +245,7 @@ fn adapt_finding(
         .sink
         .as_ref()
         .and_then(|site| sources.resolve(site.source_range.as_ref()).0);
-    if matches!(
-        finding.kind,
-        InterpretedFindingKind::UnresolvedCallTarget { .. }
-            | InterpretedFindingKind::UndocumentedInvocation { .. }
-    ) {
-        if let Some(site) = sink.filter(|span| Some(*span) != effect_span) {
-            diagnostic.messages.push(DiagnosticMessage::SpanNote(
-                site,
-                format!(
-                    "`{}` reaches this call here",
-                    compact_function_name(&root.path)
-                ),
-            ));
-        }
-    }
+    add_sink_note(&mut diagnostic, root, finding, sink, effect_span);
     let justification_marker = decorate_finding(
         sources,
         &mut diagnostic,
@@ -303,6 +289,29 @@ fn adapt_finding(
         source_order_range.and_then(|range| sources.source_file(range)),
         source_order_range,
     )
+}
+
+fn add_sink_note(
+    diagnostic: &mut FindingDiagnostic,
+    root: &InterpretationRoot,
+    finding: &InterpretedFinding,
+    sink: Option<Span>,
+    effect_span: Option<Span>,
+) {
+    if matches!(
+        finding.kind,
+        InterpretedFindingKind::UnresolvedCallTarget { .. }
+            | InterpretedFindingKind::UndocumentedInvocation { .. }
+    ) && let Some(site) = sink.filter(|span| Some(*span) != effect_span)
+    {
+        diagnostic.messages.push(DiagnosticMessage::SpanNote(
+            site,
+            format!(
+                "`{}` reaches this call here",
+                compact_function_name(&root.path)
+            ),
+        ));
+    }
 }
 
 fn public_function_path(finding: &InterpretedFinding) -> Option<String> {
@@ -977,7 +986,9 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 format!("effect {number} comes from")
             };
             if span.is_none() {
-                note.push_str(&format!(" `{}`", site.description));
+                note.push_str(" `");
+                note.push_str(&site.description);
+                note.push('`');
             }
             add_effect_note(self.diagnostic, span, note);
             if let Some(target) = &site.callee_contract {

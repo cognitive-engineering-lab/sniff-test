@@ -171,7 +171,7 @@ fn try_driver_main() -> Result<ExitCode> {
         let mut args: SniffTestArgs = serde_json::from_str(&source)
             .with_context(|| format!("failed to decode {SNIFF_TEST_ARGS_ENV}"))?;
         args.under_cargo = true;
-        return run_driver(&compiler_args, args);
+        return Ok(run_driver(&compiler_args, args));
     }
 
     let binary = original_args[0].clone();
@@ -190,7 +190,7 @@ fn try_driver_main() -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    run_driver(&compiler_args, args)
+    Ok(run_driver(&compiler_args, args))
 }
 
 fn direct_args(mut args: SniffTestArgs) -> Result<SniffTestArgs> {
@@ -210,7 +210,7 @@ fn direct_args(mut args: SniffTestArgs) -> Result<SniffTestArgs> {
     Ok(args)
 }
 
-fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> Result<ExitCode> {
+fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> ExitCode {
     let mut compiler_args = compiler_args.to_owned();
     if !compiler_args
         .windows(2)
@@ -233,7 +233,7 @@ fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> Result<ExitCode>
         compiler_args.push(String::from("-Zno-steal-thir"));
     }
     let Ok(config) = load_config(&args) else {
-        return Ok(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     };
     if !args.under_cargo {
         config.emit_warnings(&args.manifest_path());
@@ -248,9 +248,9 @@ fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> Result<ExitCode>
     // Fatal compile errors unwind with `FatalErrorMarker`; catching them here
     // turns that into rustc's ordinary exit status, matching the direct-mode
     // help text.
-    Ok(rustc_driver::catch_with_exit_code(|| {
+    rustc_driver::catch_with_exit_code(|| {
         rustc_driver::run_compiler(&compiler_args, &mut callbacks);
-    }))
+    })
 }
 
 pub(crate) fn driver_path() -> Result<std::path::PathBuf> {

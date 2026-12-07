@@ -138,7 +138,7 @@ impl SniffTestConfig {
                 ConfigError::Parse {
                     path: path.to_owned(),
                     input: source,
-                    source: error,
+                    source: Box::new(error),
                 }
             })?;
         let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
@@ -279,7 +279,7 @@ impl ContractsConfig {
                     ConfigError::OverrideParse {
                         path: path.clone(),
                         input: source,
-                        source: error,
+                        source: Box::new(error),
                     }
                 })?;
             let file_entries = override_file
@@ -883,7 +883,7 @@ pub enum ConfigError {
     Parse {
         path: PathBuf,
         input: String,
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
     OverrideIo {
         path: PathBuf,
@@ -892,7 +892,7 @@ pub enum ConfigError {
     OverrideParse {
         path: PathBuf,
         input: String,
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
     OverrideGlob {
         path: PathBuf,
@@ -937,6 +937,7 @@ impl std::error::Error for ContractSourceOverrideError {
 }
 
 impl ConfigError {
+    #[must_use]
     pub fn help(&self) -> Option<&'static str> {
         let Self::Parse { source, .. } = self else {
             return None;
@@ -993,7 +994,9 @@ impl std::error::Error for ConfigError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io { source, .. } | Self::OverrideIo { source, .. } => Some(source),
-            Self::Parse { source, .. } | Self::OverrideParse { source, .. } => Some(source),
+            Self::Parse { source, .. } | Self::OverrideParse { source, .. } => {
+                Some(source.as_ref())
+            }
             Self::OverrideGlob { source, .. } => Some(source),
             Self::OverrideSource { source, .. } => Some(source),
         }
@@ -1079,7 +1082,7 @@ mod tests {
                 ConfigError::Parse {
                     path: path.clone(),
                     input: "invalid = [".into(),
-                    source: manifest_parse,
+                    source: Box::new(manifest_parse),
                 },
                 "failed to parse sniff-test.toml",
                 manifest_parse_message,
@@ -1099,7 +1102,7 @@ mod tests {
                 ConfigError::OverrideParse {
                     path: path.clone(),
                     input: "overrides = [".into(),
-                    source: override_parse,
+                    source: Box::new(override_parse),
                 },
                 "failed to parse contract override file sniff-test.toml",
                 override_parse_message,
