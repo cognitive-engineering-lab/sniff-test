@@ -1,0 +1,9 @@
+[analysis]
+report-roots = [
+    "ambiguous_markers::marked_panic_branches",
+    "ambiguous_markers::unmarked_panic_branches",
+]
+
+[panic.lints]
+ambiguous-marker = "deny"
+invocation = "deny"

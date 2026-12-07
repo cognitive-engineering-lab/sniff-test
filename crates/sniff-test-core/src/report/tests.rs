@@ -2354,8 +2354,8 @@ fn grouped_panic_marker_ambiguity_uses_the_actual_sink_branch() {
         ambiguity.kind,
         InterpretedFindingKind::AmbiguousMarker {
             justification_count: 1,
-            effect_count: 2
-        }
+            ref effects
+        } if effects.len() == 2
     ));
     let source = ambiguity.sites.source.as_ref().expect("source trace step");
 
@@ -2446,8 +2446,8 @@ fn grouped_safety_marker_uses_actual_branch_group_and_source_trace() {
         ambiguity.kind,
         InterpretedFindingKind::AmbiguousMarker {
             justification_count: 1,
-            effect_count: 2
-        }
+            ref effects
+        } if effects.len() == 2
     ));
     let source = ambiguity.sites.source.as_ref().expect("source trace step");
 
@@ -2948,10 +2948,10 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
         [InterpretedFinding {
             kind: InterpretedFindingKind::AmbiguousMarker {
                 justification_count: 1,
-                effect_count: 2
+                effects
             },
             ..
-        }]
+        }] if effects.len() == 2
     ));
 }
 
@@ -3032,8 +3032,8 @@ fn trusted_safety_boundary_hides_internal_marker_ambiguity_but_exports_its_contr
             finding.kind,
             InterpretedFindingKind::AmbiguousMarker {
                 justification_count: 1,
-                effect_count: 2
-            }
+                ref effects
+            } if effects.len() == 2
         )
     }));
 
@@ -4328,8 +4328,8 @@ fn allowed_marker_ambiguity_preserves_other_effects_and_obligations() {
                 finding.kind,
                 InterpretedFindingKind::AmbiguousMarker {
                     justification_count: 1,
-                    effect_count: 2
-                }
+                    ref effects
+                } if effects.len() == 2
             ))
             .count(),
         2
@@ -4673,8 +4673,8 @@ fn marker_ambiguity_counts_only_groups_visible_from_each_root() {
         outer_findings[0].kind,
         InterpretedFindingKind::AmbiguousMarker {
             justification_count: 1,
-            effect_count: 2
-        }
+            ref effects
+        } if effects.len() == 2
     ));
     assert_eq!(
         outer_findings[0].sites.source.as_ref().unwrap().caller,
@@ -4734,8 +4734,8 @@ fn marker_ambiguity_compares_header_count_with_distinct_groups() {
                 .filter_map(|finding| match finding.kind {
                     InterpretedFindingKind::AmbiguousMarker {
                         justification_count,
-                        effect_count,
-                    } => Some((justification_count, effect_count)),
+                        ref effects,
+                    } => Some((justification_count, effects.len())),
                     _ => None,
                 })
                 .collect::<Vec<_>>();

@@ -76,3 +76,19 @@ pub fn marked_path_to_shared_sources() {
 pub fn unmarked_path_to_shared_sources() {
     shared_documented_sources();
 }
+
+fn panic_in_either_branch(first: bool) {
+    if first {
+        panic!("panic2");
+    }
+    panic!("boom");
+}
+
+pub fn marked_panic_branches(first: bool) {
+    // PANIC: the caller accepts either panic.
+    panic_in_either_branch(first);
+}
+
+pub fn unmarked_panic_branches(first: bool) {
+    panic_in_either_branch(first);
+}

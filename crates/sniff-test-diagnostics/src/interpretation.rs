@@ -17,9 +17,9 @@ use sniff_test_core::effects::{Effect, EffectMetadata};
 use sniff_test_core::namespace::canonical_namespace;
 use sniff_test_core::report::{EffectReportError, trace_selected_workspace};
 use sniff_test_core::report_model::{
-    EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedFinding,
-    InterpretedFindingKind, InterpretedSiteKind, RootInterpretation, UnresolvedCallCoverage,
-    UnresolvedCallMechanism, UnresolvedCallSite,
+    EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedCallee,
+    InterpretedFinding, InterpretedFindingKind, InterpretedSiteKind, MarkerEffectSite,
+    RootInterpretation, UnresolvedCallCoverage, UnresolvedCallMechanism, UnresolvedCallSite,
 };
 use sniff_test_core::report_roots::ReportRoot;
 use sniff_test_core::source_overrides::{ContractSourceArtifact, resolve_source_overrides};
@@ -423,9 +423,9 @@ fn finding_description(
         }
         InterpretedFindingKind::AmbiguousMarker {
             justification_count,
-            effect_count,
+            effects,
         } => {
-            let subject = marker_count_description(effect, *justification_count, *effect_count);
+            let subject = marker_count_description(effect, *justification_count, effects.len());
             (
                 class(None),
                 subject.clone(),
@@ -675,11 +675,13 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 .push(DiagnosticMessage::SpanLabel(span, String::from(label)));
         }
         self.add_source_locations(effect);
-        if contract {
+        if contract && let Some(target) = &self.finding.callee {
             add_contract_note(
                 self.sources,
                 self.diagnostic,
-                self.finding,
+                target,
+                self.finding.contract_source_range.as_ref(),
+                &self.finding.requirements,
                 effect.obligation,
             );
         }
@@ -937,14 +939,33 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         &mut self,
         effect: &EffectMetadata,
         justification_count: usize,
-        effect_count: usize,
+        effects: &[MarkerEffectSite],
     ) {
         self.diagnostic
             .messages
-            .push(DiagnosticMessage::Note(format!(
-                "this marker has {justification_count} justification for {effect_count} {} effect",
-                effect.key.as_str()
+            .push(DiagnosticMessage::Note(marker_count_description(
+                effect,
+                justification_count,
+                effects.len(),
             )));
+        for (index, site) in effects.iter().enumerate() {
+            let span = self.sources.resolve(site.source_range.as_ref()).0;
+            let mut note = format!("effect {} comes from", index + 1);
+            if span.is_none() {
+                note.push_str(&format!(" `{}`", site.description));
+            }
+            add_effect_note(self.diagnostic, span, note);
+            if let Some(target) = &site.callee_contract {
+                add_contract_note(
+                    self.sources,
+                    self.diagnostic,
+                    target,
+                    site.contract_source_range.as_ref(),
+                    &[],
+                    effect.obligation,
+                );
+            }
+        }
         self.diagnostic
             .messages
             .push(DiagnosticMessage::Help(String::from(
@@ -1012,9 +1033,9 @@ fn decorate_finding(
         }
         InterpretedFindingKind::AmbiguousMarker {
             justification_count,
-            effect_count,
+            effects,
         } => {
-            writer.ambiguous_marker(effect, *justification_count, *effect_count);
+            writer.ambiguous_marker(effect, *justification_count, effects);
         }
     }
     writer.justification_marker
@@ -1110,12 +1131,11 @@ fn is_unjustified_dependency_effect(owner: &FindingOwner, evidence: SourceEviden
 fn add_contract_note(
     sources: &SourceResolver<'_, '_>,
     diagnostic: &mut FindingDiagnostic,
-    finding: &InterpretedFinding,
+    target: &InterpretedCallee,
+    contract_range: Option<&SourceRangeFact>,
+    requirements: &[ContractRequirementFact],
     heading: &str,
 ) {
-    let Some(target) = &finding.callee else {
-        return;
-    };
     let note = format!(
         "`{}` has documented `# {heading}` obligation",
         compact_function_name(&target.path)
@@ -1123,13 +1143,8 @@ fn add_contract_note(
     let invoked_span = target
         .function
         .and_then(|function| sources.function_span(function));
-    let declaration_span = sources
-        .resolve(finding.contract_source_range.as_ref())
-        .0
-        .or(invoked_span);
-    let declaration_file = finding
-        .contract_source_range
-        .as_ref()
+    let declaration_span = sources.resolve(contract_range).0.or(invoked_span);
+    let declaration_file = contract_range
         .and_then(|range| sources.source_file(range))
         .map(|file| Path::new(&file.filename));
     match declaration_span
@@ -1175,8 +1190,7 @@ fn add_contract_note(
         }
         None => {
             if let Some(span) = invoked_span.or(declaration_span).or_else(|| {
-                finding
-                    .requirements
+                requirements
                     .first()
                     .and_then(|requirement| sources.resolve(requirement.source_range.as_ref()).0)
             }) {

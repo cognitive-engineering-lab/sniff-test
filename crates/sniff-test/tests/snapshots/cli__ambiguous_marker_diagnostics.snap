@@ -25,7 +25,35 @@ error: [sniff-test::panic::ambiguous-marker] function `marked_path_to_shared_sou
 73 | |     shared_documented_sources();
    | |_^
    |
-   = note: this marker has 1 justification for 2 panic effect
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:67:5
+   |
+67 |     first_documented_source();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `first_documented_source` has documented `# Panics` obligation
+  --> src/lib.rs:56:5
+   |
+56 |   /// # Panics
+   |  _____^
+57 | | ///
+58 | | /// This fixture contract represents the first independent effect source.
+59 | | pub fn first_documented_source() {}
+   | |________________________________^
+note: effect 2 comes from
+  --> src/lib.rs:68:5
+   |
+68 |     second_documented_source();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `second_documented_source` has documented `# Panics` obligation
+  --> src/lib.rs:61:5
+   |
+61 |   /// # Panics
+   |  _____^
+62 | | ///
+63 | | /// This fixture contract represents the second independent effect source.
+64 | | pub fn second_documented_source() {}
+   | |_________________________________^
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
 error: [sniff-test::panic::ambiguous-marker] function `marker_covers_documented_call_and_sink` has an ambiguous `// PANIC:` marker
@@ -35,7 +63,35 @@ error: [sniff-test::panic::ambiguous-marker] function `marker_covers_documented_
 48 | |         call_documented_and_sink!()
    | |_^
    |
-   = note: this marker has 1 justification for 2 panic effect
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:40:17
+   |
+40 |         let _ = ratio(1, 1);
+   |                 ^^^^^^^^^^^
+note: `ratio` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | ///
+ 3 | | /// Panics when `denominator` is zero.
+ 4 | | pub fn ratio(total: usize, denominator: usize) -> usize {
+   | |_______________________________________________________^
+note: effect 2 comes from
+  --> src/lib.rs:41:9
+   |
+41 |         configured_sink();
+   |         ^^^^^^^^^^^^^^^^^
+note: `configured_sink` has documented `# Panics` obligation
+  --> src/lib.rs:33:5
+   |
+33 |   /// # Panics
+   |  _____^
+34 | | ///
+35 | | /// This fixture call has an independent panic obligation.
+36 | | pub fn configured_sink() {}
+   | |________________________^
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
 error: function `shared_block_marker` may have panic effect

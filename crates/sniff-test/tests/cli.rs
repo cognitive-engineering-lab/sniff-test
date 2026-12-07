@@ -637,6 +637,9 @@ cli_cases! {
     }
     "ambiguous_markers" => {
         ambiguous_marker_diagnostics => Case::new().denied();
+        ambiguous_marker_macro_call_sites => Case::new()
+            .args(&["--manifest", "macro-call-sites.toml"])
+            .denied();
     }
     "ambiguous_safety" => {
         ambiguous_safety_diagnostics => Case::new().denied();

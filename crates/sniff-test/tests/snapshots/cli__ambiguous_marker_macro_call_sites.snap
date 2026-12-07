@@ -1,0 +1,62 @@
+---
+source: crates/sniff-test/tests/cli.rs
+expression: snapshot
+---
+exit: 101
+stdout:
+<empty>
+stderr:
+    Checking ambiguous-markers v0.1.0 ([FIXTURE])
+error: [sniff-test::panic::ambiguous-marker] function `marked_panic_branches` has an ambiguous `// PANIC:` marker
+  --> src/lib.rs:88:1
+   |
+88 | /     // PANIC: the caller accepts either panic.
+89 | |     panic_in_either_branch(first);
+   | |_^
+   |
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:82:9
+   |
+82 |         panic!("panic2");
+   |         ^^^^^^^^^^^^^^^^
+note: effect 2 comes from
+  --> src/lib.rs:84:5
+   |
+84 |     panic!("boom");
+   |     ^^^^^^^^^^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: function `unmarked_panic_branches` may have panic effect
+  --> src/lib.rs:92:1
+   |
+92 | pub fn unmarked_panic_branches(first: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+93 |     panic_in_either_branch(first);
+   |     ----------------------------- this may have panic effect
+   |
+note: `unmarked_panic_branches` reaches `panic_fmt` here
+  --> src/lib.rs:82:9
+   |
+82 |         panic!("panic2");
+   |         ^^^^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `unmarked_panic_branches` can have panic effect, add a `# Panics` section
+
+error: function `unmarked_panic_branches` may have panic effect
+  --> src/lib.rs:92:1
+   |
+92 | pub fn unmarked_panic_branches(first: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+93 |     panic_in_either_branch(first);
+   |     ----------------------------- this may have panic effect
+   |
+note: `unmarked_panic_branches` reaches `panic_fmt` here
+  --> src/lib.rs:84:5
+   |
+84 |     panic!("boom");
+   |     ^^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `unmarked_panic_branches` can have panic effect, add a `# Panics` section
+
+error: could not compile `ambiguous-markers` (lib) due to 3 previous errors

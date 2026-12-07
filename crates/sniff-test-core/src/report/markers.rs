@@ -1,19 +1,24 @@
 //! Marker claim grouping and ambiguity projection.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::artifact::CallId;
 use crate::trace::{EffectTrace, FunctionId, TerminationSite, TraceNodeId};
 
 use crate::annotations::{AnnotationId, AnnotationIndex};
 use crate::artifact::CallFact;
-use crate::artifact::{ArtifactFacts, EffectId, EffectKey, FunctionId as StableFunctionId};
+use crate::artifact::{
+    ArtifactFacts, EffectId, EffectKey, FunctionId as StableFunctionId, SourceRangeFact,
+};
 use crate::compiler::invocations::InvocationGraph;
 use crate::effects::EffectMetadata;
 use crate::effects::concrete::ConcreteSource;
 use crate::effects::obligation::{MarkerContext, TrackedEffect, TrackedOrigin, TrackedTermination};
 use crate::effects::provenance::EffectProvenance;
-use crate::report_model::{InterpretedFinding, InterpretedFindingKind, InterpretedSites};
+use crate::report_model::{
+    InterpretedCallee, InterpretedFinding, InterpretedFindingKind, InterpretedSites,
+    MarkerEffectSite,
+};
 
 use super::{
     AuditedRoute, RouteAttribution, SiteRenderer, audited_path_from_root, display_path,
@@ -83,6 +88,7 @@ pub(super) type MarkerClaims =
     BTreeMap<AnnotationId, BTreeMap<MarkerEffectGroup, Vec<MarkerWitness>>>;
 
 struct MarkerProjection {
+    evidence: MarkerEffectSite,
     function: StableFunctionId,
     function_path: String,
     route: AuditedRoute,
@@ -110,7 +116,7 @@ pub(super) fn marker_ambiguities(
             if groups.is_empty() {
                 return None;
             }
-            let projections = groups
+            let mut projections = groups
                 .iter()
                 .filter(|(group, _)| metadata.iter().any(|effect| effect.key == group.effect))
                 .filter_map(|(_, witnesses)| {
@@ -121,6 +127,7 @@ pub(super) fn marker_ambiguities(
                             marker_projection(
                                 artifact,
                                 graph,
+                                annotations,
                                 concrete_effects,
                                 tracked_effects,
                                 traces,
@@ -129,7 +136,14 @@ pub(super) fn marker_ambiguities(
                                 renderer,
                             )
                         })
-                        .min_by(marker_projection_order)
+                        .min_by(|a, b| {
+                            marker_projection_order(a, b).then_with(|| {
+                                b.evidence
+                                    .callee_contract
+                                    .is_some()
+                                    .cmp(&a.evidence.callee_contract.is_some())
+                            })
+                        })
                 })
                 .collect::<Vec<_>>();
             if projections.is_empty() {
@@ -141,7 +155,20 @@ pub(super) fn marker_ambiguities(
             if justification_count == effect_count {
                 return None;
             }
-            let representative = projections.into_iter().min_by(marker_projection_order)?;
+            let representative = projections
+                .iter()
+                .min_by(|a, b| marker_projection_order(a, b))?;
+            let function = representative.function;
+            let function_path = representative.function_path.clone();
+            let sites = representative.route.sites.clone();
+            distinguish_shared_call_sites(&mut projections);
+            projections.sort_by_key(|p| {
+                p.evidence
+                    .source_range
+                    .as_ref()
+                    .map(|r| (r.file.clone(), r.byte_start, r.byte_end))
+            });
+            let effects = projections.into_iter().map(|p| p.evidence).collect();
             Some(InterpretedFinding {
                 effect: metadata
                     .iter()
@@ -149,20 +176,53 @@ pub(super) fn marker_ambiguities(
                     .clone(),
                 kind: InterpretedFindingKind::AmbiguousMarker {
                     justification_count,
-                    effect_count,
+                    effects,
                 },
-                function: representative.function,
-                function_path: representative.function_path,
+                function,
+                function_path,
                 callee: None,
                 source_range: comment.source_range().cloned(),
                 contract_source_range: None,
                 marker_evidence: None,
-                sites: representative.route.sites,
+                sites,
                 missing_requirements: Vec::new(),
                 requirements: Vec::new(),
             })
         })
         .collect()
+}
+
+/// Distinct effects inside a macro can share its outer invocation span.
+fn distinguish_shared_call_sites(projections: &mut [MarkerProjection]) {
+    let mut expansions = HashMap::<_, HashSet<_>>::new();
+    for projection in projections.iter() {
+        if let Some(range) = &projection.evidence.source_range
+            && let Some(expanded) = projection
+                .route
+                .sites
+                .source
+                .as_ref()
+                .and_then(|site| site.source_range.clone())
+        {
+            expansions
+                .entry(range.clone())
+                .or_default()
+                .insert(expanded);
+        }
+    }
+    for projection in projections {
+        let evidence = &mut projection.evidence;
+        if evidence
+            .source_range
+            .as_ref()
+            .and_then(|range| expansions.get(range))
+            .is_some_and(|ranges| ranges.len() > 1)
+            && let Some(site) = &projection.route.sites.source
+            && let Some(expanded) = &site.source_range
+        {
+            evidence.source_range = Some(expanded.clone());
+        }
+    }
 }
 
 pub(super) fn collect_marker_claims(
@@ -282,6 +342,7 @@ fn marker_projection_order(
 fn marker_projection(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
+    annotations: &AnnotationIndex,
     concrete_effects: &BTreeMap<EffectKey, crate::effects::concrete::ConcreteEffect<'_>>,
     tracked_effects: &BTreeMap<
         EffectKey,
@@ -363,12 +424,49 @@ fn marker_projection(
             )?
         }
     };
-    if let MarkerWitness::Concrete { effect, origin, .. } = witness
-        && let Some(concrete) = concrete_effects.get(&effect)
-    {
-        set_concrete_source(artifact, graph, concrete, origin, &mut route.sites);
-    }
+    let (origin_range, contract) = match witness {
+        MarkerWitness::Concrete { effect, origin, .. } => {
+            let range = concrete_effects.get(&effect).and_then(|concrete| {
+                set_concrete_source(artifact, graph, concrete, origin, &mut route.sites)
+            });
+            (range, None)
+        }
+        MarkerWitness::Obligation {
+            effect, context, ..
+        } => {
+            let contract = match context {
+                MarkerContext::OriginatingCall { target } => {
+                    annotations.effective_contract(graph, target, &effect)
+                }
+                MarkerContext::Node(node) => traces
+                    .get(&effect)
+                    .and_then(|trace| trace.node(node))
+                    .and_then(|node| node.state().contract())
+                    .and_then(|id| annotations.contract(id.annotation())),
+            };
+            (None, contract)
+        }
+    };
+    let site = route.sites.source.as_deref();
+    let description = site
+        .and_then(|site| site.target_path.clone())
+        .unwrap_or_else(|| display_path(artifact, function));
+    let evidence = MarkerEffectSite {
+        source_range: origin_range.or_else(|| site.and_then(|site| site.source_range.clone())),
+        description,
+        callee_contract: contract.map(|contract| {
+            let target = site
+                .and_then(|site| site.target)
+                .unwrap_or(contract.owner());
+            InterpretedCallee {
+                function: Some(target),
+                path: display_path(artifact, target),
+            }
+        }),
+        contract_source_range: contract.and_then(|contract| contract.source_range().cloned()),
+    };
     Some(MarkerProjection {
+        evidence,
         function,
         function_path: display_path(artifact, function),
         route,
@@ -630,23 +728,24 @@ fn concrete_source_owner(graph: &InvocationGraph, origin: ConcreteSource) -> Opt
     }
 }
 
+/// Set the trace endpoint and return the origin range used by ordinary findings.
 fn set_concrete_source(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     concrete: &crate::effects::concrete::ConcreteEffect<'_>,
     origin: ConcreteSource,
     sites: &mut InterpretedSites,
-) {
+) -> Option<SourceRangeFact> {
     match origin {
         ConcreteSource::Invocation { invocation } => {
-            if let Some(source) = concrete.invocation_source(invocation) {
-                set_invocation_source(artifact, graph, invocation, source, sites);
-            }
+            let source = concrete.invocation_source(invocation)?;
+            set_invocation_source(artifact, graph, invocation, source, sites);
+            source.source_range.clone()
         }
         ConcreteSource::Effect { owner, effect } => {
-            if let Some((body, fact)) = effect_fact(artifact, owner, effect) {
-                set_effect_source(body, fact, sites);
-            }
+            let (body, fact) = effect_fact(artifact, owner, effect)?;
+            set_effect_source(body, fact, sites);
+            fact.source_range.clone()
         }
     }
 }

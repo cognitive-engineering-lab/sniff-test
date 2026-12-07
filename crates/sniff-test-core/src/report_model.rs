@@ -61,10 +61,18 @@ pub struct InterpretedFinding {
     pub requirements: Vec<ContractRequirementFact>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct InterpretedCallee {
     pub function: Option<FunctionId>,
     pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MarkerEffectSite {
+    pub source_range: Option<SourceRangeFact>,
+    pub description: String,
+    pub callee_contract: Option<InterpretedCallee>,
+    pub contract_source_range: Option<SourceRangeFact>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -152,7 +160,7 @@ pub enum InterpretedFindingKind {
     },
     AmbiguousMarker {
         justification_count: usize,
-        effect_count: usize,
+        effects: Vec<MarkerEffectSite>,
     },
 }
 
