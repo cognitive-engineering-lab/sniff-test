@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "macro_expansion::macro_wrapped",
+    "justification-span": "src/lib.rs:14:5: 14:25",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

@@ -9,6 +9,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "function_item_trust_app::direct_function_item_from_untrusted_consumer",
+    "justification-span": "src/lib.rs:4:5: 4:28",
     "kind": "effect",
     "level": "deny",
     "owner": {

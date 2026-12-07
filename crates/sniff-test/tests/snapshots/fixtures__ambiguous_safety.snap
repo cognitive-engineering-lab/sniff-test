@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "ambiguous-requirement",
     "function": "ambiguous_safety::read_duplicate",
+    "justification-span": "src/lib.rs:20:14: 20:42",
     "kind": "effect",
     "level": "deny",
     "owner": {

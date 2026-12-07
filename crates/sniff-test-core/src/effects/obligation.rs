@@ -149,6 +149,7 @@ impl ObligationMarkerUse {
 }
 
 pub(crate) struct TraceTransition {
+    pub accepts_marker: bool,
     pub state: TrackedState,
     pub markers: Vec<AnnotationId>,
 }
@@ -379,10 +380,10 @@ impl<'annotations> ObligationTracker<'annotations> {
         invocation: InvocationId,
     ) -> TraceTransition {
         next.provenance.cross_invocation(self.graph, invocation);
-        let markers = if next
+        let accepts_marker = next
             .provenance
-            .allows(self.graph, EvidenceContext::InvocationComment)
-        {
+            .allows(self.graph, EvidenceContext::InvocationComment);
+        let markers = if accepts_marker {
             let call = self.graph.invocation(invocation).edge().id;
             self.apply_comments(
                 &mut next,
@@ -393,6 +394,7 @@ impl<'annotations> ObligationTracker<'annotations> {
             Vec::new()
         };
         TraceTransition {
+            accepts_marker,
             state: next,
             markers,
         }

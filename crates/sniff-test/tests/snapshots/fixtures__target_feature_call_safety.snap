@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "target_feature_call_safety::ordinary_caller",
+    "justification-span": "src/lib.rs:31:9: 31:32",
     "kind": "effect",
     "level": "deny",
     "owner": {

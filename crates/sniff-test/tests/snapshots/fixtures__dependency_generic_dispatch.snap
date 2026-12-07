@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "<dependency_generic_local_impl_app::Local as dependency_generic_local_impl::Action>::apply",
+    "justification-span": "src/lib.rs:7:9: 7:70",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

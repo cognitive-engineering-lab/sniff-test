@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "feature_gated::feature_root",
+    "justification-span": "src/lib.rs:3:5: 3:18",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

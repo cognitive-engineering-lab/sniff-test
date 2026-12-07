@@ -25,6 +25,7 @@ pub(crate) struct PropagatedSite {
 pub(crate) struct PropagationSites {
     /// Most recent call crossed toward the report root.
     pub sink: Option<PropagatedSite>,
+    pub justification: Option<crate::effects::concrete::ConcreteSource>,
     pub source: Option<PropagatedSite>,
 }
 

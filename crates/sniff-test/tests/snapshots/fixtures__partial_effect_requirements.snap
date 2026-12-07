@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "partial_effect_requirements::misses_both_requirements",
+    "justification-span": "src/lib.rs:4:5: 4:60",
     "kind": "effect",
     "level": "deny",
     "missing-requirements": [

@@ -69,6 +69,8 @@ pub struct InterpretedCallee {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InterpretedSites {
+    /// Deepest marker location in the reporting crate on this path.
+    pub justification: Option<SourceRangeFact>,
     /// The first visible point where the report root reaches this finding.
     pub sink: Option<std::sync::Arc<InterpretedSite>>,
     /// The source operation or invocation that created this finding.
@@ -80,10 +82,6 @@ pub struct InterpretedSite {
     pub caller: FunctionId,
     pub caller_path: String,
     pub call: CallId,
-    /// The real source invocation that may carry a justification.
-    /// Synthetic macro, assert, and unsafe-operation sites
-    /// deliberately leave this absent.
-    pub marker_call: Option<CallId>,
     pub kind: InterpretedSiteKind,
     pub source_range: Option<SourceRangeFact>,
     pub target: Option<FunctionId>,

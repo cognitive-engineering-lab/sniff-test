@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-operation",
     "function": "generic_roots::generic_index",
+    "justification-span": "src/lib.rs:2:6: 2:19",
     "kind": "effect",
     "level": "deny",
     "operation": "bounds-check",

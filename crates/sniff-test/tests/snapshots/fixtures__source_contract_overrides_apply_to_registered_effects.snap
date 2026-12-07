@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "allocation",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::allocation_missing",
+    "justification-span": "src/generic_effects.rs:11:5: 11:26",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -35,6 +36,7 @@ expression: "report[\"findings\"]"
     "effect": "file",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::file_missing",
+    "justification-span": "src/generic_effects.rs:21:5: 21:20",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -62,6 +64,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "source_contract_overrides::generic_effects::safety_missing",
+    "justification-span": "src/generic_effects.rs:33:14: 33:36",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [

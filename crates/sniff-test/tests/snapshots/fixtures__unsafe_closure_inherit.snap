@@ -26,6 +26,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "undocumented-invocation",
     "function": "unsafe_closure_inherit::unjustified_closure::{closure#0}",
+    "justification-span": "src/lib.rs:12:13: 12:24",
     "kind": "effect",
     "level": "warn",
     "owner": {

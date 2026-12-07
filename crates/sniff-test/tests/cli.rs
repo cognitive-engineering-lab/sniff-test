@@ -648,6 +648,68 @@ cli_cases! {
 }
 
 #[test]
+fn unverified_write_origin_precedes_deepest_local_placement_help() {
+    let (output, _, _temp) = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        "unverified_write_placement",
+        "file_fs_calls",
+        &Case::new().args(&["-e", "file"]),
+    );
+    assert_eq!(output.status.code(), Some(101), "{}", output.stderr);
+    let diagnostic = output
+        .stderr
+        .split("function `through_write_wrapper` may have file effect")
+        .nth(1)
+        .expect("wrapper finding")
+        .split("\n\n")
+        .next()
+        .unwrap();
+    let (origin, help) = diagnostic
+        .split_once("help: if this call cannot have file effect")
+        .expect("local placement help");
+    assert!(
+        origin.contains("self.write(buf)") && origin.contains("could not verify"),
+        "{origin}"
+    );
+    assert!(help.contains("file.write_all(contents)"), "{help}");
+}
+
+#[test]
+fn verified_dependency_source_omits_local_placement_help() {
+    let (output, _, _temp) = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        "shared_macro_justification",
+        "local_justification",
+        &Case::new().in_app().args(&["-e", "panic"]),
+    );
+    assert!(output.status.success(), "{}", output.stderr);
+    let diagnostic = output
+        .stderr
+        .split("function `direct_macro` may have panic effect")
+        .nth(1)
+        .expect("direct macro warning")
+        .split("\n\n")
+        .next()
+        .unwrap();
+    assert_eq!(
+        diagnostic.matches("helper::invoke!(value)").count(),
+        1,
+        "{diagnostic}"
+    );
+    assert!(
+        !output
+            .stderr
+            .contains("explain why with a `// PANIC:` comment"),
+        "{}",
+        output.stderr
+    );
+    assert!(diagnostic.contains("audit its source"), "{diagnostic}");
+    assert!(diagnostic.contains("checked"), "{diagnostic}");
+}
+
+#[test]
 fn closure_expression_call_has_verified_marker_evidence() {
     let repo = repo_root();
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));

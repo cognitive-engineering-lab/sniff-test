@@ -64,6 +64,7 @@ struct Position {
     function: FunctionId,
     state: *const TrackedState,
     source: Option<PropagatedSite>,
+    justification: Option<ConcreteSource>,
 }
 
 enum SeedSite {
@@ -115,12 +116,14 @@ impl TransitionCache {
         CachedTransition {
             state: self.intern(transition.state),
             markers: transition.markers,
+            accepts_marker: transition.accepts_marker,
         }
     }
 }
 
 #[derive(Clone)]
 struct CachedTransition {
+    accepts_marker: bool,
     state: Arc<TrackedState>,
     markers: Vec<AnnotationId>,
 }
@@ -178,6 +181,7 @@ impl Tracer<'_, '_, '_, '_> {
     fn start(&mut self, seed: super::EffectSeed<SeedSite, TrackedState>) {
         let mut state = seed.state;
         let tracker = self.tracked.obligations();
+        let mut sites = PropagationSites::default();
         let (origin, initial_call) = match seed.origin {
             SeedSite::Operation(source) => {
                 let origin = TrackedOrigin::Concrete(source);
@@ -188,6 +192,13 @@ impl Tracer<'_, '_, '_, '_> {
                 {
                     self.handled(origin, None, TerminationSite::Source(origin), reason);
                     return;
+                }
+                if state
+                    .provenance()
+                    .allows(self.graph, EvidenceContext::SourceComment)
+                    && self.graph.local_marker_range(source).is_some()
+                {
+                    sites.justification = Some(source);
                 }
                 (origin, None)
             }
@@ -204,12 +215,14 @@ impl Tracer<'_, '_, '_, '_> {
                 let transition = tracker.apply_call(self.effect, state, site.edge);
                 state = transition.state;
                 state.track_callback_supplier(self.graph, site);
-                (origin, Some((site, transition.markers)))
+                (
+                    origin,
+                    Some((site, transition.markers, transition.accepts_marker)),
+                )
             }
         };
         let state = self.transitions.intern(state);
-        let mut sites = PropagationSites::default();
-        if let Some((site, markers)) = initial_call {
+        if let Some((site, markers, accepts_marker)) = initial_call {
             self.trace.expanded_hops += 1;
             self.record_markers(
                 site.edge,
@@ -222,7 +235,7 @@ impl Tracer<'_, '_, '_, '_> {
             if self.stop_at_call(origin, None, site, &state) {
                 return;
             }
-            sites = Self::propagate_sites(sites, site, state.scope());
+            sites = self.propagate_sites(sites, site, state.scope(), accepts_marker);
         }
         self.enqueue(origin, seed.owner, state, sites);
     }
@@ -313,7 +326,12 @@ impl Tracer<'_, '_, '_, '_> {
                     );
                 }
                 if !self.stop_at_call(origin, Some(node), site, &transition.state) {
-                    let sites = Self::propagate_sites(sites, site, transition.state.scope());
+                    let sites = self.propagate_sites(
+                        sites,
+                        site,
+                        transition.state.scope(),
+                        transition.accepts_marker,
+                    );
                     self.enqueue(origin, self.graph.caller(edge), transition.state, sites);
                 }
             }
@@ -345,10 +363,21 @@ impl Tracer<'_, '_, '_, '_> {
     }
 
     fn propagate_sites(
+        &self,
         mut sites: PropagationSites,
         site: PropagatedSite,
         scope: EdgeScope,
+        accepts_marker: bool,
     ) -> PropagationSites {
+        let candidate = ConcreteSource::Invocation {
+            invocation: site.edge,
+        };
+        if sites.justification.is_none()
+            && accepts_marker
+            && self.graph.local_marker_range(candidate).is_some()
+        {
+            sites.justification = Some(candidate);
+        }
         if scope == EdgeScope::Signature {
             sites.source.get_or_insert(site);
         }
@@ -390,6 +419,7 @@ impl Tracer<'_, '_, '_, '_> {
             function,
             state: Arc::as_ptr(&state),
             source: sites.source,
+            justification: sites.justification,
         };
         let first_visit = self.seen.insert(position);
         if !is_root {

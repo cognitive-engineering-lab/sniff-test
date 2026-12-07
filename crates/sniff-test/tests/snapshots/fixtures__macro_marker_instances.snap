@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "macro_marker_instances::direct_call_requires_justification",
+    "justification-span": "src/lib.rs:19:14: 19:23",
     "kind": "effect",
     "level": "deny",
     "owner": {

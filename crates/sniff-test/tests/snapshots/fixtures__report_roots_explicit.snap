@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "report_roots::private_panic",
+    "justification-span": "src/lib.rs:8:5: 8:27",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "ambiguous-requirement",
     "function": "ambiguous_markers::duplicate_name_ratio",
+    "justification-span": "src/lib.rs:30:5: 30:45",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -64,6 +65,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_block_marker",
+    "justification-span": "src/lib.rs:11:21: 11:42",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -85,6 +87,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_block_marker",
+    "justification-span": "src/lib.rs:12:22: 12:43",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -106,6 +109,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_documented_sources",
+    "justification-span": "src/lib.rs:67:5: 67:30",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -127,6 +131,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::shared_documented_sources",
+    "justification-span": "src/lib.rs:68:5: 68:31",
     "kind": "effect",
     "level": "deny",
     "owner": {

@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "trace_depth_limit::step_five",
+    "justification-span": "src/lib.rs:23:5: 23:38",
     "kind": "effect",
     "level": "warn",
     "operation": "configured-invocation",

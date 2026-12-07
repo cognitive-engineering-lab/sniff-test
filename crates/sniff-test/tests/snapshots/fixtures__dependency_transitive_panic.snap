@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dependency_transitive_panic_app::app",
+    "justification-span": "src/lib.rs:2:5: 2:53",
     "kind": "effect",
     "level": "warn",
     "owner": {

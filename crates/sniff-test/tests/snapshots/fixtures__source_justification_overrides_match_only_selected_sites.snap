@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "justification_dependency::control",
+    "justification-span": "src/lib.rs:22:5: 22:40",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",
@@ -30,6 +31,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-operation",
     "function": "source_justification_overrides::local_control",
+    "justification-span": "src/lib.rs:6:5: 6:21",
     "kind": "effect",
     "level": "deny",
     "operation": "division-by-zero",
@@ -51,6 +53,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "source_justification_overrides::named_control",
+    "justification-span": "src/lib.rs:14:5: 14:41",
     "kind": "effect",
     "level": "deny",
     "missing-requirements": [

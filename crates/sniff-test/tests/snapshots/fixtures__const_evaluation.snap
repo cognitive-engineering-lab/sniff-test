@@ -9,6 +9,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
+    "justification-span": "src/lib.rs:9:5: 9:22",
     "kind": "effect",
     "level": "warn",
     "owner": {
@@ -30,6 +31,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
+    "justification-span": "src/lib.rs:9:5: 9:22",
     "kind": "effect",
     "level": "warn",
     "owner": {
@@ -51,6 +53,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
+    "justification-span": "src/lib.rs:9:5: 9:22",
     "kind": "effect",
     "level": "warn",
     "owner": {
@@ -72,6 +75,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
+    "justification-span": "src/lib.rs:9:5: 9:22",
     "kind": "effect",
     "level": "warn",
     "owner": {
@@ -93,6 +97,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "const_evaluation::transitive",
+    "justification-span": "src/lib.rs:9:5: 9:22",
     "kind": "effect",
     "level": "warn",
     "owner": {

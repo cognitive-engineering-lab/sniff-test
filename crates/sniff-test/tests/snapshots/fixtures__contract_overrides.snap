@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "contract_overrides::panic_override_missing_marker",
+    "justification-span": "src/lib.rs:8:5: 8:25",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -35,6 +36,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "contract_overrides::safety_override_missing_requirement",
+    "justification-span": "src/lib.rs:24:14: 24:42",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [

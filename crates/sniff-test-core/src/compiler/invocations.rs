@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::Arc;
 
+use crate::artifact::SourceRangeFact;
+use crate::effects::concrete::ConcreteSource;
 use crate::trace::{FunctionId, InvocationId};
 
 use crate::artifact::same_call_source_site;
@@ -191,12 +193,74 @@ pub struct InvocationGraph {
     contract_visible_incoming: Vec<Vec<InvocationId>>,
     declaration_fallbacks: Vec<Option<StableFunctionId>>,
     raw_call_invocations: BTreeMap<(StableFunctionId, CallId), InvocationId>,
+    local_marker_ranges: BTreeMap<ConcreteSource, SourceRangeFact>,
     dependency_crates: BTreeMap<u64, BTreeSet<u64>>,
     body_contexts: Vec<u64>,
     fn_ptr_shims: Vec<bool>,
 }
 
 impl InvocationGraph {
+    /// Index only anchors physically present in the reporting crate. Use the
+    /// raw invocation identity even when the editable text is a macro call.
+    pub(crate) fn index_local_markers(
+        &mut self,
+        artifact: &ArtifactFacts,
+        crate_id: u64,
+        usable_span: impl Fn(&SourceRangeFact) -> bool,
+    ) {
+        let mut ranges = BTreeMap::new();
+        let mut record = |site,
+                          anchors: &[SourceRangeFact],
+                          preferred: Option<&SourceRangeFact>| {
+            let usable =
+                |range: &&SourceRangeFact| range.byte_start < range.byte_end && usable_span(range);
+            if let Some(range) = preferred
+                .filter(|range| anchors.contains(range))
+                .filter(usable)
+                .or_else(|| anchors.iter().find(usable))
+            {
+                ranges.insert(site, range.clone());
+            }
+        };
+        for invocation in self.invocations() {
+            if self
+                .stable_function(invocation.caller())
+                .def_path_hash
+                .stable_crate_id()
+                == crate_id
+            {
+                let edge = invocation.edge();
+                record(
+                    ConcreteSource::Invocation {
+                        invocation: invocation.id(),
+                    },
+                    &edge.marker_anchor_ranges,
+                    edge.source_range.as_ref(),
+                );
+            }
+        }
+        for body in self
+            .included_body_facts(artifact)
+            .filter(|body| body.function.def_path_hash.stable_crate_id() == crate_id)
+        {
+            for fact in &body.effects {
+                record(
+                    ConcreteSource::Effect {
+                        owner: body.function,
+                        effect: fact.id,
+                    },
+                    &fact.marker_anchor_ranges,
+                    fact.source_range.as_ref(),
+                );
+            }
+        }
+        self.local_marker_ranges = ranges;
+    }
+
+    pub(crate) fn local_marker_range(&self, site: ConcreteSource) -> Option<&SourceRangeFact> {
+        self.local_marker_ranges.get(&site)
+    }
+
     /// The context that owns execution of this body, independent of its DefId.
     #[must_use]
     pub fn body_context(&self, function: FunctionId) -> u64 {
@@ -238,6 +302,7 @@ impl InvocationGraph {
             source_sites: BTreeMap::new(),
             invocations_by_caller_definition: BTreeMap::new(),
             raw_call_invocations: BTreeMap::new(),
+            local_marker_ranges: BTreeMap::new(),
             dependency_crates: BTreeMap::new(),
             fn_ptr_shims: vec![false; function_count],
             body_contexts: function_lookup

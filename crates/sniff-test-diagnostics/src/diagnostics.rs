@@ -100,6 +100,9 @@ fn decorate<G: EmissionGuarantee>(
             DiagnosticMessage::SpanLabel(span, label) => {
                 diagnostic.span_label(span, label);
             }
+            DiagnosticMessage::SpanHelp(span, help) => {
+                diagnostic.span_help(span, help);
+            }
             DiagnosticMessage::Help(help) => {
                 diagnostic.help(help);
             }

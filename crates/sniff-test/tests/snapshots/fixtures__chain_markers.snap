@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "chain_markers::marked_and_unmarked_chain_links",
+    "justification-span": "src/lib.rs:22:20: 22:41",
     "kind": "effect",
     "level": "warn",
     "owner": {

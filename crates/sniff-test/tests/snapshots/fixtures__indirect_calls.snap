@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "indirect_calls::call_documented",
+    "justification-span": "src/lib.rs:11:5: 11:27",
     "kind": "effect",
     "level": "warn",
     "owner": {

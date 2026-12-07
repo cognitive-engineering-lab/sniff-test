@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract",
+    "justification-span": "src/lib.rs:24:5: 24:17",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -29,6 +30,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::locally_constructed_implementation_uses_trait_contract",
+    "justification-span": "src/lib.rs:24:5: 24:17",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -50,6 +52,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations",
+    "justification-span": "src/lib.rs:33:5: 33:17",
     "kind": "effect",
     "level": "deny",
     "owner": {
@@ -71,6 +74,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "dyn_dispatch_call_site::observed_casts_select_all_compatible_implementations",
+    "justification-span": "src/lib.rs:33:5: 33:17",
     "kind": "effect",
     "level": "deny",
     "owner": {

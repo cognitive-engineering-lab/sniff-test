@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "state_budget::step_two",
+    "justification-span": "src/lib.rs:9:5: 9:38",
     "kind": "effect",
     "level": "warn",
     "operation": "configured-invocation",

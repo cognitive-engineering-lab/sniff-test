@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "concrete-operation",
     "function": "safety_macro_ignores::format_and_dereference",
+    "justification-span": "src/lib.rs:10:17: 10:25",
     "kind": "effect",
     "level": "deny",
     "operation": "raw-pointer-dereference",

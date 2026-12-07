@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "trait_default_method::TraitDefaultMethod::default_panic",
+    "justification-span": "src/lib.rs:3:9: 3:45",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

@@ -21,7 +21,6 @@ note: `read_byte` reaches safety effect operation here
   |
 2 |     unsafe { *pointer }
   |              ^^^^^^^^
-  = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
   = help: if `read_dependency` can have safety effect, add a `# Safety` section
   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 
@@ -38,7 +37,6 @@ note: `read_byte` reaches safety effect operation here
   |
 2 |     unsafe { *pointer }
   |              ^^^^^^^^
-  = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
   = help: if `read_dependency_again` can have safety effect, add a `# Safety` section
   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 
@@ -64,7 +62,6 @@ note: `documented_read` has documented `# Safety` obligation
  7 | | /// `pointer` must be valid to read for one byte.
  8 | | unsafe fn documented_read(pointer: *const u8) -> u8 {
    | |___________________________________________________^
-   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `read_documented_dependency` can have safety effect, add a `# Safety` section
    = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 

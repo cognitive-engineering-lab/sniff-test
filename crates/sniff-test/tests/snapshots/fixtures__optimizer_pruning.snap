@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "optimizer_pruning::documented_inlinable_call",
+    "justification-span": "src/lib.rs:8:5: 8:26",
     "kind": "effect",
     "level": "warn",
     "owner": {

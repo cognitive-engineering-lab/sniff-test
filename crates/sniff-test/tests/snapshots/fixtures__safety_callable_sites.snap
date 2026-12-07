@@ -29,6 +29,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "concrete-invocation",
     "function": "safety_callable_sites::independently_marked_calls",
+    "justification-span": "src/lib.rs:23:14: 23:22",
     "kind": "effect",
     "level": "warn",
     "operation": "unsafe-call",

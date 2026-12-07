@@ -120,6 +120,7 @@ pub fn trace_workspace(
         &cli_effects,
         &BTreeMap::new(),
         &BTreeMap::new(),
+        |_| true,
     )
 }
 
@@ -140,6 +141,7 @@ pub fn trace_selected_workspace(
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
+    usable_span: impl Fn(&crate::artifact::SourceRangeFact) -> bool,
 ) -> Result<Vec<RootInterpretation>, EffectReportError> {
     let source_filter = EffectSourceFilter::from_config(&config.analysis);
     let source_context = SourceFilterContext {
@@ -210,6 +212,7 @@ pub fn trace_selected_workspace(
         |definition| annotation_index.has_surface_contract(definition),
     )
     .map_err(|error| EffectReportError::new(error.to_string()))?;
+    graph.index_local_markers(artifact, local_stable_crate_id, usable_span);
     graph.set_dependencies(&crate_dependencies);
     let root_aliases = roots
         .iter()
@@ -675,6 +678,7 @@ impl Hash for SourceFindingFingerprint<'_> {
             .map(|callee| &callee.path)
             .hash(state);
         finding.source_range.hash(state);
+        finding.sites.justification.hash(state);
         finding.marker_evidence.hash(state);
         finding.missing_requirements.hash(state);
         finding.requirements.hash(state);
@@ -694,6 +698,7 @@ fn same_source_finding(left: &InterpretedFinding, right: &InterpretedFinding) ->
         && left.callee.as_ref().map(|callee| &callee.path)
             == right.callee.as_ref().map(|callee| &callee.path)
         && left.source_range == right.source_range
+        && left.sites.justification == right.sites.justification
         && left.marker_evidence == right.marker_evidence
         && left.missing_requirements == right.missing_requirements
         && left.requirements == right.requirements
@@ -1782,6 +1787,10 @@ impl SiteRenderer {
         sites: PropagationSites,
     ) -> InterpretedSites {
         InterpretedSites {
+            justification: sites
+                .justification
+                .and_then(|site| graph.local_marker_range(site))
+                .cloned(),
             sink: sites.sink.and_then(|site| {
                 self.render(artifact, graph, site)
                     .map(|site| Arc::clone(&site.sink))
@@ -1819,7 +1828,6 @@ fn render_call_site(
         caller,
         caller_path: macro_path.unwrap_or_else(|| caller_path.clone()),
         call: edge.id,
-        marker_call: Some(edge.id),
         kind: InterpretedSiteKind::Reachability(edge.kind),
         source_range: if edge.macro_expansions.is_empty() {
             edge.source_range.clone()
@@ -1868,7 +1876,6 @@ fn macro_site(
         caller,
         caller_path,
         call,
-        marker_call: None,
         kind: InterpretedSiteKind::Reachability(crate::artifact::CallKindFact::MacroExpansion),
         source_range,
         target: None,
@@ -1885,7 +1892,6 @@ fn set_effect_source(body: &FunctionFact, fact: &EffectFact, sites: &mut Interpr
             |frame| format!("macro {}", frame.display_path),
         ),
         call,
-        marker_call: None,
         kind: InterpretedSiteKind::EffectOperation,
         source_range: fact
             .expanded_range

@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "dependency_closure_dep::nested::{closure#0}::{closure#0}",
+    "justification-span": "src/lib.rs:14:5: 14:42",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

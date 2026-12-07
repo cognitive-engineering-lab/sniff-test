@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::complex_panic_layouts",
+    "justification-span": "src/lib.rs:70:5: 70:29",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -41,6 +42,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::complex_panic_layouts",
+    "justification-span": "src/lib.rs:77:5: 77:29",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -71,6 +73,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::complex_safety_layouts",
+    "justification-span": "src/lib.rs:57:9: 57:34",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -102,6 +105,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::foo",
+    "justification-span": "src/lib.rs:18:9: 18:61",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -131,6 +135,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::foo",
+    "justification-span": "src/lib.rs:23:9: 23:65",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -160,6 +165,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::foo",
+    "justification-span": "src/lib.rs:36:9: 36:65",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -188,6 +194,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_panic_layouts",
+    "justification-span": "src/lib.rs:115:5: 115:36",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -219,6 +226,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_panic_layouts",
+    "justification-span": "src/lib.rs:122:5: 122:36",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -248,6 +256,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_safety_layouts",
+    "justification-span": "src/lib.rs:103:9: 103:41",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -279,6 +288,7 @@ expression: "report[\"findings\"]"
     "effect": "safety",
     "finding": "documented-obligation",
     "function": "ambiguous_markers::unnamed_safety_layouts",
+    "justification-span": "src/lib.rs:92:9: 92:41",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [

@@ -28,6 +28,8 @@ pub struct Finding {
     #[serde(rename = "anchor-span", skip_serializing_if = "Option::is_none")]
     pub sink_span: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub justification_span: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub root_kind: Option<ReportRootKind>,
@@ -87,6 +89,7 @@ impl Finding {
         Self {
             kind,
             sink_span: None,
+            justification_span: None,
             root: None,
             root_kind: None,
             root_span: None,
@@ -308,6 +311,7 @@ fn aggregate_human_findings_iter_with<'a>(
                 matches!(
                     message,
                     DiagnosticMessage::Help(_)
+                        | DiagnosticMessage::SpanHelp(_, _)
                         | DiagnosticMessage::AlternativeHelp(_)
                         | DiagnosticMessage::SpanAlternativeHelp(_, _)
                 )
@@ -346,6 +350,7 @@ impl Hash for HumanSourceFingerprint<'_> {
         finding.owner.hash(state);
         finding.source_evidence.hash(state);
         finding.reason.hash(state);
+        finding.justification_span.hash(state);
         finding.sink_span.hash(state);
         finding.missing_requirements.hash(state);
         finding.requirements.hash(state);
@@ -366,6 +371,7 @@ fn same_human_source(left: &ResolvedFinding, right: &ResolvedFinding) -> bool {
         && left.finding.owner == right.finding.owner
         && left.finding.source_evidence == right.finding.source_evidence
         && left.finding.reason == right.finding.reason
+        && left.finding.justification_span == right.finding.justification_span
         && left.finding.sink_span == right.finding.sink_span
         && left.finding.missing_requirements == right.finding.missing_requirements
         && left.finding.requirements == right.finding.requirements
@@ -414,6 +420,7 @@ fn compact_human_diagnostic_paths(finding: &mut Finding) {
             DiagnosticMessage::Note(text)
             | DiagnosticMessage::SpanNote(_, text)
             | DiagnosticMessage::SpanLabel(_, text)
+            | DiagnosticMessage::SpanHelp(_, text)
             | DiagnosticMessage::Help(text)
             | DiagnosticMessage::AlternativeHelp(text)
             | DiagnosticMessage::SpanAlternativeHelp(_, text) => text,
@@ -508,6 +515,7 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         .then_with(|| left.reason.cmp(&right.reason))
         .then_with(|| left.missing_requirements.cmp(&right.missing_requirements))
         .then_with(|| left.requirements.cmp(&right.requirements))
+        .then_with(|| left.justification_span.cmp(&right.justification_span))
 }
 
 fn finding_domain_order(kind: &FindingKind) -> u8 {
@@ -540,6 +548,7 @@ pub enum DiagnosticMessage {
     SpanNote(Span, String),
     SpanLabel(Span, String),
     Help(String),
+    SpanHelp(Span, String),
     AlternativeHelp(String),
     SpanAlternativeHelp(Span, String),
 }

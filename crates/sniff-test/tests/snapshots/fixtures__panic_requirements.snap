@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "panic_requirements::partially_satisfied",
+    "justification-span": "src/lib.rs:27:5: 27:41",
     "kind": "effect",
     "level": "warn",
     "missing-requirements": [
@@ -38,6 +39,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "documented-obligation",
     "function": "panic_requirements::reaches_documented_contract",
+    "justification-span": "src/lib.rs:37:5: 37:30",
     "kind": "effect",
     "level": "warn",
     "owner": {

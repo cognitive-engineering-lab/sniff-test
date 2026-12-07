@@ -1251,7 +1251,6 @@ fn source_finding_with_trace_call(caller: FunctionId, call: u32) -> InterpretedF
                 caller,
                 caller_path: String::from("sample::caller"),
                 call: CallId::new(call),
-                marker_call: None,
                 kind: InterpretedSiteKind::Reachability(CallKindFact::DirectCall),
                 source_range: Some(SourceRangeFact {
                     file: SourceFileId::new("normalized-source"),
@@ -1371,8 +1370,6 @@ fn source_deduplication_ignores_non_identity_fields() {
     let first = source_finding_with_trace_call(stable_function(91), 1);
     let mut alias = first.clone();
     alias.function = stable_function(100);
-    std::sync::Arc::make_mut(alias.sites.source.as_mut().unwrap()).marker_call =
-        Some(CallId::new(55));
     assert_eq!(
         super::deduplicate_source_findings(vec![first.clone(), alias]),
         vec![first]
@@ -1863,44 +1860,6 @@ fn active_marker_probing_maps_to_the_persisted_probe_mode() {
         annotation_probing_fact(MarkerProbing::MacroDefinitionFirst),
         AnnotationProbingFact::MacroDefinitionFirst
     );
-}
-
-#[test]
-fn only_the_real_invocation_site_retains_the_marker_call() {
-    let owner = stable_function(0);
-    let invoked = stable_function(1);
-    let mut edge = call(7, target(invoked, "sample::invoked"));
-    edge.macro_expansions.push(MacroExpansionFact {
-        macro_def: stable_function(2).def_path_hash,
-        display_path: String::from("sample::wrapper"),
-        source_range: None,
-    });
-    let artifact = ArtifactFacts::new(
-        vec![
-            body(
-                owner,
-                "sample::owner",
-                vec![edge.clone()],
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            ),
-            body(
-                invoked,
-                "sample::invoked",
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            ),
-        ],
-        Vec::new(),
-    )
-    .expect("valid trace fixture");
-    let mut sites = InterpretedSites::default();
-    super::set_call_source(&artifact, owner, &edge, &mut sites);
-    assert_eq!(sites.sink.unwrap().marker_call, None);
-    assert_eq!(sites.source.unwrap().marker_call, Some(CallId::new(7)));
 }
 
 #[test]
@@ -3415,6 +3374,7 @@ fn registered_passes_determine_missing_body_completeness_for_new_effects() {
         &cli_effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
+        |_| true,
     )
     .expect("effect report");
 
@@ -5353,6 +5313,72 @@ fn concrete_root((function, path): (FunctionId, &str)) -> InterpretationRoot {
 }
 
 #[test]
+fn an_unavailable_deep_anchor_falls_back_to_the_next_local_call() {
+    use super::{BTreeMap, ResolvedSourceOverrides};
+    let root = function_in_crate(1, 0);
+    let wrapper = function_in_crate(1, 1);
+    let target_fn = function_in_crate(1, 2);
+    let file = SourceFileId::new("app-source");
+    let make_call = |callee, name, start| {
+        let range = SourceRangeFact {
+            file: file.clone(),
+            byte_start: start,
+            byte_end: start + 1,
+        };
+        let mut edge = call(0, target(callee, name));
+        edge.marker_anchor_ranges.push(range.clone());
+        edge.source_range = Some(range);
+        edge
+    };
+    let outer = make_call(wrapper, "app::wrapper", 10);
+    let mut inner = make_call(target_fn, "app::target", 20);
+    mark_panic_invocation(&mut inner);
+    let artifact = ArtifactFacts::new(
+        vec![
+            body(root, "app::root", vec![outer], vec![], vec![], vec![]),
+            body(wrapper, "app::wrapper", vec![inner], vec![], vec![], vec![]),
+            body(target_fn, "app::target", vec![], vec![], vec![], vec![]),
+        ],
+        vec![SourceFileFact {
+            id: file,
+            filename: "src/lib.rs".into(),
+            logical_path: Some("src/lib.rs".into()),
+            content_hash: "sha256:0123456789abcdef".into(),
+            byte_len: 30,
+        }],
+    )
+    .unwrap();
+    let config = crate::config::test_config();
+    for (limit, expected) in [(30, Some(20)), (15, Some(10)), (0, None)] {
+        let reports = super::trace_selected_workspace(
+            &artifact,
+            1,
+            &ArtifactAnalysisGraph::default(),
+            &BTreeMap::new(),
+            &[concrete_root((root, "app::root"))],
+            &config,
+            &ResolvedSourceOverrides::default(),
+            &[effect::<Panic>(config.effect("panic"))],
+            &[ReportEffect::Panic.key()].into_iter().collect(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            |range| range.byte_start < limit,
+        )
+        .unwrap();
+        let findings = &reports[0].findings;
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(
+            findings[0]
+                .sites
+                .justification
+                .as_ref()
+                .map(|r| r.byte_start),
+            expected
+        );
+    }
+}
+
+#[test]
 fn combined_roots_match_separate_item_effects_overrides_and_markers() {
     use std::collections::BTreeMap;
     let generic = function_in_crate(1, 0);
@@ -5435,6 +5461,7 @@ fn combined_roots_match_separate_item_effects_overrides_and_markers() {
             &std::collections::BTreeSet::new(),
             &selected,
             &BTreeMap::new(),
+            |_| true,
         )
         .unwrap()
     };
@@ -5674,6 +5701,7 @@ fn unresolved_coverage_merges_inner_routes_with_the_same_source_and_sink() {
         &effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
+        |_| true,
     )
     .unwrap();
     let findings = reports[0]

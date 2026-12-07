@@ -8,6 +8,7 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "<dependency_closure_app::Panicking as dependency_closure_dep::Action>::run",
+    "justification-span": "src/lib.rs:31:9: 31:44",
     "kind": "effect",
     "level": "deny",
     "operation": "configured-invocation",

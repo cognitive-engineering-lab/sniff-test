@@ -559,6 +559,47 @@ fn occurrence_propagation() {
 }
 
 #[test]
+fn deepest_local_justification_survives_joined_paths() {
+    let reports = run_case(
+        &repo_root(),
+        &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
+        &rustc_sysroot(),
+        "deepest_local_justification",
+        "local_justification",
+        &Case::new().in_app().args(&["-e", "panic"]),
+    );
+    let report = reports
+        .iter()
+        .find(|r| r["artifact"]["crate-name"] == "local_sites")
+        .unwrap();
+    let findings = report["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 3, "{findings:#?}");
+    let direct = findings
+        .iter()
+        .find(|finding| finding["root"] == "local_sites::direct_macro")
+        .unwrap();
+    assert!(direct["anchor-span"].is_string());
+    assert_eq!(direct["justification-span"], direct["anchor-span"]);
+    let mut lines = BTreeSet::new();
+    for finding in findings
+        .iter()
+        .filter(|finding| finding["root"] == "local_sites::run")
+    {
+        assert!(
+            finding["anchor-span"]
+                .as_str()
+                .unwrap()
+                .contains("src/lib.rs:18:")
+        );
+        assert!(finding["span"].as_str().unwrap().contains("src/lib.rs:10:"));
+        let placement = finding["justification-span"].as_str().unwrap();
+        let (_, start) = placement.split_once("src/lib.rs:").unwrap();
+        lines.insert(start.split_once(':').unwrap().0);
+    }
+    assert_eq!(lines, BTreeSet::from(["3", "8"]));
+}
+
+#[test]
 fn for_iterator_markers() {
     let reports = run_case(
         &repo_root(),
