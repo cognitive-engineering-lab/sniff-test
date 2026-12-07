@@ -396,6 +396,87 @@ fn converging_obligation_expands_each_diamond_edge_once() {
 }
 
 #[test]
+fn function_item_obligations_follow_each_supplier() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("callback");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/obligation_diamond"),
+        &root,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    for justified in [false, true] {
+        let marker = if justified {
+            "// PANIC: the length is bounded here"
+        } else {
+            ""
+        };
+        let source = format!(
+            "fn forward(n: Option<usize>, f: impl FnOnce(usize) -> Vec<u8>) {{ let _ = n.map(f); }}
+fn suppliers(n: Option<usize>) {{
+    {marker}
+    let _ = n.map(Vec::<u8>::with_capacity);
+    forward(n, Vec::with_capacity);
+}}
+pub fn root(n: Option<usize>) {{ suppliers(n); }}
+"
+        );
+        fs::write(root.join("src/lib.rs"), source).unwrap();
+        let json = run_cargo_sniff_test(
+            &binary,
+            &root,
+            "supplier spans",
+            &Case::new().args(&["-e", "panic", "--message-format", "json"]),
+        );
+        assert!(json.status.success(), "{}", json.stderr);
+        let report: serde_json::Value = serde_json::from_str(json.stdout.trim()).unwrap();
+        let findings = report["findings"].as_array().unwrap();
+        let spans: Vec<_> = findings
+            .iter()
+            .filter(|f| {
+                f["target"]
+                    .as_str()
+                    .is_some_and(|s| s.ends_with("::with_capacity"))
+            })
+            .map(|f| f["span"].as_str().unwrap())
+            .collect();
+        assert_eq!(spans.len(), if justified { 1 } else { 2 }, "{report:#}");
+        assert_eq!(
+            spans.iter().any(|s| s.starts_with("src/lib.rs:4:")),
+            !justified
+        );
+        assert!(spans.iter().any(|s| s.starts_with("src/lib.rs:5:")));
+        let human = run_cargo_sniff_test(
+            &binary,
+            &root,
+            "supplier diagnostics",
+            &Case::new().args(&["-e", "panic"]),
+        );
+        assert!(human.status.success(), "{}", human.stderr);
+        assert_eq!(
+            human
+                .stderr
+                .matches("supplies `with_capacity` as a callback here")
+                .count(),
+            spans.len(),
+            "{}",
+            human.stderr
+        );
+        assert!(
+            human.stderr.contains("forward(n, Vec::with_capacity)"),
+            "{}",
+            human.stderr
+        );
+        assert!(
+            !human.stderr.contains("ops/function.rs"),
+            "{}",
+            human.stderr
+        );
+    }
+}
+
+#[test]
 fn distinct_root_calls_keep_their_own_anchor() {
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     let temp = tempfile::tempdir().unwrap();
@@ -594,9 +675,18 @@ fn closure_expression_call_has_verified_marker_evidence() {
     assert_eq!(closure["source-evidence"]["status"], "verified-absent");
     let function_item = findings
         .iter()
-        .find(|finding| finding["function"] == "core::ops::function::Fn::call")
-        .expect("function-item shim finding");
-    assert_eq!(function_item["source-evidence"]["status"], "unverified");
+        .find(|finding| finding["function"] == "closure_dependency_app::call_through_function_item")
+        .expect("function-item supplier finding");
+    assert_eq!(
+        function_item["source-evidence"]["status"],
+        "verified-absent"
+    );
+    assert!(
+        function_item["span"]
+            .as_str()
+            .unwrap()
+            .starts_with("src/lib.rs:6:")
+    );
     assert!(
         output.stderr.contains(
             "if this call cannot have panic effect, explain why with a `// PANIC:` comment"
@@ -621,7 +711,7 @@ fn closure_expression_call_has_verified_marker_evidence() {
     assert!(
         output
             .stderr
-            .contains("could not verify `// PANIC:` justification in toolchain crate `core`"),
+            .contains("supplies `documented` as a callback here"),
         "{}",
         output.stderr,
     );

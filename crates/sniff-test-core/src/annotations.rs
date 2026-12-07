@@ -300,6 +300,12 @@ impl AnnotationWorkspaceIndex {
         }
     }
 
+    /// A shim with an independent contract remains a callable surface in the graph.
+    pub(crate) fn has_surface_contract(&self, definition: StableDefPathHash) -> bool {
+        self.store.global.by_definition.contains_key(&definition)
+            || self.overrides.contains_key(&definition)
+    }
+
     fn visible_body_positions(&self, graph: &InvocationGraph) -> Vec<usize> {
         let mut positions = graph
             .contract_definitions()

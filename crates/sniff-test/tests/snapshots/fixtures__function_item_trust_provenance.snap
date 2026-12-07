@@ -1,6 +1,6 @@
 ---
 source: crates/sniff-test/tests/fixtures.rs
-assertion_line: 508
+assertion_line: 674
 expression: "report[\"findings\"]"
 ---
 [
@@ -8,22 +8,21 @@ expression: "report[\"findings\"]"
     "anchor-span": "src/lib.rs:4:5: 4:28",
     "effect": "panic",
     "finding": "documented-obligation",
-    "function": "core::ops::function::Fn::call",
+    "function": "function_item_trust_app::direct_function_item_from_untrusted_consumer",
     "kind": "effect",
     "level": "deny",
     "owner": {
-      "crate": "core",
-      "scope": "toolchain"
+      "crate": "function_item_trust_app",
+      "scope": "workspace"
     },
-    "reason": "could not verify `// PANIC:` justification for call to `function_item_trust_dep::panic_transform` with a documented `# Panics` obligation in toolchain crate `core`: no usable span was available for marker association",
+    "reason": "call to `function_item_trust_dep::panic_transform` with a documented `# Panics` obligation has no recorded `// PANIC:` justification",
     "root": "function_item_trust_app::direct_function_item_from_untrusted_consumer",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:3:1: 3:54",
     "source-evidence": {
-      "reason": "no-usable-source-span",
-      "status": "unverified"
+      "status": "verified-absent"
     },
-    "span": "[SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:79:5: 79:67",
+    "span": "src/lib.rs:4:5: 4:28",
     "target": "function_item_trust_dep::panic_transform"
   }
 ]

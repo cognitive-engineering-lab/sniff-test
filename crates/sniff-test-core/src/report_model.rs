@@ -93,6 +93,8 @@ pub struct InterpretedSite {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum InterpretedSiteKind {
     Reachability(CallKindFact),
+    CallbackSupplier,
+    UnresolvedCallbackSupplier,
     EffectOperation,
 }
 

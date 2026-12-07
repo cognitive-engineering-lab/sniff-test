@@ -42,12 +42,20 @@ pub enum UnresolvedCallTargetReason {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invocation {
     id: InvocationId,
-    caller: FunctionId,
+    provenance: InvocationProvenance,
     targets: Vec<CallTarget>,
     declarations: Vec<FunctionId>,
     edge: CallFact,
     /// Display aliases for the macro frames shared by this source site.
     macro_provenance: Arc<[MacroExpansionFact]>,
+}
+
+/// Physical caller of this raw call and the adapter crossed by its runtime target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvocationProvenance {
+    pub caller: FunctionId,
+    pub shim: Option<FunctionId>,
+    pub callback: Option<crate::artifact::CallbackBoundary>,
 }
 
 impl Invocation {
@@ -58,12 +66,17 @@ impl Invocation {
 
     #[must_use]
     pub const fn caller(&self) -> FunctionId {
-        self.caller
+        self.provenance.caller
+    }
+
+    #[must_use]
+    pub const fn provenance(&self) -> InvocationProvenance {
+        self.provenance
     }
 
     #[must_use]
     pub fn invokes_callable_parameter(&self) -> bool {
-        self.edge.callback_boundary.is_some()
+        self.provenance.callback.is_some()
     }
 
     pub fn edge(&self) -> &CallFact {
@@ -203,13 +216,14 @@ impl InvocationGraph {
         roots: &[StableFunctionId],
     ) -> Result<Self, InvocationGraphError> {
         let function_lookup = Arc::new(FunctionLookup::new(artifact));
-        Self::from_function_lookup_roots(artifact, &function_lookup, roots)
+        Self::from_function_lookup_roots(artifact, &function_lookup, roots, |_| false)
     }
 
     pub(crate) fn from_function_lookup_roots(
         artifact: &ArtifactFacts,
         function_lookup: &Arc<FunctionLookup>,
         roots: &[StableFunctionId],
+        has_contract: impl Fn(StableDefPathHash) -> bool,
     ) -> Result<Self, InvocationGraphError> {
         let function_count = function_lookup.stable_functions.len();
         let mut graph = Self {
@@ -240,9 +254,32 @@ impl InvocationGraph {
             .collect::<Vec<_>>();
         // Preserve artifact order: invocation IDs are assigned in this order.
         included_positions.sort_unstable();
+        let mut forwarders = BTreeMap::new();
         for &position in &included_positions {
             let body = &artifact.functions[position];
             if let Some(function) = graph.function_lookup.exact_function(body.function) {
+                if body.is_fn_ptr_shim
+                    && !has_contract(body.function.def_path_hash)
+                    && body.contract_declaration.is_none()
+                    && !roots
+                        .iter()
+                        .any(|root| root.def_path_hash == body.function.def_path_hash)
+                    && body.effects.is_empty()
+                    && body.markers.is_empty()
+                    && let [forward] = body.calls.as_slice()
+                    && forward.kind == CallKindFact::DirectCall
+                    && forward.invocation_effects.is_empty()
+                    && forward.indirect_kind.is_none()
+                    && forward.declaration_target.is_none()
+                    && !forward.suppressed_by_compiler_context
+                    && let Some(target) = concrete_target(forward)
+                    && !function_lookup
+                        .body_positions
+                        .get(&target)
+                        .is_some_and(|&pos| artifact.functions[pos].is_fn_ptr_shim)
+                {
+                    forwarders.insert(body.function, (function, forward));
+                }
                 graph.fn_ptr_shims[function.index()] = body.is_fn_ptr_shim;
                 graph.body_contexts[function.index()] = match body.provenance {
                     crate::artifact::FunctionFactProvenance::DefiningArtifact => {
@@ -269,7 +306,9 @@ impl InvocationGraph {
             graph
                 .contract_definitions
                 .insert(body.function.def_path_hash);
-            graph.collect_body(body.function, &body.calls)?;
+            if !forwarders.contains_key(&body.function) {
+                graph.collect_body(body.function, &body.calls, &forwarders)?;
+            }
         }
         graph.included_body_positions = included_positions;
         Ok(graph)
@@ -459,7 +498,7 @@ impl InvocationGraph {
     #[must_use]
     pub fn invocation_aliases(&self, invocation: InvocationId) -> Vec<InvocationId> {
         let source = self.invocation(invocation);
-        let source_caller = self.stable_function(source.caller);
+        let source_caller = self.stable_function(source.caller());
         self.invocations_by_caller_definition[&source_caller.def_path_hash]
             .iter()
             .copied()
@@ -468,7 +507,7 @@ impl InvocationGraph {
                     return true;
                 }
                 let alias = self.invocation(id);
-                alias.caller != source.caller
+                alias.caller() != source.caller()
                     && same_call_source_site(&source.edge, &alias.edge)
                     && self
                         .site_invocations(id)
@@ -483,7 +522,7 @@ impl InvocationGraph {
     fn site_invocations(&self, id: InvocationId) -> &[Invocation] {
         let invocation = self.invocation(id);
         &self.invocations
-            [self.source_sites[&(invocation.caller, invocation.edge.call_site)].clone()]
+            [self.source_sites[&(invocation.caller(), invocation.edge.call_site)].clone()]
     }
 
     #[must_use]
@@ -539,6 +578,7 @@ impl InvocationGraph {
         &mut self,
         stable_caller: StableFunctionId,
         calls: &[CallFact],
+        forwarders: &BTreeMap<StableFunctionId, (FunctionId, &CallFact)>,
     ) -> Result<(), InvocationGraphError> {
         let caller = self.function(stable_caller).ok_or_else(|| {
             InvocationGraphError::new(format!("missing caller function {stable_caller:?}"))
@@ -560,7 +600,21 @@ impl InvocationGraph {
             let provenance: Arc<[_]> = collect_macro_provenance_aliases(&edges).into();
             let start = self.invocations.len();
             for edge in edges {
-                self.add_invocation(caller, stable_caller, edge.clone(), Arc::clone(&provenance))?;
+                let mut call = edge.clone();
+                let adapter = concrete_target(edge).and_then(|id| forwarders.get(&id));
+                if let Some((_, forwarded)) = adapter {
+                    call.target = forwarded.target.clone();
+                }
+                self.add_invocation(
+                    InvocationProvenance {
+                        caller,
+                        shim: adapter.map(|(id, _)| *id),
+                        callback: edge.callback_boundary,
+                    },
+                    stable_caller,
+                    call,
+                    Arc::clone(&provenance),
+                )?;
             }
             self.source_sites
                 .insert((caller, site), start..self.invocations.len());
@@ -570,7 +624,7 @@ impl InvocationGraph {
 
     fn add_invocation(
         &mut self,
-        caller: FunctionId,
+        provenance: InvocationProvenance,
         stable_caller: StableFunctionId,
         call: CallFact,
         macro_provenance: Arc<[MacroExpansionFact]>,
@@ -594,7 +648,7 @@ impl InvocationGraph {
                     .as_ref()
                     .map(|target| target.function)
                 {
-                    if call.kind == CallKindFact::DropInPlace {
+                    if call.kind == CallKindFact::DropInPlace || provenance.shim.is_some() {
                         let api = self.function(declaration).ok_or_else(|| {
                             InvocationGraphError::new(format!(
                                 "missing invocation declaration function {declaration:?}"
@@ -638,7 +692,7 @@ impl InvocationGraph {
             .insert((stable_caller, call.id), id);
         let invocation = Invocation {
             id,
-            caller,
+            provenance,
             targets,
             declarations,
             edge: call,
@@ -696,7 +750,7 @@ impl InvocationGraph {
 
     #[must_use]
     pub fn caller(&self, invocation: InvocationId) -> FunctionId {
-        self.invocation(invocation).caller
+        self.invocation(invocation).caller()
     }
 }
 
@@ -892,6 +946,55 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_resolved_forwarding_shims_are_folded() {
+        let root = stable_function(1);
+        let wrapper = stable_function(2);
+        let shim = exact_function(stable_function(3), 1);
+        let callback = stable_function(4);
+        let direct = |target| call(0, 0, CallKindFact::DirectCall, target);
+        for resolved in [true, false] {
+            let mut adapter = body(
+                shim,
+                vec![direct(if resolved { target(callback) } else { opaque() })],
+            );
+            adapter.is_fn_ptr_shim = true;
+            let facts = artifact(vec![
+                body(root, vec![direct(target(wrapper))]),
+                body(wrapper, vec![direct(target(shim))]),
+                adapter,
+                body(callback, vec![]),
+            ]);
+            let graph = InvocationGraph::from_artifact_roots(&facts, &[root]).unwrap();
+            let edge = |owner| {
+                graph.invocation(
+                    graph
+                        .invocation_for_raw_call(owner, CallId::new(0))
+                        .unwrap(),
+                )
+            };
+            assert_eq!(
+                edge(root).provenance().caller,
+                graph.function(root).unwrap()
+            );
+            assert_eq!(edge(root).provenance().shim, None);
+            assert_eq!(
+                edge(wrapper).provenance().shim,
+                resolved.then(|| graph.function(shim).unwrap())
+            );
+            assert_eq!(
+                edge(wrapper).function_targets().next(),
+                graph.function(if resolved { callback } else { shim })
+            );
+            assert_eq!(
+                graph
+                    .invocation_for_raw_call(shim, CallId::new(0))
+                    .is_none(),
+                resolved
+            );
+        }
+    }
+
     fn body_with_contract_declaration(
         function: StableFunctionId,
         declaration: StableFunctionId,
@@ -1026,9 +1129,13 @@ mod tests {
             (first, first_only, second_only),
             (second, second_only, first_only),
         ] {
-            let shared_lookup_graph =
-                InvocationGraph::from_function_lookup_roots(&facts, &function_lookup, &[root])
-                    .expect("valid graph");
+            let shared_lookup_graph = InvocationGraph::from_function_lookup_roots(
+                &facts,
+                &function_lookup,
+                &[root],
+                |_| false,
+            )
+            .expect("valid graph");
             let standalone = InvocationGraph::from_artifact_roots(&facts, &[root])
                 .expect("valid standalone graph");
             assert!(Arc::ptr_eq(

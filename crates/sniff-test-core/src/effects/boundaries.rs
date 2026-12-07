@@ -62,6 +62,15 @@ impl EffectBoundaries {
             .invocations()
             .filter(|invocation| {
                 invocation.is_suppressed_by_compiler_context()
+                    || invocation.provenance().shim.is_some_and(|shim| {
+                        let definition = graph.stable_function(shim).def_path_hash;
+                        ignored_definitions.contains(&definition)
+                            || (trusted_definitions.contains(&definition)
+                                && EffectProvenance::new(graph, shim).allows(
+                                    graph,
+                                    EvidenceContext::TrustedBoundary { function: shim },
+                                ))
+                    })
                     || invocation.macro_provenance().iter().any(|frame| {
                         config
                             .ignored_namespaces()

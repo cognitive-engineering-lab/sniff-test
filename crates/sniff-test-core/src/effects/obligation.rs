@@ -82,6 +82,19 @@ impl TrackedState {
         &self.provenance
     }
 
+    pub(crate) fn track_callback_supplier(
+        &mut self,
+        graph: &InvocationGraph,
+        site: PropagatedSite,
+    ) {
+        let call = graph.invocation(site.edge);
+        if call.provenance().shim.is_some()
+            && call.function_targets().any(|target| target == site.target)
+        {
+            self.provenance.track_supplier(call.provenance().callback);
+        }
+    }
+
     pub(crate) fn termination(&self) -> Option<TrackedTermination> {
         self.termination
     }

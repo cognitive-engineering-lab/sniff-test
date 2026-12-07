@@ -154,7 +154,10 @@ impl Tracer<'_, '_, '_, '_> {
             .flat_map(|(contract, target)| {
                 routes
                     .parents(target, EdgeScope::Signature)
-                    .filter(|&(_, caller)| obligations.caller_selected(caller))
+                    .filter(|&(edge, caller)| {
+                        graph.invocation(edge).provenance().shim.is_some()
+                            || obligations.caller_selected(caller)
+                    })
                     .map(move |(edge, caller)| {
                         let site = PropagatedSite { edge, target };
                         super::EffectSeed::new(
@@ -200,6 +203,7 @@ impl Tracer<'_, '_, '_, '_> {
                 // without entering the caller as an additional propagation hop.
                 let transition = tracker.apply_call(self.effect, state, site.edge);
                 state = transition.state;
+                state.track_callback_supplier(self.graph, site);
                 (origin, Some((site, transition.markers)))
             }
         };

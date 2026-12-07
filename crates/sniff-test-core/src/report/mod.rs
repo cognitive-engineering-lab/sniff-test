@@ -207,6 +207,7 @@ pub fn trace_selected_workspace(
         artifact,
         &function_lookup,
         &roots.iter().map(|root| root.function).collect::<Vec<_>>(),
+        |definition| annotation_index.has_surface_contract(definition),
     )
     .map_err(|error| EffectReportError::new(error.to_string()))?;
     graph.set_dependencies(&crate_dependencies);
@@ -1340,18 +1341,42 @@ fn obligation_node_findings<C>(
     let state = trace_node.state();
     let contract = tracked.obligations().contract(state.contract()?)?;
     let annotation = annotations.contract(contract.id().annotation())?;
-    let marker_evidence = trace_node.sites.source.and_then(|source| {
-        let invocation = source.edge;
-        obligation_marker_evidence(
-            artifact,
-            graph,
-            Some(invocation),
-            [graph.invocation(invocation).edge().id],
-            AnnotationFactKind::new(metadata.key.clone(), AnnotationRole::Justification),
-            marker_probing,
-        )
-    });
-    let sites = renderer.project(artifact, graph, trace_node.sites);
+    let mut sites = renderer.project(artifact, graph, trace_node.sites);
+    let origin = trace_node.sites.source?;
+    let invocation = graph.invocation(origin.edge);
+    let supplier = state.provenance().supplier_site();
+    let evidence_site = supplier.unwrap_or(origin.edge);
+    if !tracked
+        .obligations()
+        .caller_selected(graph.caller(evidence_site))
+    {
+        return None;
+    }
+    if let Some(source) = sites.source.as_mut()
+        && invocation.provenance().shim.is_some()
+        && invocation.provenance().callback.is_some()
+    {
+        if let Some(edge) = supplier {
+            let target = graph.invocation(edge).function_targets().next()?;
+            let provider = renderer.render(artifact, graph, PropagatedSite { edge, target })?;
+            let mut supplied = Arc::clone(&provider.source);
+            let site = Arc::make_mut(&mut supplied);
+            site.target = source.target;
+            site.target_path.clone_from(&source.target_path);
+            site.kind = InterpretedSiteKind::CallbackSupplier;
+            *source = supplied;
+        } else {
+            Arc::make_mut(source).kind = InterpretedSiteKind::UnresolvedCallbackSupplier;
+        }
+    }
+    let marker_evidence = obligation_marker_evidence(
+        artifact,
+        graph,
+        Some(evidence_site),
+        [graph.invocation(evidence_site).edge().id],
+        AnnotationFactKind::new(metadata.key.clone(), AnnotationRole::Justification),
+        marker_probing,
+    );
     Some(obligation_site_findings(
         artifact,
         metadata,

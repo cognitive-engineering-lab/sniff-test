@@ -18,8 +18,8 @@ use sniff_test_core::namespace::canonical_namespace;
 use sniff_test_core::report::{EffectReportError, trace_selected_workspace};
 use sniff_test_core::report_model::{
     EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedFinding,
-    InterpretedFindingKind, InterpretedSites, RootInterpretation, UnresolvedCallCoverage,
-    UnresolvedCallMechanism, UnresolvedCallSite,
+    InterpretedFindingKind, InterpretedSiteKind, InterpretedSites, RootInterpretation,
+    UnresolvedCallCoverage, UnresolvedCallMechanism, UnresolvedCallSite,
 };
 use sniff_test_core::report_roots::ReportRoot;
 use sniff_test_core::source_overrides::{ContractSourceArtifact, resolve_source_overrides};
@@ -681,6 +681,16 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 effect.obligation,
             );
         }
+        if self
+            .finding
+            .sites
+            .source
+            .as_ref()
+            .is_some_and(|site| site.kind == InterpretedSiteKind::UnresolvedCallbackSupplier)
+        {
+            self.document_root(effect);
+            return;
+        }
         if let Some(SourceEvidence::Unverified { reason }) = self.source_evidence {
             self.diagnostic
                 .messages
@@ -774,7 +784,14 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 .map_or("an unknown target", |callee| {
                     compact_function_name(&callee.path)
                 });
-            if self.owner.scope == OwnerScope::Dependency {
+            let source_kind = self.finding.sites.source.as_ref().map(|site| site.kind);
+            if source_kind == Some(InterpretedSiteKind::CallbackSupplier) {
+                format!("`{function}` supplies `{callee}` as a callback here")
+            } else if source_kind == Some(InterpretedSiteKind::UnresolvedCallbackSupplier) {
+                format!(
+                    "this invokes `{callee}` through a callback whose supplier could not be identified"
+                )
+            } else if self.owner.scope == OwnerScope::Dependency {
                 if let Some(crate_name) = self.owner.crate_name.as_deref() {
                     format!("`{root}` reaches `{callee}` here in dependency `{crate_name}`")
                 } else {

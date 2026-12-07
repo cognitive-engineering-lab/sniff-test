@@ -7,6 +7,13 @@ use crate::trace::{FunctionId, InvocationId};
 pub struct EffectProvenance {
     effective_crate: u64,
     pending_callbacks: Vec<CallbackBoundary>,
+    supplier: Option<CallbackSupplier>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CallbackSupplier {
+    Parameter(u32),
+    Site(InvocationId),
 }
 
 #[derive(Clone, Copy)]
@@ -46,6 +53,7 @@ impl EffectProvenance {
                 .shim_consumer(origin)
                 .unwrap_or_else(|| defining_crate(graph, origin)),
             pending_callbacks: Vec::new(),
+            supplier: None,
         }
     }
 
@@ -53,6 +61,7 @@ impl EffectProvenance {
         Self {
             effective_crate: graph.body_context(origin),
             pending_callbacks: Vec::new(),
+            supplier: None,
         }
     }
 
@@ -61,36 +70,57 @@ impl EffectProvenance {
         self.effective_crate
     }
 
+    pub(crate) fn track_supplier(&mut self, boundary: Option<CallbackBoundary>) {
+        if let Some(CallbackBoundary::FunctionParameter(index)) = boundary {
+            self.supplier = Some(CallbackSupplier::Parameter(index));
+        }
+    }
+
+    pub(crate) fn supplier_site(&self) -> Option<InvocationId> {
+        match self.supplier {
+            Some(CallbackSupplier::Site(site)) => Some(site),
+            _ => None,
+        }
+    }
+
     pub fn cross_invocation(&mut self, graph: &InvocationGraph, invocation: InvocationId) {
         let site = graph.invocation(invocation);
+        if let Some(shim) = site.provenance().shim {
+            self.effective_crate = graph.body_context(shim);
+        }
+        let binding = |index| {
+            site.edge()
+                .callable_arguments
+                .iter()
+                .find(|arg| arg.callee_parameter == index)
+        };
+        if let Some(CallbackSupplier::Parameter(index)) = self.supplier {
+            self.supplier = binding(index).map(|arg| match arg.caller_parameter {
+                Some(parameter) => CallbackSupplier::Parameter(parameter),
+                None => CallbackSupplier::Site(invocation),
+            });
+        }
         if self.pending_callbacks.is_empty() && !site.invokes_callable_parameter() {
             return;
         }
         let owner = graph.stable_function(site.caller()).def_path_hash;
-        let edge = site.edge();
         // Follow the invoked parameter across each forwarding call. Two arguments
         // can instantiate to the same function item while only one is forwarded.
         let mut pending = Vec::new();
         for boundary in self.pending_callbacks.drain(..) {
             match boundary {
                 CallbackBoundary::ClosureOwner(def) if def == owner => {}
-                CallbackBoundary::FunctionParameter(index) => {
-                    match edge
-                        .callable_arguments
-                        .iter()
-                        .find(|arg| arg.callee_parameter == index)
-                    {
-                        Some(arg) => pending.extend(
-                            arg.caller_parameter
-                                .map(CallbackBoundary::FunctionParameter),
-                        ),
-                        None => pending.push(CallbackBoundary::Unknown),
-                    }
-                }
+                CallbackBoundary::FunctionParameter(index) => match binding(index) {
+                    Some(arg) => pending.extend(
+                        arg.caller_parameter
+                            .map(CallbackBoundary::FunctionParameter),
+                    ),
+                    None => pending.push(CallbackBoundary::Unknown),
+                },
                 boundary => pending.push(boundary),
             }
         }
-        pending.extend(edge.callback_boundary);
+        pending.extend(site.provenance().callback);
         pending.sort_unstable();
         pending.dedup();
         self.pending_callbacks = pending;
