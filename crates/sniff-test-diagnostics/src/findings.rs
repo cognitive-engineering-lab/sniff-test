@@ -279,7 +279,7 @@ fn aggregate_human_findings_iter_with<'a>(
         }
     }
 
-    groups
+    let mut findings = groups
         .into_iter()
         .map(|(mut finding, root_without_sink)| {
             if is_source_finding(&finding.finding.kind) {
@@ -307,18 +307,60 @@ fn aggregate_human_findings_iter_with<'a>(
             }
             // Keep the relative order of notes and of suggested actions, but
             // let readers follow the source trail before choosing a fix.
-            finding.finding.diagnostic.messages.sort_by_key(|message| {
-                matches!(
-                    message,
-                    DiagnosticMessage::Help(_)
-                        | DiagnosticMessage::SpanHelp(_, _)
-                        | DiagnosticMessage::AlternativeHelp(_)
-                        | DiagnosticMessage::SpanAlternativeHelp(_, _)
-                )
-            });
+            finding
+                .finding
+                .diagnostic
+                .messages
+                .sort_by_key(DiagnosticMessage::is_help);
             finding
         })
-        .collect()
+        .collect::<Vec<_>>();
+    fold_operation_diagnostics(&mut findings);
+    findings
+}
+
+fn fold_operation_diagnostics(findings: &mut Vec<ResolvedFinding>) {
+    let mut groups = HashMap::new();
+    for (index, resolved) in findings.iter().enumerate() {
+        let finding = &resolved.finding;
+        if let FindingKind::Effect {
+            finding: EffectFindingClass::ConcreteOperation | EffectFindingClass::ConcreteInvocation,
+            operation: Some(operation),
+            ..
+        } = &finding.kind
+            && let Some(site) = &finding.source_order
+        {
+            groups
+                .entry((site, resolved.level, &finding.diagnostic))
+                .or_insert_with(Vec::new)
+                .push((index, operation.as_str()));
+        }
+    }
+
+    let mut notes = Vec::new();
+    let mut keep = vec![true; findings.len()];
+    for group in groups.into_values() {
+        let mut operations: Vec<_> = group.iter().map(|&(_, operation)| operation).collect();
+        operations.sort_unstable();
+        operations.dedup();
+        if operations.len() > 1 {
+            let names = operations.join(", ").replace('-', " ");
+            notes.push((group[0].0, format!("effect operations: {names}")));
+            for &(index, _) in &group[1..] {
+                keep[index] = false;
+            }
+        }
+    }
+    if notes.is_empty() {
+        return;
+    }
+    for (index, note) in notes {
+        let messages = &mut findings[index].finding.diagnostic.messages;
+        let position = messages.partition_point(|message| !message.is_help());
+        messages.insert(position, DiagnosticMessage::Note(note));
+    }
+    let mut keep = keep.into_iter();
+    findings.retain(|_| keep.next().unwrap());
 }
 
 fn extend_unique_messages(messages: &mut Vec<DiagnosticMessage>, additional: &[DiagnosticMessage]) {
@@ -533,7 +575,7 @@ const fn report_root_kind_order(kind: Option<ReportRootKind>) -> u8 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FindingDiagnostic {
     pub span: Option<Span>,
     pub second_primary_span: Option<Span>,
@@ -541,7 +583,7 @@ pub struct FindingDiagnostic {
     pub messages: Vec<DiagnosticMessage>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DiagnosticMessage {
     /// Request one shared footer without copying its text into every finding.
     Note(String),
@@ -551,6 +593,18 @@ pub enum DiagnosticMessage {
     SpanHelp(Span, String),
     AlternativeHelp(String),
     SpanAlternativeHelp(Span, String),
+}
+
+impl DiagnosticMessage {
+    fn is_help(&self) -> bool {
+        matches!(
+            self,
+            Self::Help(_)
+                | Self::SpanHelp(_, _)
+                | Self::AlternativeHelp(_)
+                | Self::SpanAlternativeHelp(_, _)
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
@@ -969,6 +1023,39 @@ mod tests {
         assert_eq!(forward[0]["finding"], "documented-obligation");
         assert_eq!(forward[1]["kind"], "effect");
         assert_eq!(forward[1]["finding"], "concrete-invocation");
+    }
+
+    #[test]
+    fn distinguishable_operation_findings_need_no_extra_note() {
+        let operation = |kind: &str, offset, messages| {
+            let range = SourceRangeFact {
+                file: SourceFileId::new("source-id"),
+                byte_start: offset,
+                byte_end: offset + 1,
+            };
+            let mut finding = finding(FindingKind::Effect {
+                effect: "custom".into(),
+                finding: EffectFindingClass::ConcreteOperation,
+                operation: Some(kind.into()),
+            })
+            .with_source_order(None, Some(&range));
+            finding.diagnostic.messages = messages;
+            ResolvedFinding {
+                level: LintLevel::Warn,
+                finding,
+            }
+        };
+        let findings = vec![
+            operation("first", 10, vec![]),
+            operation(
+                "second",
+                10,
+                vec![DiagnosticMessage::Note("specific cause".into())],
+            ),
+            operation("third", 20, vec![]),
+        ];
+
+        assert_eq!(aggregate_human_findings(&findings), findings);
     }
 
     #[test]

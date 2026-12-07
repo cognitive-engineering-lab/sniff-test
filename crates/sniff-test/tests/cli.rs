@@ -25,6 +25,58 @@ struct Case {
 }
 
 #[test]
+fn signed_division_folds_only_identical_warnings() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("division");
+    copy_fixture_dir(&repo_root().join("tests/fixtures/panic_axioms"), &root).unwrap();
+    fs::write(
+        root.join("src/lib.rs"),
+        "pub fn quotient(x: i32, y: i32) -> i32 { x / y }",
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    for overflow in ["warn", "allow", "deny"] {
+        fs::write(
+            root.join("sniff-test.toml"),
+            format!(
+                "[panic.lints.operations]\ndivision-by-zero = \"warn\"\noverflow = \"{overflow}\"\n"
+            ),
+        )
+        .unwrap();
+        let output = run_cargo_sniff_test(
+            &binary,
+            &root,
+            "signed division",
+            &Case::new().args(&["-e", "panic"]),
+        );
+        let stderr = output.stderr;
+        assert_eq!(output.status.success(), overflow != "deny", "{stderr}");
+        assert_eq!(
+            stderr
+                .matches("warning: function `quotient` may have panic effect")
+                .count(),
+            1,
+            "{stderr}"
+        );
+        let notes: Vec<_> = stderr
+            .lines()
+            .filter(|line| line.contains("note: effect operation"))
+            .collect();
+        if overflow == "warn" {
+            assert_eq!(notes.len(), 1, "{stderr}");
+            assert!(
+                notes[0].ends_with("note: effect operations: division by zero, overflow"),
+                "{stderr}"
+            );
+        } else {
+            assert!(notes.is_empty(), "{stderr}");
+        }
+        assert!(!stderr.contains("1 duplicate"), "{stderr}");
+    }
+}
+
+#[test]
 fn report_root_span_labels_reflect_visibility() {
     let repo = repo_root();
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
