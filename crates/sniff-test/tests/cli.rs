@@ -2586,44 +2586,44 @@ fn invalid_config_is_rendered_once_by_cargo_frontend() {
     .expect("write Cargo manifest");
     fs::write(temp.path().join("src/lib.rs"), "pub fn valid() {}\n").expect("write source");
     let manifest = temp.path().join("sniff-test.toml");
-    fs::write(&manifest, "invalid = [").expect("write invalid sniff-test manifest");
-
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let mut command = Command::new(binary);
-    clean_cargo_package_env(&mut command);
+    fs::write(&manifest, "[analysis]\nshow-full-call-traces = true\n")
+        .expect("write invalid config");
+    let manifest = manifest.canonicalize().expect("canonicalize manifest");
     let _cargo_guard = lock_nested_cargo();
-    let output = command
-        .args(["--color", "never"])
-        .current_dir(temp.path())
-        .output()
-        .expect("run cargo frontend");
-
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!stderr.contains("cargo sniff-test init --force"));
-    let load_context = stderr
-        .find("error: failed to load configuration")
-        .expect("outer load context should be rendered");
-    let resolved_manifest = manifest.canonicalize().expect("canonicalize manifest");
-    let path_context = stderr
-        .find(&format!("failed to parse {}", resolved_manifest.display()))
-        .expect("manifest path context should be rendered");
-    let parser_source = stderr
-        .find("TOML parse error")
-        .expect("typed TOML parser source should be rendered");
-    assert_eq!(
-        load_context, 0,
-        "outer load context should begin the error chain\nstderr: {stderr}"
-    );
-    assert!(
-        load_context < path_context && path_context < parser_source,
-        "error chain should render outer context before its sources\nstderr: {stderr}"
-    );
-    assert_eq!(
-        stderr.matches("TOML parse error").count(),
-        1,
-        "the TOML diagnostic should appear once in the frontend error chain\nstderr: {stderr}"
-    );
+    for color in ["never", "auto", "always"] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+        clean_cargo_package_env(&mut command);
+        let output = command
+            .args(["--color", color])
+            .current_dir(temp.path())
+            .output()
+            .expect("run cargo frontend");
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(stderr.contains("\x1b["), color == "always", "{stderr}");
+        assert_eq!(
+            stderr.matches("failed to load configuration").count(),
+            1,
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains(&format!("{}:2:1", manifest.display())),
+            "{stderr}"
+        );
+        assert!(stderr.contains("^^^^^^^^^^^^^^^^^^^^^"), "{stderr}");
+        assert_eq!(
+            stderr
+                .matches("unknown field `show-full-call-traces`")
+                .count(),
+            1,
+            "{stderr}"
+        );
+        assert_eq!(
+            stderr.matches("cargo sniff-test init --force").count(),
+            1,
+            "{stderr}"
+        );
+    }
 }
 
 #[test]
@@ -2656,14 +2656,18 @@ fn invalid_config_is_rendered_by_driver_boundary() {
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.starts_with("error: failed to load configuration\n\nCaused by:\n    "),
-        "stderr: {stderr}"
+        stderr.starts_with("error: failed to load configuration\n"),
+        "{stderr}"
     );
-    assert!(stderr.contains(&manifest.display().to_string()));
-    assert_eq!(
-        stderr.matches("TOML parse error").count(),
-        1,
-        "the TOML diagnostic should appear once in the error chain\nstderr: {stderr}"
+    assert!(
+        stderr.contains(&format!("{}:1:12", manifest.display())),
+        "{stderr}"
+    );
+    assert_eq!(stderr.matches("invalid array").count(), 1, "{stderr}");
+    assert!(stderr.contains("expected `]`"), "{stderr}");
+    assert!(
+        !stderr.contains("cargo sniff-test init --force"),
+        "{stderr}"
     );
 }
 

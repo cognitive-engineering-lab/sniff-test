@@ -99,7 +99,11 @@ fn try_cargo_frontend() -> Result<ExitCode> {
     // makes Cargo revisit workspace units even if one that previously built
     // as a dependency is now a primary package.
     cargo.env(SNIFF_TEST_RUN_ID_ENV, run_id);
-    modify_cargo(&mut cargo, &args)?;
+    let Ok(config) = super::driver::load_config(&args) else {
+        return Ok(ExitCode::FAILURE);
+    };
+    config.emit_warnings(&args.manifest_path());
+    modify_cargo(&mut cargo, &args, &config)?;
     let status = cargo.status().context("failed to run Cargo")?;
     let Some(code) = status.code() else {
         return Ok(ExitCode::FAILURE);

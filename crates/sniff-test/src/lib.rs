@@ -7,6 +7,7 @@
 #![deny(warnings)]
 #![warn(clippy::pedantic)]
 
+extern crate annotate_snippets;
 extern crate rustc_driver;
 extern crate rustc_hir;
 extern crate rustc_interface;

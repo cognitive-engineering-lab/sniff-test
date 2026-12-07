@@ -11,7 +11,7 @@ use rustc_interface::interface;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::symbol::Symbol;
 use sniff_test_core::artifact_cache::default_cache_dir;
-use sniff_test_core::config::{ConfigError, SniffTestConfig};
+use sniff_test_core::config::SniffTestConfig;
 
 use super::args::{ColorChoice, CrateOutputScope, DriverCli, MANIFEST_PATH_ENV, SniffTestArgs};
 use super::driver::{analyze_crate, is_proc_macro, load_config};
@@ -53,12 +53,6 @@ pub(super) fn render_error_chain(error: &anyhow::Error) -> String {
             let _ = write!(rendered, "\n    {index}: {cause}");
         }
     }
-    if let Some(help) = error
-        .downcast_ref::<Box<ConfigError>>()
-        .and_then(|error| error.help())
-    {
-        let _ = write!(rendered, "\nhelp: {help}");
-    }
     rendered
 }
 
@@ -89,7 +83,11 @@ pub(crate) fn frontend_args(mut args: SniffTestArgs, target_dir: &Path) -> Resul
     Ok(args)
 }
 
-pub(crate) fn modify_cargo(cargo: &mut Command, args: &SniffTestArgs) -> Result<()> {
+pub(crate) fn modify_cargo(
+    cargo: &mut Command,
+    args: &SniffTestArgs,
+    config: &SniffTestConfig,
+) -> Result<()> {
     let driver = driver_path()?;
 
     if args.release {
@@ -100,9 +98,7 @@ pub(crate) fn modify_cargo(cargo: &mut Command, args: &SniffTestArgs) -> Result<
         cargo.args(["-Z", "build-std=core,alloc,std"]);
     }
 
-    let config = load_config(args).context("failed to load configuration")?;
-    config.emit_warnings(&args.manifest_path());
-    let rustflags = analysis_rustflags(args, &config);
+    let rustflags = analysis_rustflags(args, config);
 
     // Cargo's rustflags sources are mutually exclusive, checked in order:
     // CARGO_ENCODED_RUSTFLAGS, RUSTFLAGS, target.*.rustflags, build.rustflags.
@@ -236,7 +232,9 @@ fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> Result<ExitCode>
     if !has_no_steal_thir {
         compiler_args.push(String::from("-Zno-steal-thir"));
     }
-    let config = load_config(&args).context("failed to load configuration")?;
+    let Ok(config) = load_config(&args) else {
+        return Ok(ExitCode::FAILURE);
+    };
     if !args.under_cargo {
         config.emit_warnings(&args.manifest_path());
     }

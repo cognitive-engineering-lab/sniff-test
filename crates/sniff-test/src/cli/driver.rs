@@ -169,16 +169,14 @@ pub(crate) fn is_proc_macro(tcx: TyCtxt<'_>) -> bool {
     tcx.crate_types().contains(&CrateType::ProcMacro)
 }
 
-pub(crate) fn load_config(
-    args: &SniffTestArgs,
-) -> Result<SniffTestConfig, Box<sniff_test_core::config::ConfigError>> {
+pub(crate) fn load_config(args: &SniffTestArgs) -> Result<SniffTestConfig, ()> {
     let path = args.manifest_path();
     let mut config = if path.exists() {
         SniffTestConfig::from_manifest_path_with_effects(
             path,
             sniff_test_effects::registered_effect_configs(),
         )
-        .map_err(Box::new)
+        .map_err(|error| super::config_diagnostic::emit(&error, args.color))
     } else {
         Ok(SniffTestConfig {
             effects: sniff_test_effects::registered_effect_configs(),

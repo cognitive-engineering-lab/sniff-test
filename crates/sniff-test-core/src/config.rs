@@ -134,10 +134,11 @@ impl SniffTestConfig {
             source,
         })?;
         let mut config =
-            Self::from_manifest_str_with_effects(&source, effect_defaults).map_err(|source| {
+            Self::from_manifest_str_with_effects(&source, effect_defaults).map_err(|error| {
                 ConfigError::Parse {
                     path: path.to_owned(),
-                    source,
+                    input: source,
+                    source: error,
                 }
             })?;
         let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
@@ -274,10 +275,11 @@ impl ContractsConfig {
                     source,
                 })?;
             let override_file =
-                toml::from_str::<ContractDocOverrideFile>(&source).map_err(|source| {
+                toml::from_str::<ContractDocOverrideFile>(&source).map_err(|error| {
                     ConfigError::OverrideParse {
                         path: path.clone(),
-                        source,
+                        input: source,
+                        source: error,
                     }
                 })?;
             let file_entries = override_file
@@ -880,6 +882,7 @@ pub enum ConfigError {
     },
     Parse {
         path: PathBuf,
+        input: String,
         source: toml::de::Error,
     },
     OverrideIo {
@@ -888,6 +891,7 @@ pub enum ConfigError {
     },
     OverrideParse {
         path: PathBuf,
+        input: String,
         source: toml::de::Error,
     },
     OverrideGlob {
@@ -1074,6 +1078,7 @@ mod tests {
             (
                 ConfigError::Parse {
                     path: path.clone(),
+                    input: "invalid = [".into(),
                     source: manifest_parse,
                 },
                 "failed to parse sniff-test.toml",
@@ -1093,6 +1098,7 @@ mod tests {
             (
                 ConfigError::OverrideParse {
                     path: path.clone(),
+                    input: "overrides = [".into(),
                     source: override_parse,
                 },
                 "failed to parse contract override file sniff-test.toml",

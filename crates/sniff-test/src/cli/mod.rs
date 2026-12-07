@@ -2,6 +2,7 @@
 
 mod args;
 mod cargo;
+mod config_diagnostic;
 mod driver;
 mod lints;
 mod plugin;
