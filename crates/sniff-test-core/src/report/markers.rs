@@ -168,6 +168,7 @@ pub(super) fn marker_ambiguities(
 pub(super) fn collect_marker_claims(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
+    annotations: &AnnotationIndex,
     concrete_effects: &BTreeMap<EffectKey, crate::effects::concrete::ConcreteEffect<'_>>,
     traces: &BTreeMap<EffectKey, EffectTrace>,
     enabled_effects: &BTreeSet<EffectKey>,
@@ -248,6 +249,13 @@ pub(super) fn collect_marker_claims(
             .or_default()
             .push(usage.witness);
     }
+    // A root sees either zero groups or the one group justified by this comment.
+    claims.retain(|annotation, groups| {
+        groups.len() != 1
+            || !annotations
+                .site_comment(*annotation)
+                .is_some_and(|comment| comment.justification_count() == 1)
+    });
     for groups in claims.values_mut() {
         for witnesses in groups.values_mut() {
             witnesses.sort();

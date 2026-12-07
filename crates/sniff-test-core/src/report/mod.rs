@@ -306,6 +306,19 @@ pub fn trace_selected_workspace(
             )
         })
         .collect::<BTreeMap<_, _>>();
+    let undocumented_calls = effect_traces
+        .iter()
+        .map(|(effect, trace)| {
+            let candidates = justified_undocumented_calls(
+                &graph,
+                &annotations,
+                effect,
+                &concrete_effects[effect],
+                trace,
+            );
+            (effect.clone(), candidates)
+        })
+        .collect::<BTreeMap<_, _>>();
     let ambiguity_effects = effects
         .iter()
         .filter(|effect| !effect.config().finding_lints().ambiguous_marker.is_allow())
@@ -317,6 +330,7 @@ pub fn trace_selected_workspace(
         collect_marker_claims(
             artifact,
             &graph,
+            &annotations,
             &concrete_effects,
             &effect_traces,
             &ambiguity_effects,
@@ -363,10 +377,9 @@ pub fn trace_selected_workspace(
                         findings.extend(justified_undocumented_invocation_findings(
                             artifact,
                             &graph,
-                            &annotations,
                             metadata,
-                            tracked,
-                            trace,
+                            tracked.boundaries(),
+                            &undocumented_calls[effect],
                             root_function,
                             &mut sites,
                         ));
@@ -1013,24 +1026,21 @@ fn concrete_node_finding(
     }
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "route and diagnostic site policies are independent inputs"
-)]
-fn justified_undocumented_invocation_findings(
-    artifact: &ArtifactFacts,
+struct JustifiedUndocumentedCall<'a> {
+    invocation: InvocationId,
+    source: &'a CallFact,
+    justification_owner: Option<FunctionId>,
+}
+
+fn justified_undocumented_calls<'a>(
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
-    metadata: &EffectMetadata,
-    tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
+    effect: &EffectKey,
+    concrete: &'a crate::effects::concrete::ConcreteEffect<'_>,
     trace: &EffectTrace,
-    root_function: crate::trace::FunctionId,
-    renderer: &mut SiteRenderer,
-) -> Vec<InterpretedFinding> {
-    let concrete = tracked.concrete();
-    let policy = tracked.boundaries();
-    let mut findings = Vec::new();
-    let mut seen_sources = BTreeSet::new();
+) -> Vec<JustifiedUndocumentedCall<'a>> {
+    let mut sources = FxHashMap::default();
+    let mut candidates = Vec::new();
     for handled in trace.handled() {
         let (
             TrackedOrigin::Concrete(ConcreteSource::Invocation { invocation }),
@@ -1039,36 +1049,62 @@ fn justified_undocumented_invocation_findings(
         else {
             continue;
         };
-        if seen_sources.contains(invocation) {
-            continue;
-        }
-        let Some(source) = concrete.invocation_source(*invocation) else {
+        let Some(source) = *sources.entry(*invocation).or_insert_with(|| {
+            let source = concrete.invocation_source(*invocation)?;
+            let fact = source
+                .invocation_effects
+                .iter()
+                .find(|fact| &fact.effect == effect)?;
+            (fact.requires_documented_obligation
+                && source.target.function_target().is_some()
+                && !invocation_source_has_contract(graph, annotations, source, effect))
+            .then_some(source)
+        }) else {
             continue;
         };
-        let Some(invocation_effect) = source
-            .invocation_effects
-            .iter()
-            .find(|fact| fact.effect == metadata.key)
-        else {
-            continue;
+        let justification_owner = match handled.site() {
+            crate::trace::TerminationSite::Invocation { invocation, .. } => {
+                Some(graph.caller(*invocation))
+            }
+            _ => None,
         };
-        if !invocation_effect.requires_documented_obligation
-            || source.target.function_target().is_none()
-            || invocation_source_has_contract(graph, annotations, source, &metadata.key)
-        {
+        candidates.push(JustifiedUndocumentedCall {
+            invocation: *invocation,
+            source,
+            justification_owner,
+        });
+    }
+    candidates
+}
+
+fn justified_undocumented_invocation_findings(
+    artifact: &ArtifactFacts,
+    graph: &InvocationGraph,
+    metadata: &EffectMetadata,
+    policy: &EffectBoundaries,
+    candidates: &[JustifiedUndocumentedCall<'_>],
+    root_function: FunctionId,
+    renderer: &mut SiteRenderer,
+) -> Vec<InterpretedFinding> {
+    let mut findings = Vec::new();
+    let mut seen_sources = BTreeSet::new();
+    for candidate in candidates {
+        let JustifiedUndocumentedCall {
+            invocation,
+            source,
+            justification_owner,
+        } = *candidate;
+        if seen_sources.contains(&invocation) {
             continue;
         }
         // A justification reached through a sibling root is evidence only
         // for roots that can reach the call carrying that justification.
-        if let crate::trace::TerminationSite::Invocation {
-            invocation: justified,
-            ..
-        } = handled.site()
+        if let Some(justified) = justification_owner
             && audited_path_from_root(
                 artifact,
                 graph,
                 root_function,
-                graph.caller(*justified),
+                justified,
                 |function, path| policy.is_opaque_on_path(graph, function, path),
                 RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
                 |candidate| policy.is_ignored_invocation(candidate),
@@ -1078,8 +1114,8 @@ fn justified_undocumented_invocation_findings(
         {
             continue;
         }
-        seen_sources.insert(*invocation);
-        let owner = graph.invocation(*invocation).caller();
+        seen_sources.insert(invocation);
+        let owner = graph.invocation(invocation).caller();
         let attribution =
             RouteAttribution::Definition(|function| policy.is_trusted_function(function));
         for mut route in audited_routes(
@@ -1105,7 +1141,7 @@ fn justified_undocumented_invocation_findings(
                 graph,
                 metadata,
                 source,
-                *invocation,
+                invocation,
                 route.sites,
             ));
         }

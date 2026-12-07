@@ -1129,6 +1129,97 @@ fn local_justification_does_not_hide_required_invocation_documentation() {
     );
 }
 
+#[test]
+fn undocumented_call_justification_is_local_to_each_sibling_root() {
+    let marked = function_in_crate(1, 10);
+    let documented = function_in_crate(1, 11);
+    let helper = function_in_crate(1, 12);
+    let callee = function_in_crate(1, 13);
+    let mut unsafe_call = call(0, target(callee, "sample::unsafe_callee"));
+    mark_safety_invocation(&mut unsafe_call);
+    let helper_call = call(0, target(helper, "sample::helper"));
+    let artifact = ArtifactFacts::new(
+        vec![
+            body(
+                marked,
+                "sample::marked",
+                vec![helper_call.clone()],
+                vec![],
+                vec![shared_justification_marker(
+                    0,
+                    "safety",
+                    annotation_kind::<Safety>(AnnotationRole::Justification),
+                    AnnotationTargetFact::Call(CallId::new(0)),
+                )],
+                vec![],
+            ),
+            body(
+                documented,
+                "sample::documented",
+                vec![helper_call],
+                vec![],
+                vec![marker(
+                    0,
+                    annotation_kind::<Safety>(AnnotationRole::Contract),
+                    AnnotationTargetFact::Function(documented),
+                )],
+                vec![],
+            ),
+            body(
+                helper,
+                "sample::helper",
+                vec![unsafe_call],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            body(
+                callee,
+                "sample::unsafe_callee",
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+            ),
+        ],
+        vec![],
+    )
+    .unwrap();
+    let roots = [
+        (marked, "sample::marked"),
+        (documented, "sample::documented"),
+    ]
+    .map(concrete_root);
+    let mut config = crate::config::test_config();
+    config.analysis.marker_probing = MarkerProbing::SourceCallsite;
+    let reports = trace_workspace(
+        &artifact,
+        1,
+        &ArtifactAnalysisGraph::default(),
+        &roots,
+        &config,
+    )
+    .unwrap();
+    let findings = |index: usize| {
+        reports[index]
+            .findings
+            .iter()
+            .filter(|finding| {
+                matches!(
+                    finding.kind,
+                    InterpretedFindingKind::UndocumentedInvocation { .. }
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let marked_findings = findings(0);
+    assert_eq!(marked_findings.len(), 1);
+    let sites = &marked_findings[0].sites;
+    assert_eq!(sites.sink.as_ref().unwrap().caller, marked);
+    assert_eq!(sites.source.as_ref().unwrap().caller, helper);
+    assert!(findings(1).is_empty());
+}
+
 fn function_in_crate(stable_crate_id: u64, index: u64) -> FunctionId {
     let value = format!("{stable_crate_id:016x}{index:016x}");
     let hash = serde_json::from_str::<StableDefPathHash>(&format!("\"{value}\""))
@@ -2869,6 +2960,7 @@ fn grouped_comment_marker_claims_each_relevant_contract_branch() {
     let claims = super::collect_marker_claims(
         &artifact,
         &graph,
+        &annotations,
         &concrete_effects,
         &traces,
         &tracked_effects.keys().cloned().collect(),
@@ -4564,6 +4656,71 @@ fn invocation_guarantees_only_discharge_immediate_matching_operations_on_all_rou
             );
         }
     }
+}
+
+#[test]
+fn marker_ambiguity_counts_only_groups_visible_from_each_root() {
+    let outer = function_in_crate(1, 20);
+    let inner = function_in_crate(1, 21);
+    let marked_body = |function, path, calls| {
+        body(
+            function,
+            path,
+            calls,
+            vec![unsafe_operation_with_provenance(0, 0, 503)],
+            vec![shared_justification_marker(
+                0,
+                "shared-safety",
+                annotation_kind::<Safety>(AnnotationRole::Justification),
+                AnnotationTargetFact::Effect(EffectId::new(0)),
+            )],
+            vec![],
+        )
+    };
+    let artifact = ArtifactFacts::new(
+        vec![
+            marked_body(
+                outer,
+                "sample::outer",
+                vec![call(0, target(inner, "sample::inner"))],
+            ),
+            marked_body(inner, "sample::inner", vec![]),
+        ],
+        vec![],
+    )
+    .unwrap();
+    let roots = [(outer, "sample::outer"), (inner, "sample::inner")].map(concrete_root);
+    let reports = trace_workspace(
+        &artifact,
+        1,
+        &ArtifactAnalysisGraph::default(),
+        &roots,
+        &crate::config::test_config(),
+    )
+    .unwrap();
+    let ambiguities = |index: usize| {
+        reports[index]
+            .findings
+            .iter()
+            .filter(|finding| {
+                matches!(finding.kind, InterpretedFindingKind::AmbiguousMarker { .. })
+            })
+            .collect::<Vec<_>>()
+    };
+    let outer_findings = ambiguities(0);
+    assert_eq!(outer_findings.len(), 1);
+    assert!(matches!(
+        outer_findings[0].kind,
+        InterpretedFindingKind::AmbiguousMarker {
+            justification_count: 1,
+            effect_count: 2
+        }
+    ));
+    assert_eq!(
+        outer_findings[0].sites.source.as_ref().unwrap().caller,
+        outer
+    );
+    assert!(ambiguities(1).is_empty());
 }
 
 #[test]
