@@ -47,11 +47,6 @@ error: function `shared_block_marker` may have panic effect
 11 |         let first = ratio(a, denominator);
    |                     --------------------- this may have panic effect
    |
-note: `shared_block_marker` reaches `ratio` here
-  --> src/lib.rs:11:21
-   |
-11 |         let first = ratio(a, denominator);
-   |                     ^^^^^^^^^^^^^^^^^^^^^
 note: `ratio` has documented `# Panics` obligation
   --> src/lib.rs:1:5
    |
@@ -73,11 +68,6 @@ error: function `shared_block_marker` may have panic effect
 12 |         let second = ratio(b, denominator);
    |                      --------------------- this may have panic effect
    |
-note: `shared_block_marker` reaches `ratio` here
-  --> src/lib.rs:12:22
-   |
-12 |         let second = ratio(b, denominator);
-   |                      ^^^^^^^^^^^^^^^^^^^^^
 note: `ratio` has documented `# Panics` obligation
   --> src/lib.rs:1:5
    |

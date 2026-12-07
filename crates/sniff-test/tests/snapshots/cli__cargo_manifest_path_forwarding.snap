@@ -16,11 +16,6 @@ warning: function `division` may have panic effect
 2 |     total_size / block_count
   |     ------------------------ this may have panic effect
   |
-note: `division` reaches panic effect operation here
- --> src/lib.rs:2:5
-  |
-2 |     total_size / block_count
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^
   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `division` can have panic effect, add a `# Panics` section
 
@@ -32,11 +27,6 @@ warning: function `indexed` may have panic effect
 10 |     values[index]
    |     ------------- this may have panic effect
    |
-note: `indexed` reaches panic effect operation here
-  --> src/lib.rs:10:5
-   |
-10 |     values[index]
-   |     ^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `indexed` can have panic effect, add a `# Panics` section
 
@@ -48,11 +38,6 @@ warning: function `remainder` may have panic effect
 6 |     total_size % block_size
   |     ----------------------- this may have panic effect
   |
-note: `remainder` reaches panic effect operation here
- --> src/lib.rs:6:5
-  |
-6 |     total_size % block_size
-  |     ^^^^^^^^^^^^^^^^^^^^^^^
   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `remainder` can have panic effect, add a `# Panics` section
 

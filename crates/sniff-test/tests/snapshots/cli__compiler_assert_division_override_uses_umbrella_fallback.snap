@@ -15,11 +15,6 @@ error: function `division` may have panic effect
 2 |     total_size / block_count
   |     ------------------------ this may have panic effect
   |
-note: `division` reaches panic effect operation here
- --> src/lib.rs:2:5
-  |
-2 |     total_size / block_count
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^
   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `division` can have panic effect, add a `# Panics` section
 

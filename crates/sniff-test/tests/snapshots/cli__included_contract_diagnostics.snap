@@ -15,11 +15,6 @@ warning: function `run` may have panic effect
 15 |     Worker.checked(valid);
    |     --------------------- this may have panic effect
    |
-note: `run` reaches `checked` here
-  --> src/lib.rs:15:5
-   |
-15 |     Worker.checked(valid);
-   |     ^^^^^^^^^^^^^^^^^^^^^
 note: `checked` has documented `# Panics` obligation
   --> [FIXTURE]/doc/panic.md:1:1
    |

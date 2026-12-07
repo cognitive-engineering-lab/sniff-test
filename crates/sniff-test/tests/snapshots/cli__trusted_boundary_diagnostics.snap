@@ -86,11 +86,6 @@ warning: function `trusted_unsafe_through_fn_pointer` may have safety effect
 33 |     unsafe { helper() }
    |              -------- this may have safety effect
    |
-note: `trusted_unsafe_through_fn_pointer` reaches `opaque function pointer` here
-  --> src/lib.rs:33:14
-   |
-33 |     unsafe { helper() }
-   |              ^^^^^^^^
    = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `trusted_unsafe_through_fn_pointer` can have safety effect, add a `# Safety` section
 
@@ -124,11 +119,6 @@ warning: function `trusted_with_docs` may have panic effect
  6 |     trusted_doc_helper(flag);
    |     ------------------------ this may have panic effect
    |
-note: `trusted_with_docs` reaches `trusted_doc_helper` here
-  --> src/lib.rs:6:5
-   |
- 6 |     trusted_doc_helper(flag);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^
 note: `trusted_doc_helper` has documented `# Panics` obligation
   --> src/lib.rs:14:5
    |

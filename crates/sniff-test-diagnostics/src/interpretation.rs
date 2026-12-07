@@ -674,20 +674,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 .messages
                 .push(DiagnosticMessage::SpanLabel(span, String::from(label)));
         }
-        if let Some(span) = self
-            .finding
-            .sites
-            .sink
-            .as_ref()
-            .and_then(|step| self.sources.resolve(step.source_range.as_ref()).0)
-            .or(self.effect_span)
-        {
-            self.diagnostic.messages.push(DiagnosticMessage::SpanLabel(
-                span,
-                format!("this may have {} effect", effect.key.as_str()),
-            ));
-        }
-        self.source_endpoint_note(effect);
+        self.add_source_locations(effect);
         if contract {
             add_contract_note(
                 self.sources,
@@ -765,9 +752,44 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         self.document_root(effect);
     }
 
-    fn source_endpoint_note(&mut self, effect: &EffectMetadata) {
+    fn add_source_locations(&mut self, effect: &EffectMetadata) {
+        let label_span = self
+            .finding
+            .sites
+            .sink
+            .as_ref()
+            .and_then(|site| self.sources.resolve(site.source_range.as_ref()).0)
+            .or(self.effect_span);
+        if let Some(span) = label_span {
+            let shared = self
+                .effect_span
+                .is_some_and(|origin| origin.source_equal(span));
+            let mut label = format!("this may have {} effect", effect.key.as_str());
+            if shared
+                && self.finding.sites.source.as_ref().is_some_and(|site| {
+                    matches!(
+                        site.kind,
+                        InterpretedSiteKind::CallbackSupplier
+                            | InterpretedSiteKind::UnresolvedCallbackSupplier
+                    )
+                })
+            {
+                label = format!("{label} ({})", self.source_endpoint_description(effect));
+            }
+            self.diagnostic
+                .messages
+                .push(DiagnosticMessage::SpanLabel(span, label));
+            if shared {
+                return;
+            }
+        }
+        let note = self.source_endpoint_description(effect);
+        add_effect_note(self.diagnostic, self.effect_span, note);
+    }
+
+    fn source_endpoint_description(&self, effect: &EffectMetadata) -> String {
         let function = compact_function_name(&self.finding.function_path);
-        let note = if matches!(self.finding.kind, InterpretedFindingKind::Operation { .. }) {
+        if matches!(self.finding.kind, InterpretedFindingKind::Operation { .. }) {
             format!(
                 "`{function}` reaches {} effect operation here",
                 effect.key.as_str()
@@ -797,8 +819,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             } else {
                 format!("`{root}` reaches `{callee}` here")
             }
-        };
-        add_effect_note(self.diagnostic, self.effect_span, note);
+        }
     }
 
     fn standard_source_help(&mut self, effect: &EffectMetadata) {

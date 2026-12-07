@@ -16,11 +16,6 @@ error: function `asm_unjustified` may have safety effect
 34 |         asm!("nop");
    |         ----------- this may have safety effect
    |
-note: `asm_unjustified` reaches safety effect operation here
-  --> src/lib.rs:34:9
-   |
-34 |         asm!("nop");
-   |         ^^^^^^^^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `asm_unjustified` can have safety effect, add a `# Safety` section
 
@@ -32,11 +27,6 @@ error: function `deref_unjustified` may have safety effect
 17 |     unsafe { *ptr }
    |              ---- this may have safety effect
    |
-note: `deref_unjustified` reaches safety effect operation here
-  --> src/lib.rs:17:14
-   |
-17 |     unsafe { *ptr }
-   |              ^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `deref_unjustified` can have safety effect, add a `# Safety` section
 
@@ -48,11 +38,6 @@ error: function `extern_static_unjustified` may have safety effect
 25 |     unsafe { ENV_FLAG }
    |              -------- this may have safety effect
    |
-note: `extern_static_unjustified` reaches safety effect operation here
-  --> src/lib.rs:25:14
-   |
-25 |     unsafe { ENV_FLAG }
-   |              ^^^^^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `extern_static_unjustified` can have safety effect, add a `# Safety` section
 
@@ -64,11 +49,6 @@ error: function `mutable_static_unjustified` may have safety effect
 21 |     unsafe { COUNTER }
    |              ------- this may have safety effect
    |
-note: `mutable_static_unjustified` reaches safety effect operation here
-  --> src/lib.rs:21:14
-   |
-21 |     unsafe { COUNTER }
-   |              ^^^^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `mutable_static_unjustified` can have safety effect, add a `# Safety` section
 
@@ -80,11 +60,6 @@ error: function `union_read_unjustified` may have safety effect
 29 |     unsafe { bits.word }
    |              --------- this may have safety effect
    |
-note: `union_read_unjustified` reaches safety effect operation here
-  --> src/lib.rs:29:14
-   |
-29 |     unsafe { bits.word }
-   |              ^^^^^^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `union_read_unjustified` can have safety effect, add a `# Safety` section
 

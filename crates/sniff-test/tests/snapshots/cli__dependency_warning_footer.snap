@@ -16,11 +16,6 @@ warning: function `call_dependency` may have panic effect
 2 |     dependency_obligation::documented(flag);
   |     --------------------------------------- this may have panic effect
   |
-note: `call_dependency` reaches `documented` here
- --> src/lib.rs:2:5
-  |
-2 |     dependency_obligation::documented(flag);
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `documented` has documented `# Panics` obligation
  --> [FIXTURE]/dep/src/lib.rs:1:5
   |

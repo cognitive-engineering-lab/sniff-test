@@ -17,11 +17,6 @@ warning: function `app` may have panic effect
 2 |     dependency_transitive_panic_middle::middle(flag);
   |     ------------------------------------------------ this may have panic effect
   |
-note: `app` reaches `middle` here
- --> src/lib.rs:2:5
-  |
-2 |     dependency_transitive_panic_middle::middle(flag);
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `middle` has documented `# Panics` obligation
  --> [FIXTURE]/middle/src/lib.rs:1:5
   |
