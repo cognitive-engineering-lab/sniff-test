@@ -1,7 +1,8 @@
 use super::ReportEffect;
 use super::{
     Panic, Safety, annotation_probing_fact, effect_marker_evidence, invocation_source_has_contract,
-    obligation_marker_evidence, raw_call_marker_evidence, same_source_finding, trace_workspace,
+    obligation_marker_evidence, raw_call_marker_evidence, same_source_finding, source_is_auditable,
+    trace_workspace,
 };
 use crate::annotations::AnnotationIndex;
 use crate::artifact::{
@@ -1077,6 +1078,8 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
+        root.def_path_hash.stable_crate_id(),
+        &ArtifactAnalysisGraph::default(),
         None,
         &mut super::SiteRenderer::default(),
     )
@@ -1180,6 +1183,8 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
                 kind: ReportRootKind::Concrete,
             },
             AnnotationProbingFact::SourceCallsite,
+            root.def_path_hash.stable_crate_id(),
+            &ArtifactAnalysisGraph::default(),
             None,
             &mut super::SiteRenderer::default(),
         )
@@ -1397,6 +1402,34 @@ fn source_finding_with_trace_call(caller: FunctionId, call: u32) -> InterpretedF
         requirements: Vec::new(),
         trace_id: None,
         paths: Vec::new(),
+    }
+}
+
+#[test]
+fn only_external_sources_with_verified_evidence_drop_justification_sites() {
+    let dependencies = loaded_dependency(
+        2,
+        ArtifactFacts::new(Vec::new(), Vec::new()).expect("empty dependency"),
+    );
+    let auditable = |crate_id, evidence| {
+        let mut finding = source_finding_with_trace_call(stable_function(91), 1);
+        finding.function = function_in_crate(crate_id, 1);
+        finding.marker_evidence = evidence;
+        source_is_auditable(&finding, 1, &dependencies)
+    };
+    let unverified =
+        MarkerEvidenceState::Unverified(UnverifiedMarkerProbeReason::SourceUnavailable);
+    // Local sources always keep their placement site.
+    assert!(!auditable(1, Some(MarkerEvidenceState::VerifiedAbsent)));
+    // Dependency and unknown external sources keep it until evidence is verified.
+    for crate_id in [2, 3] {
+        assert!(auditable(
+            crate_id,
+            Some(MarkerEvidenceState::VerifiedAbsent)
+        ));
+        assert!(auditable(crate_id, Some(MarkerEvidenceState::Present)));
+        assert!(!auditable(crate_id, Some(unverified)));
+        assert!(!auditable(crate_id, None));
     }
 }
 
@@ -2764,6 +2797,8 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
+        root.def_path_hash.stable_crate_id(),
+        &ArtifactAnalysisGraph::default(),
         None,
         &mut super::SiteRenderer::default(),
     )

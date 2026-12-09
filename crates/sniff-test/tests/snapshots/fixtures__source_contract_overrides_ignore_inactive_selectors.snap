@@ -61,7 +61,6 @@ expression: "report[\"findings\"]"
     "effect": "panic",
     "finding": "concrete-invocation",
     "function": "source_contract_dependency::dependency_panic",
-    "justification-span": "src/lib.rs:12:5: 12:55",
     "kind": "effect",
     "level": "warn",
     "operation": "configured-invocation",

@@ -925,18 +925,9 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         }
     }
 
+    /// Core drops the site when an external source with verified marker
+    /// evidence already identifies where to audit.
     fn local_placement_span(&self) -> Option<Span> {
-        // A resolved external origin with verified marker evidence already
-        // identifies where to audit. A visible underline alone is insufficient.
-        if self.owner.scope != OwnerScope::Workspace
-            && self.effect_span.is_some()
-            && matches!(
-                self.source_evidence,
-                Some(SourceEvidence::VerifiedAbsent | SourceEvidence::Present)
-            )
-        {
-            return None;
-        }
         self.sources
             .resolve(self.finding.sites.justification.as_ref())
             .0

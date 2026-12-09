@@ -558,13 +558,16 @@ fn occurrence_propagation() {
     assert_eq!(at("calls_repeated").len(), 1, "{findings:#?}");
 }
 
+/// The obligation's source in `helper` is auditable (verified marker evidence),
+/// so the local justification site is not part of the finding: `run` reaches it
+/// through `left` and `right` as one finding, and no placement is reported.
 #[test]
-fn deepest_local_justification_survives_joined_paths() {
+fn auditable_dependency_source_folds_local_justification_paths() {
     let reports = run_case(
         &repo_root(),
         &PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test")),
         &rustc_sysroot(),
-        "deepest_local_justification",
+        "auditable_dependency_source_folds_local_justification_paths",
         "local_justification",
         &Case::new().in_app().args(&["-e", "panic"]),
     );
@@ -573,30 +576,22 @@ fn deepest_local_justification_survives_joined_paths() {
         .find(|r| r["artifact"]["crate-name"] == "local_sites")
         .unwrap();
     let findings = report["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 3, "{findings:#?}");
-    let direct = findings
-        .iter()
-        .find(|finding| finding["root"] == "local_sites::direct_macro")
-        .unwrap();
-    assert!(direct["anchor-span"].is_string());
-    assert_eq!(direct["justification-span"], direct["anchor-span"]);
-    let mut lines = BTreeSet::new();
-    for finding in findings
-        .iter()
-        .filter(|finding| finding["root"] == "local_sites::run")
-    {
-        assert!(
-            finding["anchor-span"]
-                .as_str()
-                .unwrap()
-                .contains("src/lib.rs:18:")
-        );
-        assert!(finding["span"].as_str().unwrap().contains("src/lib.rs:10:"));
-        let placement = finding["justification-span"].as_str().unwrap();
-        let (_, start) = placement.split_once("src/lib.rs:").unwrap();
-        lines.insert(start.split_once(':').unwrap().0);
+    assert_eq!(findings.len(), 2, "{findings:#?}");
+    for finding in findings {
+        assert_eq!(finding["source-evidence"]["status"], "verified-absent");
+        assert!(finding.get("justification-span").is_none(), "{finding:#}");
     }
-    assert_eq!(lines, BTreeSet::from(["3", "8"]));
+    let run = findings
+        .iter()
+        .find(|finding| finding["root"] == "local_sites::run")
+        .unwrap();
+    assert!(
+        run["anchor-span"]
+            .as_str()
+            .unwrap()
+            .contains("src/lib.rs:18:")
+    );
+    assert!(run["span"].as_str().unwrap().contains("src/lib.rs:10:"));
 }
 
 #[test]

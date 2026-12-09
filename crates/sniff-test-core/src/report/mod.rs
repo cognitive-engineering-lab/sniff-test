@@ -27,6 +27,7 @@ use crate::artifact::{
     FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
     UnverifiedMarkerProbeReason,
 };
+use crate::artifact_cache::ArtifactScope;
 use crate::compiler::invocations::{
     FunctionLookup, Invocation, InvocationGraph, UnresolvedCallTargetReason,
 };
@@ -383,6 +384,8 @@ pub fn trace_selected_workspace(
                             active_nodes[effect].nodes(root_function),
                             &root,
                             marker_probing,
+                            local_stable_crate_id,
+                            dependencies,
                             explain,
                             &mut sites,
                         );
@@ -474,6 +477,8 @@ pub fn trace_selected_workspace(
                             origins,
                             &root,
                             marker_probing,
+                            local_stable_crate_id,
+                            dependencies,
                             id,
                             &mut sites,
                         ));
@@ -937,6 +942,8 @@ fn active_node_findings(
     active_nodes: &[TraceNodeId],
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
+    local_stable_crate_id: u64,
+    dependencies: &ArtifactAnalysisGraph,
     explain: Option<TraceId>,
     renderer: &mut SiteRenderer,
 ) -> ActiveNodeFindings {
@@ -984,6 +991,9 @@ fn active_node_findings(
             .iter_mut()
             .chain(&mut findings.obligations[obligations..])
         {
+            if source_is_auditable(finding, local_stable_crate_id, dependencies) {
+                finding.sites.justification = None;
+            }
             assign_trace_id(root, finding);
             matched |= explain.is_some() && finding.trace_id == explain;
         }
@@ -992,6 +1002,26 @@ fn active_node_findings(
         }
     }
     findings
+}
+
+/// An external source with verified marker evidence already identifies where to
+/// audit, so a local justification site is neither shown nor part of the
+/// finding's identity: paths that differ only in that site are one finding.
+fn source_is_auditable(
+    finding: &InterpretedFinding,
+    local_stable_crate_id: u64,
+    dependencies: &ArtifactAnalysisGraph,
+) -> bool {
+    let owner = finding.function.def_path_hash.stable_crate_id();
+    let workspace = owner == local_stable_crate_id
+        || dependencies
+            .artifact_info_by_stable_crate_id(owner)
+            .is_some_and(|artifact| artifact.scope == ArtifactScope::Workspace);
+    !workspace
+        && matches!(
+            finding.marker_evidence,
+            Some(MarkerEvidenceState::Present | MarkerEvidenceState::VerifiedAbsent)
+        )
 }
 
 /// A call or operation appears once per visible frame: the macro invocation
@@ -1070,6 +1100,8 @@ fn execution_paths(
     explained: &ExplainedOrigins,
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
+    local_stable_crate_id: u64,
+    dependencies: &ArtifactAnalysisGraph,
     id: TraceId,
     renderer: &mut SiteRenderer,
 ) -> Vec<InterpretedPath> {
@@ -1097,6 +1129,8 @@ fn execution_paths(
                 &[node],
                 root,
                 marker_probing,
+                local_stable_crate_id,
+                dependencies,
                 Some(id),
                 renderer,
             );
