@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:53",
-    "target": "dependency_transitive_panic_middle::middle"
+    "target": "dependency_transitive_panic_middle::middle",
+    "trace-id": "[TRACE-ID]"
   }
 ]

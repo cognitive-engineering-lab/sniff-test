@@ -17,11 +17,16 @@ pub fn emit_finding_diagnostic(
     lint_code: &str,
     diagnostic: FindingDiagnostic,
     show_lint_code: bool,
+    trace_id: Option<&str>,
 ) {
     let message = if show_lint_code {
         lint_coded_message(lint_code, &diagnostic.message)
     } else {
         diagnostic.message
+    };
+    let message = match trace_id {
+        Some(id) => format!("[{id}] {message}"),
+        None => message,
     };
     let spans = diagnostic.span.map(|primary| {
         let mut spans = MultiSpan::from_span(primary);

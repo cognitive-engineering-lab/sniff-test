@@ -7,7 +7,7 @@ stdout:
 <empty>
 stderr:
     Checking indirect-calls v0.1.0 ([FIXTURE])
-warning: function `call_documented` may have panic effect
+warning: [TRACE-ID] function `call_documented` may have panic effect
   --> src/lib.rs:10:1
    |
 10 | pub fn call_documented<T: Risky>(value: &T, flag: bool) {
@@ -125,5 +125,6 @@ note: safety coverage is incomplete here: unresolved generic-dispatch call targe
    = note: the call to `indirect_calls::Risky::undocumented` uses generic dispatch
    = help: document caller-visible `# Safety` obligations on the trait method declaration
 
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
 warning: `indirect-calls` (lib) generated 8 warnings
     Finished `release` profile [optimized] target(s) in [TIME]

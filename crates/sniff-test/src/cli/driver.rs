@@ -18,8 +18,8 @@ use super::plugin::rustc_version;
 use sniff_test_diagnostics::findings::collect_report_root_findings;
 use sniff_test_diagnostics::interpretation::interpret_workspace;
 use sniff_test_diagnostics::output::{
-    build_report_with_item_lints, emit_human_diagnostics, emit_human_diagnostics_owned,
-    emit_json_report, emit_tool_error,
+    build_report_with_item_lints, emit_explanation, emit_human_diagnostics,
+    emit_human_diagnostics_owned, emit_json_report, emit_tool_error,
 };
 
 #[allow(
@@ -106,6 +106,7 @@ pub(crate) fn analyze_crate(
         &effects,
         &cli_effects,
         &item_effects,
+        args.explain(),
     ) {
         Ok(findings) => findings,
         Err(error) => {
@@ -113,6 +114,34 @@ pub(crate) fn analyze_crate(
             return;
         }
     };
+    if args.explain.is_some() {
+        let report = build_report_with_item_lints(
+            crate_name,
+            rustc_version,
+            config,
+            &effects,
+            interpreted_findings,
+            &item_lints.levels,
+        );
+        let explained = emit_explanation(tcx, report);
+        match &args.explain_match_marker {
+            Some(marker) if explained => {
+                if let Err(error) = std::fs::write(marker, "matched") {
+                    emit_tool_error(tcx, format!("failed to record explained trace: {error}"));
+                }
+            }
+            // Under Cargo the frontend reports a miss once for all units.
+            None if !explained && !args.under_cargo => emit_tool_error(
+                tcx,
+                format!(
+                    "trace ID `{}` was not found in this analysis",
+                    args.explain.as_deref().unwrap_or_default()
+                ),
+            ),
+            _ => {}
+        }
+        return;
+    }
     let empty_report_roots = selection.roots.is_empty() && selection.missing_roots.is_empty();
     let mut findings = collect_report_root_findings(
         tcx,
@@ -134,11 +163,11 @@ pub(crate) fn analyze_crate(
     );
     if args.message_format == MessageFormat::Json {
         if emit_diagnostics {
-            emit_human_diagnostics(tcx, &report);
+            emit_human_diagnostics(tcx, &report, &args.explicit_effects);
         }
         emit_json_report(&report);
     } else if emit_diagnostics {
-        emit_human_diagnostics_owned(tcx, report);
+        emit_human_diagnostics_owned(tcx, report, &args.explicit_effects);
     }
 }
 

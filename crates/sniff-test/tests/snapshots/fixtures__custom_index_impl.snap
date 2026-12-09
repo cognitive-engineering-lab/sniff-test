@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:5:16: 5:20",
-    "target": "<custom_index_impl::Foo as core::ops::index::Index<usize>>::index"
+    "target": "<custom_index_impl::Foo as core::ops::index::Index<usize>>::index",
+    "trace-id": "[TRACE-ID]"
   }
 ]

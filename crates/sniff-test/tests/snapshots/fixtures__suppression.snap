@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:6:5: 6:18"
+    "span": "src/lib.rs:6:5: 6:18",
+    "trace-id": "[TRACE-ID]"
   }
 ]

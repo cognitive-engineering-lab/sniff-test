@@ -780,6 +780,140 @@ fn converging_panic_sources_share_state_and_retain_both_origins() {
     assert!(std::ptr::eq(left.state(), right.state()));
 }
 
+/// root -> mid -> {left, right} -> sink, where sink panics and left recurses.
+fn diamond_trace(
+    paths: crate::trace::PathTracking,
+    origins: Option<&rustc_data_structures::fx::FxHashSet<super::TrackedOrigin>>,
+) -> (crate::trace::EffectTrace, crate::trace::FunctionId) {
+    let root = function_in_crate(42, 0);
+    let mid = function_in_crate(42, 1);
+    let left = function_in_crate(42, 2);
+    let right = function_in_crate(42, 3);
+    let sink = function_in_crate(42, 4);
+    let panic = EffectFact {
+        id: EffectId::new(0),
+        effect: EffectKey::new("panic"),
+        kind: EffectKind::new("bounds-check"),
+        effect_group: None,
+        source_range: None,
+        expanded_range: None,
+        marker_anchor_ranges: vec![],
+        macro_expansions: vec![],
+    };
+    let bodies = vec![
+        body(
+            root,
+            "sample::root",
+            vec![call(0, target(mid, "sample::mid"))],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            mid,
+            "sample::mid",
+            vec![
+                call(0, target(left, "sample::left")),
+                call(1, target(right, "sample::right")),
+            ],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            left,
+            "sample::left",
+            vec![
+                call(0, target(sink, "sample::sink")),
+                call(1, target(left, "sample::left")),
+            ],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            right,
+            "sample::right",
+            vec![call(0, target(sink, "sample::sink"))],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(sink, "sample::sink", vec![], vec![panic], vec![], vec![]),
+    ];
+    let artifact = ArtifactFacts::new(bodies, vec![]).unwrap();
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let config = crate::config::test_config();
+    let domain = effect::<Panic>(config.effect("panic"));
+    let (concrete, boundaries) = probe_concrete_effect(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        domain.as_ref(),
+    )
+    .unwrap();
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        config.analysis.effect_doc_matching,
+        [(domain.key().clone(), &boundaries)],
+    );
+    let root = graph.function(root).unwrap();
+    let trace = crate::trace::trace_effect_with(
+        &graph,
+        &super::TrackedEffect::new(&concrete, &obligations, &boundaries),
+        domain.key(),
+        &crate::trace::RootRoutes::new(&graph, &[root]),
+        crate::trace::TraceMode { paths, origins },
+    );
+    (trace, root)
+}
+
+fn root_paths(
+    trace: &crate::trace::EffectTrace,
+    root: crate::trace::FunctionId,
+) -> Vec<Vec<crate::trace::InvocationId>> {
+    trace
+        .escaped()
+        .filter(|&(_, node)| trace.node(node).unwrap().function() == root)
+        .map(|(_, node)| trace.path(node).map(|site| site.edge).collect())
+        .collect()
+}
+
+#[test]
+fn merged_propagation_reports_one_witness_path_through_a_diamond() {
+    let (trace, root) = diamond_trace(crate::trace::PathTracking::Merged, None);
+    let paths = root_paths(&trace, root);
+    assert_eq!(paths.len(), 1);
+    assert_eq!(paths[0].len(), 3);
+}
+
+#[test]
+fn explain_propagation_keeps_every_simple_path_through_a_diamond() {
+    let (trace, root) = diamond_trace(crate::trace::PathTracking::Explain, None);
+    let paths = root_paths(&trace, root);
+    // The recursive self-call on `left` is never unrolled.
+    assert_eq!(paths.len(), 2);
+    assert!(paths.iter().all(|path| path.len() == 3));
+    assert_ne!(paths[0], paths[1]);
+    assert_eq!(paths[0].first(), paths[1].first());
+}
+
+#[test]
+fn explain_propagation_seeds_only_selected_origins() {
+    let (trace, _) = diamond_trace(crate::trace::PathTracking::Merged, None);
+    let origin = *trace.nodes().next().unwrap().origin();
+    let none = rustc_data_structures::fx::FxHashSet::default();
+    let (unselected, _) = diamond_trace(crate::trace::PathTracking::Explain, Some(&none));
+    assert_eq!(unselected.nodes().len(), 0);
+    let selected = rustc_data_structures::fx::FxHashSet::from_iter([origin]);
+    let (trace, root) = diamond_trace(crate::trace::PathTracking::Explain, Some(&selected));
+    assert!(trace.nodes().all(|node| *node.origin() == origin));
+    assert_eq!(root_paths(&trace, root).len(), 2);
+}
+
 #[test]
 fn documented_call_starts_with_its_callers_provenance() {
     use std::collections::BTreeSet;
@@ -943,6 +1077,7 @@ fn registered_effect_gets_default_concrete_reporting_without_an_adapter() {
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
+        None,
         &mut super::SiteRenderer::default(),
     )
     .concrete;
@@ -1045,6 +1180,7 @@ fn invocation_fact_controls_documentation_policy_for_a_registered_effect() {
                 kind: ReportRootKind::Concrete,
             },
             AnnotationProbingFact::SourceCallsite,
+            None,
             &mut super::SiteRenderer::default(),
         )
         .concrete
@@ -1259,6 +1395,8 @@ fn source_finding_with_trace_call(caller: FunctionId, call: u32) -> InterpretedF
         },
         missing_requirements: Vec::new(),
         requirements: Vec::new(),
+        trace_id: None,
+        paths: Vec::new(),
     }
 }
 
@@ -2626,6 +2764,7 @@ fn sibling_obligations_retain_each_reportable_call_pair() {
             kind: ReportRootKind::Concrete,
         },
         AnnotationProbingFact::SourceCallsite,
+        None,
         &mut super::SiteRenderer::default(),
     )
     .obligations;
@@ -3372,6 +3511,7 @@ fn registered_passes_determine_missing_body_completeness_for_new_effects() {
         &cli_effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
+        None,
         |_| true,
     )
     .expect("effect report");
@@ -5265,6 +5405,7 @@ fn an_unavailable_deep_anchor_falls_back_to_the_next_local_call() {
             &[ReportEffect::Panic.key()].into_iter().collect(),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            None,
             |range| range.byte_start < limit,
         )
         .unwrap();
@@ -5344,12 +5485,7 @@ fn combined_roots_match_separate_item_effects_overrides_and_markers() {
     let selected = roots
         .iter()
         .zip(["panic", "panic", "safety"])
-        .map(|(root, effect)| {
-            (
-                root.path.clone(),
-                [EffectKey::new(effect)].into_iter().collect(),
-            )
-        })
+        .map(|(root, effect)| (root.path.clone(), [EffectKey::new(effect)].into()))
         .collect();
     let reports = |roots: &[InterpretationRoot]| {
         super::trace_selected_workspace(
@@ -5364,6 +5500,7 @@ fn combined_roots_match_separate_item_effects_overrides_and_markers() {
             &std::collections::BTreeSet::new(),
             &selected,
             &BTreeMap::new(),
+            None,
             |_| true,
         )
         .unwrap()
@@ -5604,6 +5741,7 @@ fn unresolved_coverage_merges_inner_routes_with_the_same_source_and_sink() {
         &effects,
         &std::collections::BTreeMap::new(),
         &std::collections::BTreeMap::new(),
+        None,
         |_| true,
     )
     .unwrap();

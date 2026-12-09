@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:8:5: 8:26",
-    "target": "optimizer_pruning::greater_than_zero"
+    "target": "optimizer_pruning::greater_than_zero",
+    "trace-id": "[TRACE-ID]"
   }
 ]

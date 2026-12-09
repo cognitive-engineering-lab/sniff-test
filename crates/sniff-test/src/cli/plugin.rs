@@ -194,6 +194,7 @@ fn try_driver_main() -> Result<ExitCode> {
 }
 
 fn direct_args(mut args: SniffTestArgs) -> Result<SniffTestArgs> {
+    args.reject_json_explanation()?;
     if args.manifest_path.is_none() {
         args.manifest_path = std::env::var_os(MANIFEST_PATH_ENV).map(std::path::PathBuf::from);
     }
@@ -469,7 +470,10 @@ impl Callbacks for SniffTestCallbacks {
                 &*metadata_loader,
             );
         }
-        check_deferred_expectations(tcx);
+        // An explanation shows one diagnostic, so unmet expectations are noise.
+        if self.args.explain.is_none() {
+            check_deferred_expectations(tcx);
+        }
         Compilation::Continue
     }
 }

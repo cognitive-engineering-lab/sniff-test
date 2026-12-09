@@ -29,7 +29,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:8:5: 8:25",
-    "target": "contract_overrides::panic_contract"
+    "target": "contract_overrides::panic_contract",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:24:14: 24:42",
@@ -58,6 +59,7 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:24:14: 24:42",
-    "target": "contract_overrides::synthetic_read"
+    "target": "contract_overrides::synthetic_read",
+    "trace-id": "[TRACE-ID]"
   }
 ]

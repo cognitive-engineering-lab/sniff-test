@@ -29,7 +29,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:10:5: 10:25",
-    "target": "source_contract_overrides::selected_panic"
+    "target": "source_contract_overrides::selected_panic",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:11:5: 11:25",
@@ -52,7 +53,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:6:5: 6:36",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:12:5: 12:55",
@@ -75,6 +77,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "dependency/src/lib.rs:2:5: 2:38",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   }
 ]

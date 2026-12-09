@@ -30,6 +30,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:9:5: 9:43",
-    "target": "partial_effect_requirements::requires_initialized_exclusive_state"
+    "target": "partial_effect_requirements::requires_initialized_exclusive_state",
+    "trace-id": "[TRACE-ID]"
   }
 ]

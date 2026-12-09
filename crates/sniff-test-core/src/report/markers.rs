@@ -187,6 +187,8 @@ pub(super) fn marker_ambiguities(
                 sites,
                 missing_requirements: Vec::new(),
                 requirements: Vec::new(),
+                trace_id: None,
+                paths: Vec::new(),
             })
         })
         .collect()

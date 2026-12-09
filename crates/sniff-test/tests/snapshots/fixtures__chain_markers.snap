@@ -23,7 +23,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:22:20: 22:41",
-    "target": "chain_markers::Widget::risky"
+    "target": "chain_markers::Widget::risky",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:28:20: 28:34",

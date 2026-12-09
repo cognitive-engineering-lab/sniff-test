@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:31:9: 31:32",
-    "target": "target_feature_call_safety::target_feature_callee"
+    "target": "target_feature_call_safety::target_feature_callee",
+    "trace-id": "[TRACE-ID]"
   }
 ]

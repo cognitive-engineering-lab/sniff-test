@@ -24,7 +24,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:47:18: 47:23",
@@ -46,7 +47,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:47:18: 47:23",
-    "target": "async_runtime_bodies::documented::{closure#0}"
+    "target": "async_runtime_bodies::documented::{closure#0}",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:52:18: 52:23",
@@ -69,7 +71,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:11:15: 11:20",
@@ -92,7 +95,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:9: 9:52",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:33:13: 33:28",
@@ -115,7 +119,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:27:5: 27:31",
@@ -138,7 +143,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:62:46: 62:51",
@@ -157,6 +163,7 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:61:30: 63:2",
     "span": "src/lib.rs:62:22: 62:40",
-    "target": "async_runtime_bodies::unsafe_operation"
+    "target": "async_runtime_bodies::unsafe_operation",
+    "trace-id": "[TRACE-ID]"
   }
 ]

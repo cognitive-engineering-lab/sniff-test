@@ -59,6 +59,54 @@ pub struct InterpretedFinding {
     pub sites: InterpretedSites,
     pub missing_requirements: Vec<ContractRequirementFact>,
     pub requirements: Vec<ContractRequirementFact>,
+    /// Identity of this (root, effect source, effect sink) diagnostic; set for
+    /// findings projected from a propagated effect trace.
+    pub trace_id: Option<TraceId>,
+    /// Every execution path behind this finding; filled only when explaining it.
+    pub paths: Vec<InterpretedPath>,
+}
+
+/// Stable identity of one traced diagnostic, rendered as 10 hex digits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TraceId(u64);
+
+impl TraceId {
+    const DIGITS: usize = 10;
+    const MASK: u64 = (1 << (4 * Self::DIGITS)) - 1;
+
+    #[must_use]
+    pub const fn from_hash(hash: u64) -> Self {
+        Self(hash & Self::MASK)
+    }
+}
+
+impl std::fmt::Display for TraceId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:0width$x}", self.0, width = Self::DIGITS)
+    }
+}
+
+impl std::str::FromStr for TraceId {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if value.len() != Self::DIGITS || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(format!(
+                "trace ID must be exactly {} hexadecimal characters",
+                Self::DIGITS
+            ));
+        }
+        u64::from_str_radix(value, 16)
+            .map(Self)
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// One execution path from the report root to the effect source.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InterpretedPath {
+    /// Calls in execution order; the last step is the effect source.
+    pub steps: Vec<std::sync::Arc<InterpretedSite>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

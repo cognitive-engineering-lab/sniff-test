@@ -7,8 +7,8 @@ use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{BytePos, Span};
 use sniff_test_core::artifact::{
-    ArtifactFacts, ContractRequirementFact, EffectKey, FunctionFact, FunctionId, SourceFileFact,
-    SourceRangeFact, StableDefPathHash, StableInstanceHash,
+    ArtifactFacts, CallKindFact, ContractRequirementFact, EffectKey, FunctionFact, FunctionId,
+    SourceFileFact, SourceRangeFact, StableDefPathHash, StableInstanceHash,
 };
 use sniff_test_core::artifact_cache::ArtifactScope;
 use sniff_test_core::compiler::source::{CachedSourceMap, stable_source_file_id};
@@ -18,8 +18,9 @@ use sniff_test_core::namespace::canonical_namespace;
 use sniff_test_core::report::{EffectReportError, trace_selected_workspace};
 use sniff_test_core::report_model::{
     EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedCallee,
-    InterpretedFinding, InterpretedFindingKind, InterpretedSiteKind, MarkerEffectSite,
-    RootInterpretation, UnresolvedCallCoverage, UnresolvedCallMechanism, UnresolvedCallSite,
+    InterpretedFinding, InterpretedFindingKind, InterpretedPath, InterpretedSite,
+    InterpretedSiteKind, MarkerEffectSite, RootInterpretation, TraceId, UnresolvedCallCoverage,
+    UnresolvedCallMechanism, UnresolvedCallSite,
 };
 use sniff_test_core::report_roots::ReportRoot;
 use sniff_test_core::source_overrides::{ContractSourceArtifact, resolve_source_overrides};
@@ -52,6 +53,7 @@ pub fn interpret_workspace<'tcx>(
     effects: &[Box<dyn Effect + '_>],
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
+    explain: Option<TraceId>,
 ) -> Result<Vec<Finding>, EffectReportError> {
     let roots = report_roots
         .iter()
@@ -128,6 +130,7 @@ pub fn interpret_workspace<'tcx>(
         cli_effects,
         item_effects,
         &crate_names,
+        explain,
         |range| local_files.contains(&range.file) && sources.resolve(Some(range)).0.is_some(),
     )?;
     Ok(adapt_result(
@@ -258,6 +261,7 @@ fn adapt_finding(
         effect_span,
         effect_doc_matching,
     );
+    add_execution_path_notes(sources, &mut diagnostic, &finding.paths);
     let effect_display = match &finding.kind {
         InterpretedFindingKind::Operation { operation } => {
             Some(operation.as_str().replace('-', " "))
@@ -285,6 +289,7 @@ fn adapt_finding(
         effect_span,
         justification_marker,
         effect_display,
+        trace_id: finding.trace_id.map(|id| id.to_string()),
         ..Finding::new(kind, reason, diagnostic)
     }
     .with_source_order(
@@ -302,6 +307,62 @@ fn expanded_operation(finding: &InterpretedFinding) -> Option<(&str, &SourceRang
     let path = site.caller_path.strip_prefix("macro ")?;
     let range = site.source_range.as_ref()?;
     (Some(range) != finding.source_range.as_ref()).then_some((path, range))
+}
+
+/// One note per call on every explained execution path, root first.
+fn add_execution_path_notes(
+    sources: &SourceResolver<'_, '_>,
+    diagnostic: &mut FindingDiagnostic,
+    paths: &[InterpretedPath],
+) {
+    for (path_index, path) in paths.iter().enumerate() {
+        for (step_index, step) in path.steps.iter().enumerate() {
+            let note = format!(
+                "execution path {}/{}, step {}/{}: {}",
+                path_index + 1,
+                paths.len(),
+                step_index + 1,
+                path.steps.len(),
+                render_path_step(step),
+            );
+            diagnostic
+                .messages
+                .push(match sources.resolve(step.source_range.as_ref()).0 {
+                    Some(span) => DiagnosticMessage::SpanNote(span, note),
+                    None => DiagnosticMessage::Note(note),
+                });
+        }
+    }
+}
+
+fn render_path_step(step: &InterpretedSite) -> String {
+    let label = match step.kind {
+        InterpretedSiteKind::Reachability(kind) => match kind {
+            CallKindFact::ModeledCall => "modeled-call",
+            CallKindFact::DirectCall => "direct-call",
+            CallKindFact::TailCall => "tail-call",
+            CallKindFact::Drop => "drop",
+            CallKindFact::DropInPlace => "drop-in-place",
+            CallKindFact::MacroExpansion => "macro-expansion",
+            CallKindFact::ConstBody => "const-body",
+            CallKindFact::Assert => "assert",
+            CallKindFact::IndirectCall => "indirect-call",
+        },
+        InterpretedSiteKind::CallbackSupplier => "callback-supplier",
+        InterpretedSiteKind::UnresolvedCallbackSupplier => "unresolved-callback-supplier",
+        InterpretedSiteKind::EffectOperation => "effect-operation",
+    };
+    let display = |path: &str| {
+        path.strip_prefix("macro ").map_or_else(
+            || compact_function_name(path).to_owned(),
+            |name| format!("macro {}", compact_function_name(name)),
+        )
+    };
+    format!(
+        "`{}` --{label}-> `{}`",
+        display(&step.caller_path),
+        display(step.target_path.as_deref().unwrap_or("unknown target")),
+    )
 }
 
 fn add_sink_note(
@@ -1999,6 +2060,8 @@ mod tests {
             sites: InterpretedSites::default(),
             missing_requirements: Vec::new(),
             requirements: Vec::new(),
+            trace_id: None,
+            paths: Vec::new(),
         };
 
         let owner = FindingOwner {

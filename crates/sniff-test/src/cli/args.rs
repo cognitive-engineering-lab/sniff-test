@@ -7,6 +7,7 @@ use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::default_cache_dir;
 use sniff_test_core::config::{DEFAULT_MANIFEST_FILE, OverflowChecks};
 use sniff_test_core::effects::EffectSelection;
+use sniff_test_core::report_model::TraceId;
 
 pub(crate) const MANIFEST_PATH_ENV: &str = "SNIFF_TEST_MANIFEST";
 
@@ -41,10 +42,15 @@ struct CommonCliArgs {
     /// Diagnostic output format.
     #[arg(long, value_enum, default_value = "human")]
     message_format: MessageFormat,
+
+    /// Show every execution path behind the diagnostic with this trace ID.
+    #[arg(long, value_name = "TRACE-ID", value_parser = parse_trace_id)]
+    explain: Option<String>,
 }
 
 impl CommonCliArgs {
     fn into_sniff_test_args(self) -> SniffTestArgs {
+        let explicit_effects = self.effects.clone();
         let effects = if self.effects.is_empty() {
             EffectSelection::only([EffectKey::new("panic"), EffectKey::new("safety")])
         } else {
@@ -52,6 +58,8 @@ impl CommonCliArgs {
         };
         SniffTestArgs {
             effects,
+            explicit_effects,
+            explain: self.explain,
             source_crates: self.source_crates,
             manifest_path: self.manifest,
             cache_dir: self.cache_dir,
@@ -60,6 +68,13 @@ impl CommonCliArgs {
             ..SniffTestArgs::default()
         }
     }
+}
+
+fn parse_trace_id(value: &str) -> Result<String, String> {
+    value
+        .to_ascii_lowercase()
+        .parse::<TraceId>()
+        .map(|id| id.to_string())
 }
 
 fn parse_effect(value: &str) -> Result<EffectKey, String> {
@@ -217,6 +232,14 @@ pub(crate) struct BuildScriptTarget {
 pub struct SniffTestArgs {
     pub(crate) effects: EffectSelection,
     /// Effect flags supplied by the user, retained for the explanation hint.
+    #[serde(default)]
+    pub(crate) explicit_effects: Vec<EffectKey>,
+    /// Trace ID whose execution paths should be explained.
+    #[serde(default)]
+    pub(crate) explain: Option<String>,
+    /// File a workspace unit creates after explaining the selected trace ID.
+    #[serde(default)]
+    pub(crate) explain_match_marker: Option<PathBuf>,
     /// CLI source-crate selection; an empty list leaves the manifest in force.
     #[serde(default)]
     pub(crate) source_crates: Vec<String>,
@@ -247,6 +270,17 @@ impl SniffTestArgs {
         self.manifest_path
             .clone()
             .unwrap_or_else(|| PathBuf::from(DEFAULT_MANIFEST_FILE))
+    }
+
+    pub(crate) fn reject_json_explanation(&self) -> anyhow::Result<()> {
+        if self.explain.is_some() && self.message_format == MessageFormat::Json {
+            anyhow::bail!("--explain requires human diagnostic output");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn explain(&self) -> Option<TraceId> {
+        self.explain.as_deref().and_then(|id| id.parse().ok())
     }
 
     pub(crate) fn cache_dir(&self) -> PathBuf {

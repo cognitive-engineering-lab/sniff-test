@@ -23,7 +23,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:8:5: 8:64",
-    "target": "dependency_transitive_safety_middle::documented_leaf"
+    "target": "dependency_transitive_safety_middle::documented_leaf",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:13:5: 13:63",
@@ -45,7 +46,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:13:5: 13:63",
-    "target": "dependency_transitive_safety_middle::justified_leaf"
+    "target": "dependency_transitive_safety_middle::justified_leaf",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:3:5: 3:66",
@@ -67,6 +69,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:3:5: 3:66",
-    "target": "dependency_transitive_safety_middle::undocumented_leaf"
+    "target": "dependency_transitive_safety_middle::undocumented_leaf",
+    "trace-id": "[TRACE-ID]"
   }
 ]

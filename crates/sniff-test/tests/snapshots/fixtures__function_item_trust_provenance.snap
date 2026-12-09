@@ -1,6 +1,5 @@
 ---
 source: crates/sniff-test/tests/fixtures.rs
-assertion_line: 674
 expression: "report[\"findings\"]"
 ---
 [
@@ -24,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:4:5: 4:28",
-    "target": "function_item_trust_dep::panic_transform"
+    "target": "function_item_trust_dep::panic_transform",
+    "trace-id": "[TRACE-ID]"
   }
 ]

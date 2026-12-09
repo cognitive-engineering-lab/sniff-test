@@ -32,7 +32,8 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:27:5: 27:41",
-    "target": "panic_requirements::documented_ratio"
+    "target": "panic_requirements::documented_ratio",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:37:5: 37:30",
@@ -54,6 +55,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:37:5: 37:30",
-    "target": "panic_requirements::documented_contract"
+    "target": "panic_requirements::documented_contract",
+    "trace-id": "[TRACE-ID]"
   }
 ]

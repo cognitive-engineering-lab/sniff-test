@@ -24,7 +24,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:21:5: 21:18",
-    "target": "core::panicking::panic"
+    "target": "core::panicking::panic",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:8:5: 8:24",
@@ -46,6 +47,7 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:8:5: 8:24"
+    "span": "src/lib.rs:8:5: 8:24",
+    "trace-id": "[TRACE-ID]"
   }
 ]

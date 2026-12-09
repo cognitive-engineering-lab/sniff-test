@@ -24,7 +24,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:13:21: 13:35",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:14:5: 14:42",
@@ -46,7 +47,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:14:5: 14:42",
-    "target": "trusted::consume_maybe_untrusted_closure"
+    "target": "trusted::consume_maybe_untrusted_closure",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:19:5: 19:42",
@@ -68,7 +70,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:19:5: 19:42",
-    "target": "trusted::BlanketFromUntrustedParty::boom"
+    "target": "trusted::BlanketFromUntrustedParty::boom",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:43:5: 43:80",
@@ -91,7 +94,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:43:42: 43:77",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:39:5: 39:52",
@@ -114,6 +118,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:39:21: 39:51",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   }
 ]

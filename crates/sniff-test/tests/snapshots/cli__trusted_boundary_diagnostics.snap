@@ -77,7 +77,7 @@ note: panic coverage is incomplete here: unresolved function-pointer call target
    = note: this call uses a function pointer
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: function `trusted_unsafe_through_fn_pointer` may have safety effect
+warning: [TRACE-ID] function `trusted_unsafe_through_fn_pointer` may have safety effect
   --> src/lib.rs:31:1
    |
 31 | pub fn trusted_unsafe_through_fn_pointer(use_trusted: bool, unknown: unsafe fn()) {
@@ -103,7 +103,7 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
    = note: this call uses a function pointer
    = help: make the callee concrete or make its possible implementations available to analysis
 
-warning: [sniff-test::safety::undocumented-invocation] call to `unsafe_helper` may produce the safety effect, but `unsafe_helper` has no documented `# Safety` obligation
+warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `unsafe_helper` may produce the safety effect, but `unsafe_helper` has no documented `# Safety` obligation
   --> src/lib.rs:28:14
    |
 28 |     unsafe { unsafe_helper() }
@@ -111,7 +111,7 @@ warning: [sniff-test::safety::undocumented-invocation] call to `unsafe_helper` m
    |
    = help: document the callee's caller obligations under a `# Safety` section
 
-warning: function `trusted_with_docs` may have panic effect
+warning: [TRACE-ID] function `trusted_with_docs` may have panic effect
   --> src/lib.rs:5:1
    |
  5 | pub fn trusted_with_docs(flag: bool) {
@@ -158,5 +158,6 @@ note: safety coverage is incomplete here: unresolved function-pointer call targe
    = note: this call uses a function pointer
    = help: make the callee concrete or make its possible implementations available to analysis
 
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
 warning: `trusted-boundaries` (lib) generated 11 warnings
     Finished `release` profile [optimized] target(s) in [TIME]

@@ -24,7 +24,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:5:9: 5:55",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:10:5: 10:50",
@@ -46,6 +47,7 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "[FIXTURE]/dep/src/lib.rs:22:18: 22:26"
+    "span": "[FIXTURE]/dep/src/lib.rs:22:18: 22:26",
+    "trace-id": "[TRACE-ID]"
   }
 ]

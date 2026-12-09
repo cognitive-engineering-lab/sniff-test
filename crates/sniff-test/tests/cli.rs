@@ -11,7 +11,7 @@ use sniff_test_core::artifact_cache::CACHE_FORMAT_VERSION;
 
 use common::{
     COMPILER_DEBUG_FRAGMENTS, CommandOutput, clean_cargo_package_env, copy_fixture_dir,
-    lock_nested_cargo, normalize_path, repo_root, rustc_sysroot,
+    lock_nested_cargo, normalize_path, replace_trace_ids, repo_root, rustc_sysroot,
 };
 
 struct Case {
@@ -34,10 +34,10 @@ fn macro_operations_label_each_expanded_expression() {
         "macro_two_ops",
         &Case::new().args(&["-e", "panic"]),
     );
-    let stderr = output.stderr;
+    let stderr = replace_trace_ids(&output.stderr, "[TRACE-ID]");
     assert!(output.status.success(), "{stderr}");
     let warnings = stderr
-        .split("warning: function `sum_first_two` may have panic effect")
+        .split("warning: [TRACE-ID] function `sum_first_two` may have panic effect")
         .skip(1)
         .collect::<Vec<_>>();
     assert_eq!(warnings.len(), 4, "{stderr}");
@@ -99,11 +99,11 @@ fn signed_division_folds_only_identical_warnings() {
             "signed division",
             &Case::new().args(&["-e", "panic"]),
         );
-        let stderr = output.stderr;
+        let stderr = replace_trace_ids(&output.stderr, "[TRACE-ID]");
         assert_eq!(output.status.success(), overflow != "deny", "{stderr}");
         assert_eq!(
             stderr
-                .matches("warning: function `quotient` may have panic effect")
+                .matches("warning: [TRACE-ID] function `quotient` may have panic effect")
                 .count(),
             1,
             "{stderr}"
@@ -331,9 +331,8 @@ fn item_panic_lint_respects_justification_and_contracts() {
         );
     }
     assert!(
-        output
-            .stderr
-            .contains("warning: function `warned` may have panic effect")
+        replace_trace_ids(&output.stderr, "[TRACE-ID]")
+            .contains("warning: [TRACE-ID] function `warned` may have panic effect")
     );
     assert!(
         output
@@ -451,6 +450,143 @@ fn item_lint_traces_unselected_effect_through_dependency() {
             .contains("function `write_through_dependency` may have file effect"),
         "{}",
         output.stderr
+    );
+}
+
+fn run_fixture_copy(root: &Path, args: &[&str]) -> CommandOutput {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    clean_cargo_package_env(&mut command);
+    CommandOutput::from_output(
+        command
+            .current_dir(root)
+            .args(args)
+            .args(["--color", "never"])
+            .output()
+            .unwrap(),
+    )
+}
+
+fn trace_ids(stderr: &str) -> Vec<String> {
+    stderr
+        .lines()
+        .filter_map(|line| {
+            let rest = line
+                .strip_prefix("warning: [")
+                .or_else(|| line.strip_prefix("error: ["))?;
+            Some(rest.split_once(']')?.0.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn explain_lists_every_execution_path_of_one_diagnostic() {
+    const HINT: &str =
+        "note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path";
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("diamond");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/obligation_diamond"),
+        &root,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+
+    let first = run_fixture_copy(&root, &["-e", "panic"]);
+    assert!(first.status.success(), "{}", first.stderr);
+    let ids = trace_ids(&first.stderr);
+    assert_eq!(ids.len(), 1, "{}", first.stderr);
+    let id = &ids[0];
+    assert!(id.len() == 10 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_eq!(first.stderr.matches(HINT).count(), 1, "{}", first.stderr);
+    assert_eq!(
+        trace_ids(&run_fixture_copy(&root, &["-e", "panic"]).stderr),
+        ids
+    );
+
+    // Merged propagation reports the diamond once; explaining it skips that
+    // merge and shows both arms through `join`.
+    let explained = run_fixture_copy(&root, &["-e", "panic", "--explain", id]);
+    assert!(explained.status.success(), "{}", explained.stderr);
+    assert_eq!(trace_ids(&explained.stderr), ids);
+    assert!(!explained.stderr.contains(HINT), "{}", explained.stderr);
+    let steps = explained
+        .stderr
+        .lines()
+        .filter(|line| line.starts_with("note: execution path "))
+        .collect::<Vec<_>>();
+    assert_eq!(steps.len(), 8, "{}", explained.stderr);
+    for arm in ["left", "right"] {
+        assert!(
+            steps
+                .iter()
+                .any(|step| step.ends_with(&format!("`join` --direct-call-> `{arm}`"))),
+            "{}",
+            explained.stderr
+        );
+    }
+    assert!(
+        steps
+            .iter()
+            .all(|step| step.contains(" path 1/2, ") || step.contains(" path 2/2, "))
+    );
+
+    let missing = run_fixture_copy(&root, &["-e", "panic", "--explain", "deadbeef00"]);
+    assert!(!missing.status.success());
+    assert!(
+        missing
+            .stderr
+            .contains("error: trace ID `deadbeef00` was not found in this analysis"),
+        "{}",
+        missing.stderr
+    );
+    let malformed = run_fixture_copy(&root, &["--explain", "deadbeef"]);
+    assert!(!malformed.status.success());
+    assert!(
+        malformed
+            .stderr
+            .contains("trace ID must be exactly 10 hexadecimal characters"),
+        "{}",
+        malformed.stderr
+    );
+    let json = run_fixture_copy(&root, &["--explain", id, "--message-format", "json"]);
+    assert!(!json.status.success());
+    assert!(
+        json.stderr
+            .contains("--explain requires human diagnostic output"),
+        "{}",
+        json.stderr
+    );
+}
+
+#[test]
+fn explain_selects_one_report_root_and_keeps_its_lint_level() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("aggregation");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/source_aggregation"),
+        &root,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    // The fixture denies panic operations, so each root's diagnostic is an error.
+    let report = run_fixture_copy(&root, &["-e", "panic"]);
+    assert_eq!(report.status.code(), Some(101), "{}", report.stderr);
+    let ids = trace_ids(&report.stderr);
+    assert_eq!(ids.len(), 2, "{}", report.stderr);
+    assert_ne!(ids[0], ids[1]);
+
+    let explained = run_fixture_copy(&root, &["-e", "panic", "--explain", &ids[1]]);
+    assert_eq!(explained.status.code(), Some(101), "{}", explained.stderr);
+    assert_eq!(trace_ids(&explained.stderr), [ids[1].clone()]);
+    assert!(
+        explained.stderr.contains(&format!("error: [{}]", ids[1])),
+        "{}",
+        explained.stderr
+    );
+    assert!(
+        explained.stderr.contains("execution path 1/1, step 1/"),
+        "{}",
+        explained.stderr
     );
 }
 
@@ -3219,9 +3355,10 @@ fn assert_panic_axiom_diagnostics(stderr: &str) {
         "function `remainder` may have panic effect",
     ];
 
+    let stderr = replace_trace_ids(stderr, "[TRACE-ID]");
     let headlines = stderr
         .lines()
-        .filter_map(|line| line.strip_prefix("error: "))
+        .filter_map(|line| line.strip_prefix("error: [TRACE-ID] "))
         .collect::<Vec<_>>();
     for headline in EXPECTED {
         assert_eq!(
@@ -3366,6 +3503,7 @@ fn normalize_output(text: &str, fixture_root: &Path, sysroot: &str) -> String {
 fn normalize_line(line: &str, fixture_root: &Path, sysroot: &str) -> String {
     let mut line = normalize_path(line, fixture_root, "[FIXTURE]");
     line = normalize_path(&line, Path::new(sysroot), "[SYSROOT]");
+    line = replace_trace_ids(&line, "[TRACE-ID]");
     // Cases running from the temp dir itself leak its per-run name, such as
     // the config-discovery notice.
     if let Some(parent) = fixture_root.parent() {

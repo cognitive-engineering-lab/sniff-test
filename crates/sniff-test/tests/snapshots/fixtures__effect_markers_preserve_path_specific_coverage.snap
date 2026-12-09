@@ -24,7 +24,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:19",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:26:14: 26:46",
@@ -46,7 +47,8 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:16:14: 16:22"
+    "span": "src/lib.rs:16:14: 16:22",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:93:25: 93:49",
@@ -65,7 +67,8 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:90:1: 90:77",
     "span": "src/lib.rs:93:25: 93:49",
-    "target": "effect_marker_paths::multiline_unsafe_value"
+    "target": "effect_marker_paths::multiline_unsafe_value",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:83:19: 83:43",
@@ -84,7 +87,8 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:79:1: 79:62",
     "span": "src/lib.rs:83:19: 83:43",
-    "target": "effect_marker_paths::multiline_unsafe_value"
+    "target": "effect_marker_paths::multiline_unsafe_value",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:102:18: 102:42",
@@ -103,7 +107,8 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:98:1: 98:85",
     "span": "src/lib.rs:102:18: 102:42",
-    "target": "effect_marker_paths::multiline_unsafe_value"
+    "target": "effect_marker_paths::multiline_unsafe_value",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:71:19: 71:43",
@@ -144,7 +149,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:39:5: 39:56",
-    "target": "core::panicking::panic_fmt"
+    "target": "core::panicking::panic_fmt",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:60:5: 60:36",
@@ -166,6 +172,7 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:56:14: 56:22"
+    "span": "src/lib.rs:56:14: 56:22",
+    "trace-id": "[TRACE-ID]"
   }
 ]

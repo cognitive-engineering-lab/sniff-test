@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:44",
-    "target": "dependency_obligation::documented"
+    "target": "dependency_obligation::documented",
+    "trace-id": "[TRACE-ID]"
   }
 ]

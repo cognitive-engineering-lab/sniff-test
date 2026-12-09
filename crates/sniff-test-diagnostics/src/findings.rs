@@ -25,6 +25,9 @@ use super::diagnostics::{empty_report_roots_diagnostic, missing_report_root_diag
 pub struct Finding {
     #[serde(flatten)]
     pub kind: FindingKind,
+    /// Selects this diagnostic for `--explain`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
     #[serde(rename = "anchor-span", skip_serializing_if = "Option::is_none")]
     pub sink_span: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +91,7 @@ impl Finding {
     pub fn new(kind: FindingKind, reason: String, diagnostic: FindingDiagnostic) -> Self {
         Self {
             kind,
+            trace_id: None,
             sink_span: None,
             justification_span: None,
             root: None,
@@ -384,6 +388,7 @@ impl Hash for HumanSourceFingerprint<'_> {
         self.0.level.hash(state);
         let finding = &self.0.finding;
         finding.kind.hash(state);
+        finding.trace_id.hash(state);
         finding.source_order.hash(state);
         finding.root.hash(state);
         finding.function.hash(state);
@@ -405,6 +410,7 @@ fn same_human_source(left: &ResolvedFinding, right: &ResolvedFinding) -> bool {
         && left.finding.source_order.is_some()
         && left.level == right.level
         && left.finding.kind == right.finding.kind
+        && left.finding.trace_id == right.finding.trace_id
         && left.finding.source_order == right.finding.source_order
         && left.finding.root == right.finding.root
         && left.finding.function == right.finding.function

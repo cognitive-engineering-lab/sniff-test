@@ -39,6 +39,7 @@ fn try_cargo_frontend() -> Result<ExitCode> {
         FrontendAction::Run(args) => *args,
         FrontendAction::Init(args) => return run_init(&args),
     };
+    parsed_args.reject_json_explanation()?;
     if parsed_args.manifest_path.is_none() {
         parsed_args.manifest_path =
             std::env::var_os(args::MANIFEST_PATH_ENV).map(std::path::PathBuf::from);
@@ -55,6 +56,12 @@ fn try_cargo_frontend() -> Result<ExitCode> {
     let target_dir = metadata.target_directory.join("sniff-test");
     let mut args = frontend_args(parsed_args, target_dir.as_std_path())?;
     let run_id = workspace_run_id();
+    let explain_marker = args.explain.as_ref().map(|_| {
+        target_dir
+            .join(format!(".sniff-test-explain-{run_id}"))
+            .into_std_path_buf()
+    });
+    args.explain_match_marker.clone_from(&explain_marker);
     args.workspace_manifests = metadata
         .packages
         .iter()
@@ -105,6 +112,14 @@ fn try_cargo_frontend() -> Result<ExitCode> {
     config.emit_warnings(&args.manifest_path());
     modify_cargo(&mut cargo, &args, &config)?;
     let status = cargo.status().context("failed to run Cargo")?;
+    if let (Some(trace_id), Some(marker)) = (&args.explain, &explain_marker) {
+        let found = marker.exists();
+        let _ = std::fs::remove_file(marker);
+        if status.success() && !found {
+            eprintln!("error: trace ID `{trace_id}` was not found in this analysis");
+            return Ok(ExitCode::FAILURE);
+        }
+    }
     let Some(code) = status.code() else {
         return Ok(ExitCode::FAILURE);
     };

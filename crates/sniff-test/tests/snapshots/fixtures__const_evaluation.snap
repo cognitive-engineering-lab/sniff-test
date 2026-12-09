@@ -1,6 +1,5 @@
 ---
 source: crates/sniff-test/tests/fixtures.rs
-assertion_line: 674
 expression: "report[\"findings\"]"
 ---
 [
@@ -24,7 +23,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented"
+    "target": "const_evaluation::documented",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:14:11: 14:38",
@@ -46,7 +46,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented"
+    "target": "const_evaluation::documented",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:22:25: 22:42",
@@ -68,7 +69,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented"
+    "target": "const_evaluation::documented",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:23:15: 23:32",
@@ -90,7 +92,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented"
+    "target": "const_evaluation::documented",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:18:5: 18:22",
@@ -112,6 +115,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:5: 9:22",
-    "target": "const_evaluation::documented"
+    "target": "const_evaluation::documented",
+    "trace-id": "[TRACE-ID]"
   }
 ]

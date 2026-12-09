@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:19:14: 19:23",
-    "target": "macro_marker_instances::perform"
+    "target": "macro_marker_instances::perform",
+    "trace-id": "[TRACE-ID]"
   }
 ]

@@ -142,9 +142,49 @@ pub fn normalize_path(text: &str, path: &Path, replacement: &str) -> String {
     })
 }
 
+/// Replaces every bracketed 10-digit trace ID. IDs include absolute source
+/// paths, so they differ between fixture copies.
+pub fn replace_trace_ids(text: &str, replacement: &str) -> String {
+    const LEN: usize = 12;
+    let bytes = text.as_bytes();
+    let mut result = String::with_capacity(text.len());
+    let mut start = 0;
+    let mut index = 0;
+    while index + LEN <= bytes.len() {
+        let candidate = &bytes[index..index + LEN];
+        if candidate[0] == b'['
+            && candidate[LEN - 1] == b']'
+            && candidate[1..LEN - 1]
+                .iter()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte))
+        {
+            result.push_str(&text[start..index]);
+            result.push_str(replacement);
+            index += LEN;
+            start = index;
+        } else {
+            index += 1;
+        }
+    }
+    result.push_str(&text[start..]);
+    result
+}
+
 #[cfg(test)]
 mod tests {
-    use super::normalize_path;
+    use super::{normalize_path, replace_trace_ids};
+
+    #[test]
+    fn trace_ids_are_replaced_only_when_bracketed_hex() {
+        assert_eq!(
+            replace_trace_ids("warning: [0123abcdef] function", "[TRACE-ID]"),
+            "warning: [TRACE-ID] function"
+        );
+        assert_eq!(
+            replace_trace_ids("[0123abcdeg] [12]", "x"),
+            "[0123abcdeg] [12]"
+        );
+    }
 
     #[test]
     fn path_normalization_handles_lexical_and_canonical_forms() {

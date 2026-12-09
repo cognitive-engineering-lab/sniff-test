@@ -45,7 +45,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:23:14: 23:22",
-    "target": "opaque function pointer"
+    "target": "opaque function pointer",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:23:14: 23:22",

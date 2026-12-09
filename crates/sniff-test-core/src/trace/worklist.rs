@@ -20,8 +20,27 @@ use crate::effects::provenance::EvidenceContext;
 use super::routes::{EdgeScope, RootRoutes};
 use super::{
     EffectTrace, FunctionId, HandledTrace, InvocationId, PropagatedSite, Propagation,
-    PropagationSites, TerminationSite, TraceNode, TraceNodeId, UnknownBoundary, UnknownTrace,
+    PropagationSites, TerminationSite, TraceNode, TraceNodeId, TraceParent, UnknownBoundary,
+    UnknownTrace,
 };
+
+/// How arrivals at the same propagation position are combined.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PathTracking {
+    /// Merge arrivals that share origin, function, state, and diagnostic sites.
+    #[default]
+    Merged,
+    /// Keep every simple execution path: a path never revisits a function.
+    Explain,
+}
+
+/// Propagation options. The default merges paths and seeds every origin.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TraceMode<'o> {
+    pub paths: PathTracking,
+    /// When set, only these origins are seeded.
+    pub origins: Option<&'o FxHashSet<TrackedOrigin>>,
+}
 
 /// Propagate one effect along the routes discovered from the report roots.
 #[must_use]
@@ -31,6 +50,18 @@ pub fn trace_effect(
     effect: &EffectKey,
     routes: &RootRoutes<'_>,
 ) -> EffectTrace {
+    trace_effect_with(graph, tracked, effect, routes, TraceMode::default())
+}
+
+/// Propagate one effect with explicit path tracking and origin selection.
+#[must_use]
+pub fn trace_effect_with(
+    graph: &InvocationGraph,
+    tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
+    effect: &EffectKey,
+    routes: &RootRoutes<'_>,
+    mode: TraceMode<'_>,
+) -> EffectTrace {
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
     let start = measure.then(std::time::Instant::now);
     let mut tracer = Tracer {
@@ -38,6 +69,7 @@ pub fn trace_effect(
         tracked,
         effect,
         routes,
+        mode,
         trace: EffectTrace::default(),
         queue: VecDeque::new(),
         seen: FxHashSet::default(),
@@ -73,6 +105,18 @@ enum SeedSite {
         contract: crate::effects::obligation::ContractId,
         site: PropagatedSite,
     },
+}
+
+impl SeedSite {
+    const fn origin(&self) -> TrackedOrigin {
+        match *self {
+            Self::Operation(source) => TrackedOrigin::Concrete(source),
+            Self::DocumentedCall { contract, site } => TrackedOrigin::DocumentedInvocation {
+                contract,
+                invocation: site.edge,
+            },
+        }
+    }
 }
 
 /// Scoped to one graph and effect policy. An interned allocation's address
@@ -133,6 +177,7 @@ struct Tracer<'t, 'e, 'a, 'c> {
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
     routes: &'t RootRoutes<'t>,
+    mode: TraceMode<'t>,
     trace: EffectTrace,
     queue: VecDeque<TraceNodeId>,
     seen: FxHashSet<Position>,
@@ -140,6 +185,12 @@ struct Tracer<'t, 'e, 'a, 'c> {
 }
 
 impl Tracer<'_, '_, '_, '_> {
+    fn selects(&self, origin: &TrackedOrigin) -> bool {
+        self.mode
+            .origins
+            .is_none_or(|origins| origins.contains(origin))
+    }
+
     fn seed_occurrences(&mut self) {
         let routes = self.routes;
         let graph = self.graph;
@@ -174,7 +225,9 @@ impl Tracer<'_, '_, '_, '_> {
                     })
             });
         for seed in operations.chain(calls) {
-            self.start(seed);
+            if self.selects(&seed.origin.origin()) {
+                self.start(seed);
+            }
         }
     }
 
@@ -182,9 +235,9 @@ impl Tracer<'_, '_, '_, '_> {
         let mut state = seed.state;
         let tracker = self.tracked.obligations();
         let mut sites = PropagationSites::default();
-        let (origin, initial_call) = match seed.origin {
+        let origin = seed.origin.origin();
+        let initial_call = match seed.origin {
             SeedSite::Operation(source) => {
-                let origin = TrackedOrigin::Concrete(source);
                 if let Some(reason) = self
                     .tracked
                     .concrete()
@@ -200,13 +253,9 @@ impl Tracer<'_, '_, '_, '_> {
                 {
                     sites.justification = Some(source);
                 }
-                (origin, None)
+                None
             }
-            SeedSite::DocumentedCall { contract, site } => {
-                let origin = TrackedOrigin::DocumentedInvocation {
-                    contract,
-                    invocation: site.edge,
-                };
+            SeedSite::DocumentedCall { site, .. } => {
                 if self.stop_ignored_invocation(origin, None, site) {
                     return;
                 }
@@ -215,10 +264,7 @@ impl Tracer<'_, '_, '_, '_> {
                 let transition = tracker.apply_call(self.effect, state, site.edge);
                 state = transition.state;
                 state.track_callback_supplier(self.graph, site);
-                (
-                    origin,
-                    Some((site, transition.markers, transition.accepts_marker)),
-                )
+                Some((site, transition.markers, transition.accepts_marker))
             }
         };
         let state = self.transitions.intern(state);
@@ -237,7 +283,7 @@ impl Tracer<'_, '_, '_, '_> {
             }
             sites = self.propagate_sites(sites, site, state.scope(), accepts_marker);
         }
-        self.enqueue(origin, seed.owner, state, sites);
+        self.enqueue(origin, seed.owner, state, sites, None);
     }
 
     fn record_markers(
@@ -332,7 +378,13 @@ impl Tracer<'_, '_, '_, '_> {
                         transition.state.scope(),
                         transition.accepts_marker,
                     );
-                    self.enqueue(origin, self.graph.caller(edge), transition.state, sites);
+                    self.enqueue(
+                        origin,
+                        self.graph.caller(edge),
+                        transition.state,
+                        sites,
+                        Some(TraceParent { node, edge }),
+                    );
                 }
             }
             Propagation::Ignore => {}
@@ -412,16 +464,24 @@ impl Tracer<'_, '_, '_, '_> {
         function: FunctionId,
         state: Arc<TrackedState>,
         mut sites: PropagationSites,
+        parent: Option<TraceParent>,
     ) {
         let is_root = self.routes.is_root(function);
-        let position = Position {
-            origin,
-            function,
-            state: Arc::as_ptr(&state),
-            source: sites.source,
-            justification: sites.justification,
+        let first_visit = match self.mode.paths {
+            PathTracking::Merged => self.seen.insert(Position {
+                origin,
+                function,
+                state: Arc::as_ptr(&state),
+                source: sites.source,
+                justification: sites.justification,
+            }),
+            PathTracking::Explain => {
+                if parent.is_some_and(|parent| self.on_path(parent.node, function)) {
+                    return;
+                }
+                true
+            }
         };
-        let first_visit = self.seen.insert(position);
         if !is_root {
             if !first_visit {
                 return;
@@ -435,6 +495,7 @@ impl Tracer<'_, '_, '_, '_> {
             function,
             state,
             sites,
+            parent,
         });
         if let Some(reason) = termination {
             self.handled(
@@ -451,6 +512,19 @@ impl Tracer<'_, '_, '_, '_> {
         if first_visit && termination.is_none() {
             self.queue.push_back(id);
         }
+    }
+
+    /// Whether `function` already occurs on the path ending at `node`.
+    fn on_path(&self, node: TraceNodeId, function: FunctionId) -> bool {
+        let mut current = Some(node);
+        while let Some(id) = current {
+            let node = &self.trace.nodes[id.index()];
+            if node.function == function {
+                return true;
+            }
+            current = node.parent.map(|parent| parent.node);
+        }
+        false
     }
 
     fn handled(

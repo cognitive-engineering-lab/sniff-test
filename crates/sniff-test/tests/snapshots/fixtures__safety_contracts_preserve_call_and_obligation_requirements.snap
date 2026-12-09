@@ -29,7 +29,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:57:5: 57:43",
-    "target": "safety_contract_requirements::documented_obligation"
+    "target": "safety_contract_requirements::documented_obligation",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:37:14: 37:38",
@@ -48,7 +49,8 @@ expression: "report[\"findings\"]"
     "root-kind": "concrete",
     "root-span": "src/lib.rs:36:1: 36:51",
     "span": "src/lib.rs:37:14: 37:38",
-    "target": "safety_contract_requirements::uncontracted_operation"
+    "target": "safety_contract_requirements::uncontracted_operation",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:33:14: 33:37",
@@ -77,6 +79,7 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/lib.rs:33:14: 33:37",
-    "target": "safety_contract_requirements::read_byte"
+    "target": "safety_contract_requirements::read_byte",
+    "trace-id": "[TRACE-ID]"
   }
 ]

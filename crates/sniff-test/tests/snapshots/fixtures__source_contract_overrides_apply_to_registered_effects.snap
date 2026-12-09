@@ -29,7 +29,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/generic_effects.rs:11:5: 11:26",
-    "target": "source_contract_overrides::generic_effects::allocation_contract"
+    "target": "source_contract_overrides::generic_effects::allocation_contract",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/generic_effects.rs:21:5: 21:20",
@@ -57,7 +58,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/generic_effects.rs:21:5: 21:20",
-    "target": "source_contract_overrides::generic_effects::file_contract"
+    "target": "source_contract_overrides::generic_effects::file_contract",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/generic_effects.rs:33:14: 33:36",
@@ -85,6 +87,7 @@ expression: "report[\"findings\"]"
       "status": "present"
     },
     "span": "src/generic_effects.rs:33:14: 33:36",
-    "target": "source_contract_overrides::generic_effects::safety_contract"
+    "target": "source_contract_overrides::generic_effects::safety_contract",
+    "trace-id": "[TRACE-ID]"
   }
 ]

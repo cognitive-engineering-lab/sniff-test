@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use common::{
     COMPILER_DEBUG_FRAGMENTS, CommandOutput, clean_cargo_package_env, copy_fixture_dir,
-    lock_nested_cargo, normalize_path, repo_root, rustc_sysroot,
+    lock_nested_cargo, normalize_path, replace_trace_ids, repo_root, rustc_sysroot,
 };
 
 struct Case {
@@ -901,6 +901,8 @@ fn normalize_json(value: &mut Value, fixture_root: &Path, sysroot: &str) {
             for (key, value) in map {
                 if key == "rustc-version" {
                     *value = Value::String(String::from("[RUSTC_VERSION]"));
+                } else if key == "trace-id" {
+                    *value = Value::String(String::from("[TRACE-ID]"));
                 } else {
                     normalize_json(value, fixture_root, sysroot);
                 }
@@ -914,6 +916,7 @@ fn normalize_json(value: &mut Value, fixture_root: &Path, sysroot: &str) {
         Value::String(text) => {
             *text = normalize_path(text, fixture_root, "[FIXTURE]");
             *text = normalize_path(text, Path::new(sysroot), "[SYSROOT]");
+            *text = replace_trace_ids(text, "[TRACE-ID]");
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }

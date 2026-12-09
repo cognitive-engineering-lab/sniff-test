@@ -23,7 +23,8 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:2:5: 2:29"
+    "span": "src/lib.rs:2:5: 2:29",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:10:5: 10:18",
@@ -45,7 +46,8 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:10:5: 10:18"
+    "span": "src/lib.rs:10:5: 10:18",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:6:5: 6:28",
@@ -67,6 +69,7 @@ expression: "report[\"findings\"]"
     "source-evidence": {
       "status": "verified-absent"
     },
-    "span": "src/lib.rs:6:5: 6:28"
+    "span": "src/lib.rs:6:5: 6:28",
+    "trace-id": "[TRACE-ID]"
   }
 ]

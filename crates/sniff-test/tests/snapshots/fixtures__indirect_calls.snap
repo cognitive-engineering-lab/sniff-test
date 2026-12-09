@@ -23,7 +23,8 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:11:5: 11:27",
-    "target": "indirect_calls::Risky::documented"
+    "target": "indirect_calls::Risky::documented",
+    "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:11:5: 11:27",

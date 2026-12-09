@@ -23,6 +23,7 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:28",
-    "target": "vendored::checked"
+    "target": "vendored::checked",
+    "trace-id": "[TRACE-ID]"
   }
 ]

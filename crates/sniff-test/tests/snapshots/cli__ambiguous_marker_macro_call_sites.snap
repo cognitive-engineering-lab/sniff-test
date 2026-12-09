@@ -27,7 +27,7 @@ note: effect 2 comes from
    |     ^^^^^^^^^^^^^^
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
-error: function `unmarked_panic_branches` may have panic effect
+error: [TRACE-ID] function `unmarked_panic_branches` may have panic effect
   --> src/lib.rs:92:1
    |
 92 | pub fn unmarked_panic_branches(first: bool) {
@@ -43,7 +43,7 @@ note: `unmarked_panic_branches` reaches `panic_fmt` here
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_panic_branches` can have panic effect, add a `# Panics` section
 
-error: function `unmarked_panic_branches` may have panic effect
+error: [TRACE-ID] function `unmarked_panic_branches` may have panic effect
   --> src/lib.rs:92:1
    |
 92 | pub fn unmarked_panic_branches(first: bool) {
@@ -59,4 +59,5 @@ note: `unmarked_panic_branches` reaches `panic_fmt` here
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_panic_branches` can have panic effect, add a `# Panics` section
 
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
 error: could not compile `ambiguous-markers` (lib) due to 3 previous errors

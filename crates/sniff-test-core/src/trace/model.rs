@@ -29,12 +29,21 @@ pub(crate) struct PropagationSites {
     pub source: Option<PropagatedSite>,
 }
 
+/// The node and call this node was reached from, one hop closer to the origin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TraceParent {
+    pub node: TraceNodeId,
+    pub edge: InvocationId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TraceNode {
     pub(crate) origin: TrackedOrigin,
     pub(crate) function: FunctionId,
     pub(crate) state: std::sync::Arc<TrackedState>,
     pub(crate) sites: PropagationSites,
+    /// `None` for the node that seeds an origin.
+    pub(crate) parent: Option<TraceParent>,
 }
 
 impl TraceNode {
@@ -51,6 +60,11 @@ impl TraceNode {
     #[must_use]
     pub fn state(&self) -> &TrackedState {
         &self.state
+    }
+
+    #[must_use]
+    pub const fn parent(&self) -> Option<TraceParent> {
+        self.parent
     }
 }
 
@@ -149,6 +163,21 @@ impl EffectTrace {
     #[must_use]
     pub fn nodes(&self) -> impl ExactSizeIterator<Item = &TraceNode> {
         self.nodes.iter()
+    }
+
+    /// Calls crossed on the way to `node`, from `node` back toward its origin.
+    /// Under merged propagation this is one witness among the merged paths.
+    pub(crate) fn path(&self, node: TraceNodeId) -> impl Iterator<Item = PropagatedSite> + '_ {
+        let mut current = self.node(node);
+        std::iter::from_fn(move || {
+            let child = current?;
+            let parent = child.parent?;
+            current = self.node(parent.node);
+            Some(PropagatedSite {
+                edge: parent.edge,
+                target: self.nodes[parent.node.index()].function,
+            })
+        })
     }
 
     #[must_use]
