@@ -74,7 +74,7 @@ impl MirEffectPass for CompilerAssertPass {
                         block,
                         statement_index: data.statements.len(),
                     },
-                    kind: compiler_assert_kind(msg.as_ref()).into(),
+                    kind: compiler_assert_kind(msg.as_ref())?.into(),
                     source: MirEffectSource::Operation,
                     suppress_in_compiler_context: false,
                 })
@@ -83,22 +83,22 @@ impl MirEffectPass for CompilerAssertPass {
     }
 }
 
-fn compiler_assert_kind<O>(kind: &AssertKind<O>) -> PanicOperation {
-    match kind {
+fn compiler_assert_kind<O>(kind: &AssertKind<O>) -> Option<PanicOperation> {
+    Some(match kind {
         AssertKind::BoundsCheck { .. } => PanicOperation::BoundsCheck,
         AssertKind::Overflow(..) => PanicOperation::Overflow,
         AssertKind::OverflowNeg(..) => PanicOperation::OverflowNegation,
         AssertKind::DivisionByZero(..) => PanicOperation::DivisionByZero,
         AssertKind::RemainderByZero(..) => PanicOperation::RemainderByZero,
-        AssertKind::ResumedAfterReturn(..) => PanicOperation::ResumedAfterReturn,
-        AssertKind::ResumedAfterPanic(..) => PanicOperation::ResumedAfterPanic,
-        AssertKind::ResumedAfterDrop(..) => PanicOperation::ResumedAfterDrop,
+        AssertKind::ResumedAfterReturn(..)
+        | AssertKind::ResumedAfterPanic(..)
+        | AssertKind::ResumedAfterDrop(..) => return None,
         AssertKind::MisalignedPointerDereference { .. } => {
             PanicOperation::MisalignedPointerDereference
         }
         AssertKind::NullPointerDereference => PanicOperation::NullPointerDereference,
         AssertKind::InvalidEnumConstruction(..) => PanicOperation::InvalidEnumConstruction,
-    }
+    })
 }
 
 #[cfg(test)]

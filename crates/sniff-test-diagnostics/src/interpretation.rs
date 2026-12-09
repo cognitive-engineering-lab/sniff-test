@@ -1917,7 +1917,6 @@ mod tests {
     #[test]
     fn arbitrary_effect_metadata_drives_report_wording() {
         let effect = EffectMetadata {
-            invocation_guarantees: &[],
             key: EffectKey::new("allocation"),
             obligation: "Allocations",
             justification: "ALLOCATION",

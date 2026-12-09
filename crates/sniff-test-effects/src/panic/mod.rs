@@ -23,9 +23,6 @@ pub enum PanicOperation {
     OverflowNegation,
     DivisionByZero,
     RemainderByZero,
-    ResumedAfterReturn,
-    ResumedAfterPanic,
-    ResumedAfterDrop,
     MisalignedPointerDereference,
     NullPointerDereference,
     InvalidEnumConstruction,
@@ -33,15 +30,12 @@ pub enum PanicOperation {
 }
 
 impl PanicOperation {
-    const OPERATIONS: [Self; 11] = [
+    const OPERATIONS: [Self; 8] = [
         Self::BoundsCheck,
         Self::Overflow,
         Self::OverflowNegation,
         Self::DivisionByZero,
         Self::RemainderByZero,
-        Self::ResumedAfterReturn,
-        Self::ResumedAfterPanic,
-        Self::ResumedAfterDrop,
         Self::MisalignedPointerDereference,
         Self::NullPointerDereference,
         Self::InvalidEnumConstruction,
@@ -60,23 +54,6 @@ impl From<PanicOperation> for EffectKind {
 }
 
 impl sniff_test_core::effects::EffectSpec for Panic {
-    const INVOCATION_GUARANTEES: &'static [(
-        &'static str,
-        sniff_test_core::artifact::InvocationGuarantee,
-    )] = &[
-        (
-            "resumed-after-return",
-            sniff_test_core::artifact::InvocationGuarantee::ExecutorPolling,
-        ),
-        (
-            "resumed-after-panic",
-            sniff_test_core::artifact::InvocationGuarantee::ExecutorPolling,
-        ),
-        (
-            "resumed-after-drop",
-            sniff_test_core::artifact::InvocationGuarantee::ExecutorPolling,
-        ),
-    ];
     const EFFECT_NAME: &'static str = "panic";
     const OBLIGATION: &'static str = "Panics";
     const JUSTIFICATION: &'static str = "PANIC";

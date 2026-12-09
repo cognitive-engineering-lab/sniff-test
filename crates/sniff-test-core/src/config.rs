@@ -1436,7 +1436,7 @@ mod tests {
         let lints = crate::config::test_config().effect("panic").lints.clone();
 
         assert_eq!(lints.operation, LintLevel::Warn);
-        assert_eq!(lints.operations.len(), 11);
+        assert_eq!(lints.operations.len(), 8);
         assert_eq!(lints.invocation, LintLevel::Warn);
         assert_eq!(
             crate::config::test_config().effect("panic").coverage,
@@ -1653,9 +1653,6 @@ mod tests {
             overflow-negation = "deny"
             division-by-zero = "allow"
             remainder-by-zero = "warn"
-            resumed-after-return = "deny"
-            resumed-after-panic = "allow"
-            resumed-after-drop = "warn"
             misaligned-pointer-dereference = "deny"
             null-pointer-dereference = "allow"
             invalid-enum-construction = "warn"
@@ -1665,16 +1662,13 @@ mod tests {
 
         assert_eq!(parsed.effect("panic").lints.operation, LintLevel::Warn);
         let overrides = &parsed.effect("panic").lints.operations;
-        assert_eq!(overrides.len(), 11);
+        assert_eq!(overrides.len(), 8);
         for (kind, level) in [
             ("bounds-check", LintLevel::Allow),
             ("overflow", LintLevel::Warn),
             ("overflow-negation", LintLevel::Deny),
             ("division-by-zero", LintLevel::Allow),
             ("remainder-by-zero", LintLevel::Warn),
-            ("resumed-after-return", LintLevel::Deny),
-            ("resumed-after-panic", LintLevel::Allow),
-            ("resumed-after-drop", LintLevel::Warn),
             ("misaligned-pointer-dereference", LintLevel::Deny),
             ("null-pointer-dereference", LintLevel::Allow),
             ("invalid-enum-construction", LintLevel::Warn),

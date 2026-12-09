@@ -34,21 +34,15 @@ struct ObligationId {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TrackedState {
     contract: Option<ContractId>,
-    invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
     remaining: BTreeSet<usize>,
     termination: Option<TrackedTermination>,
     provenance: EffectProvenance,
 }
 
 impl TrackedState {
-    pub(crate) fn operation(
-        graph: &InvocationGraph,
-        owner: FunctionId,
-        invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
-    ) -> Self {
+    pub(crate) fn operation(graph: &InvocationGraph, owner: FunctionId) -> Self {
         Self {
             contract: None,
-            invocation_guarantee,
             remaining: BTreeSet::from([0]),
             termination: None,
             provenance: EffectProvenance::new(graph, owner),
@@ -62,7 +56,6 @@ impl TrackedState {
     ) -> Self {
         Self {
             contract: Some(contract.id),
-            invocation_guarantee: None,
             remaining: contract.obligations.iter().map(|id| id.index).collect(),
             termination: None,
             provenance: EffectProvenance::new(graph, caller),
@@ -456,16 +449,10 @@ impl ObligationTracker<'_> {
         site: PropagatedSite,
     ) -> Propagation<TraceTransition> {
         let invocation = site.edge;
-        if state.invocation_guarantee.is_some_and(|guarantee| {
-            self.graph
-                .invocation_guarantees(invocation, site.target, guarantee)
-        }) || self.crosses_non_applicable_declaration(state, site)
-        {
+        if self.crosses_non_applicable_declaration(state, site) {
             return Propagation::Ignore;
         }
         let mut next = self.apply_call(effect, state.clone(), invocation);
-        // A protocol guarantee applies only to the immediate payload.
-        next.state.invocation_guarantee = None;
         if next.state.termination.is_none() {
             let caller = self.graph.caller(invocation);
             next.state.provenance.enter_caller(

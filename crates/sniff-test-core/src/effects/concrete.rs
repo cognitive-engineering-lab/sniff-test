@@ -41,17 +41,12 @@ pub enum ConcreteSource {
 pub struct ConcreteEffectSeed {
     source: ConcreteSource,
     owner: FunctionId,
-    invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
 }
 
 impl ConcreteEffectSeed {
     #[must_use]
     pub const fn new(source: ConcreteSource, owner: FunctionId) -> Self {
-        Self {
-            source,
-            owner,
-            invocation_guarantee: None,
-        }
+        Self { source, owner }
     }
 }
 
@@ -82,17 +77,12 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
         effect: EffectId,
         owner: FunctionId,
         macro_expansions: &[MacroExpansionFact],
-        invocation_guarantee: Option<crate::artifact::InvocationGuarantee>,
     ) {
         let source = ConcreteSource::Effect {
             owner: function,
             effect,
         };
         self.push_source(source, owner, macro_expansions);
-        self.seeds
-            .last_mut()
-            .expect("source was just inserted")
-            .invocation_guarantee = invocation_guarantee;
     }
 
     fn push_invocation(&mut self, invocation: InvocationId) {
@@ -182,13 +172,6 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
                     effect.id,
                     projected_owner,
                     &effect.macro_expansions,
-                    domain
-                        .metadata()
-                        .invocation_guarantees
-                        .iter()
-                        .find_map(|(kind, guarantee)| {
-                            (*kind == effect.kind.as_str()).then_some(*guarantee)
-                        }),
                 );
             }
         }
@@ -282,7 +265,7 @@ impl<'annotations> ConcreteEffect<'annotations> {
         let seeds = seeds
             .into_iter()
             .map(|seed| {
-                let state = TrackedState::operation(graph, seed.owner, seed.invocation_guarantee);
+                let state = TrackedState::operation(graph, seed.owner);
                 EffectSeed::new(seed.source, seed.owner, state)
             })
             .collect();

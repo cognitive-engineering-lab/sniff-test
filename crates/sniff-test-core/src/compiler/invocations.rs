@@ -607,31 +607,6 @@ impl InvocationGraph {
             .map(|range| &self.invocations[range.clone()])
     }
 
-    /// A source site guarantees a protocol only when every route to this
-    /// concrete body supplies it.
-    #[must_use]
-    pub fn invocation_guarantees(
-        &self,
-        invocation: InvocationId,
-        target: FunctionId,
-        guarantee: crate::artifact::InvocationGuarantee,
-    ) -> bool {
-        let mut calls = self
-            .site_invocations(invocation)
-            .iter()
-            .filter(|candidate| {
-                candidate
-                    .function_targets()
-                    .any(|function| function == target)
-            })
-            .peekable();
-        calls.peek().is_some()
-            && calls.all(|candidate| {
-                candidate.edge.kind == CallKindFact::ModeledCall
-                    && candidate.edge.invocation_guarantee == Some(guarantee)
-            })
-    }
-
     #[must_use]
     pub fn invocation_for_raw_call(
         &self,
@@ -980,7 +955,6 @@ mod tests {
             marker_anchor_ranges: Vec::new(),
             callback_boundary: None,
             callable_arguments: Vec::new(),
-            invocation_guarantee: None,
             id: CallId::new(id),
             call_site: CallSiteId::new(site),
             kind,

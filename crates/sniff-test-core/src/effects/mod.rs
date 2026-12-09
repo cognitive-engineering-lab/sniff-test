@@ -45,9 +45,6 @@ pub mod panic {
                         "overflow-negation",
                         "division-by-zero",
                         "remainder-by-zero",
-                        "resumed-after-return",
-                        "resumed-after-panic",
-                        "resumed-after-drop",
                         "misaligned-pointer-dereference",
                         "null-pointer-dereference",
                         "invalid-enum-construction",
@@ -174,9 +171,6 @@ pub trait EffectSpec: 'static {
     const OBLIGATION: &'static str;
     const JUSTIFICATION: &'static str;
     const USES_ENCLOSING_SCOPE_MARKER: bool = false;
-    /// Operations discharged by a protocol guarantee on an immediate caller.
-    const INVOCATION_GUARANTEES: &'static [(&'static str, crate::artifact::InvocationGuarantee)] =
-        &[];
 
     fn default_config() -> EffectConfig;
     fn register_passes(registry: &mut EffectPassRegistry);
@@ -234,7 +228,6 @@ pub fn effect<E: EffectSpec>(config: &EffectConfig) -> Box<dyn Effect + '_> {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EffectMetadata {
-    pub invocation_guarantees: &'static [(&'static str, crate::artifact::InvocationGuarantee)],
     pub key: EffectKey,
     pub obligation: &'static str,
     pub justification: &'static str,
@@ -254,7 +247,6 @@ impl EffectMetadata {
             "justification marker must not be empty"
         );
         Self {
-            invocation_guarantees: E::INVOCATION_GUARANTEES,
             key: EffectKey::new(E::EFFECT_NAME),
             obligation: E::OBLIGATION,
             justification: E::JUSTIFICATION,

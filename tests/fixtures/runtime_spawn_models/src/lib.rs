@@ -154,7 +154,7 @@ pub fn two_threads() {
     drop((first, second));
 }
 
-// Protocol checks belong to the executor; ordinary task effects remain visible.
+// Exercise payload panics and coroutine resume assertions on different polling paths.
 pub fn tokio_protocol() {
     drop(tokio::spawn(async {
         tokio::task::yield_now().await;

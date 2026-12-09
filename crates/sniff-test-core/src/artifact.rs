@@ -651,9 +651,6 @@ pub struct CallFact {
     /// Generic arguments that select a function item or forward a caller parameter.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub callable_arguments: Vec<CallableArgument>,
-    /// Protocol upheld by the modeled caller for its immediate payload only.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub invocation_guarantee: Option<InvocationGuarantee>,
     pub id: CallId,
     /// Artifact-local identity of one source call occurrence. Multiple lowered
     /// invocation edges can share this value.
@@ -724,13 +721,6 @@ pub fn same_macro_provenance(left: &[MacroExpansionFact], right: &[MacroExpansio
         && left.iter().zip(right).all(|(left, right)| {
             left.macro_def == right.macro_def && left.source_range == right.source_range
         })
-}
-
-/// Library execution guarantees consumed by effect-specific policies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum InvocationGuarantee {
-    ExecutorPolling,
 }
 
 /// Minimal edge classes retained by effect interpretation.
@@ -1626,7 +1616,6 @@ mod tests {
             marker_anchor_ranges: Vec::new(),
             callback_boundary: None,
             callable_arguments: Vec::new(),
-            invocation_guarantee: None,
             id: CallId::new(0),
             call_site: CallSiteId::new(0),
             kind: CallKindFact::DirectCall,
@@ -1673,7 +1662,6 @@ mod tests {
             marker_anchor_ranges: Vec::new(),
             callback_boundary: None,
             callable_arguments: Vec::new(),
-            invocation_guarantee: None,
             id: CallId::new(id),
             call_site: CallSiteId::new(id),
             kind: CallKindFact::DirectCall,
@@ -2403,7 +2391,6 @@ mod tests {
                 marker_anchor_ranges: Vec::new(),
                 callback_boundary: None,
                 callable_arguments: Vec::new(),
-                invocation_guarantee: None,
                 id: CallId::new(4),
                 call_site: CallSiteId::new(4),
                 kind: CallKindFact::DirectCall,

@@ -1122,7 +1122,6 @@ mod tests {
             marker_anchor_ranges: Vec::new(),
             callback_boundary: None,
             callable_arguments: Vec::new(),
-            invocation_guarantee: None,
             id: CallId::new(id),
             call_site: CallSiteId::new(id),
             kind: CallKindFact::DirectCall,

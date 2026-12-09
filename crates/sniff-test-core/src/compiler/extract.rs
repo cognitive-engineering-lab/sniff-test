@@ -688,12 +688,6 @@ fn collect_edge<'tcx>(
             marker_anchor_ranges: marker_anchor_ranges.clone(),
             callback_boundary,
             callable_arguments,
-            invocation_guarantee: match edge.modeled_invocation {
-                Some(reachability::ModeledInvocationKind::AsyncSpawn) => {
-                    Some(crate::artifact::InvocationGuarantee::ExecutorPolling)
-                }
-                _ => None,
-            },
             id: CallId::new(0),
             call_site: groups.call_site,
             kind: call_kind,
@@ -811,7 +805,6 @@ fn insert_or_merge_call(
     let existing = &mut body.calls[index].call;
     if existing.callback_boundary != call.callback_boundary
         || existing.callable_arguments != call.callable_arguments
-        || existing.invocation_guarantee != call.invocation_guarantee
         || existing.effect_group != call.effect_group
         || existing.call_site != call.call_site
         || existing.source_range != call.source_range
