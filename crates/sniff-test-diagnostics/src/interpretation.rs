@@ -215,7 +215,9 @@ fn adapt_finding(
     let (recorded_span, source_error) = sources.resolve(finding.source_range.as_ref());
     let ambiguity_range = ambiguity_primary_range(finding);
     let effect_span = sources.resolve(ambiguity_range).0.or(recorded_span);
-    let source_order_range = ambiguity_range.or(finding.source_range.as_ref());
+    let source_order_range = ambiguity_range
+        .or_else(|| expanded_operation(finding).map(|(_, range)| range))
+        .or(finding.source_range.as_ref());
     let root_span = sources.function_span(root.function);
     let diagnostic_span = if is_source_kind(&finding.kind) {
         root_span.or(effect_span)
@@ -289,6 +291,17 @@ fn adapt_finding(
         source_order_range.and_then(|range| sources.source_file(range)),
         source_order_range,
     )
+}
+
+/// The macro that contains the operation and its definition-site range.
+fn expanded_operation(finding: &InterpretedFinding) -> Option<(&str, &SourceRangeFact)> {
+    if !matches!(finding.kind, InterpretedFindingKind::Operation { .. }) {
+        return None;
+    }
+    let site = finding.sites.source.as_ref()?;
+    let path = site.caller_path.strip_prefix("macro ")?;
+    let range = site.source_range.as_ref()?;
+    (Some(range) != finding.source_range.as_ref()).then_some((path, range))
 }
 
 fn add_sink_note(
@@ -790,6 +803,18 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             self.diagnostic
                 .messages
                 .push(DiagnosticMessage::SpanLabel(span, label));
+            if let Some((path, range)) = expanded_operation(self.finding)
+                && let (Some(expanded), _) = self.sources.resolve(Some(range))
+                && !expanded.source_equal(span)
+            {
+                let name = format!("{}!", compact_function_name(path));
+                add_effect_note(
+                    self.diagnostic,
+                    Some(expanded),
+                    operation_endpoint(&name, effect),
+                );
+                return;
+            }
             if shared {
                 return;
             }
@@ -801,10 +826,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
     fn source_endpoint_description(&self, effect: &EffectMetadata) -> String {
         let function = compact_function_name(&self.finding.function_path);
         if matches!(self.finding.kind, InterpretedFindingKind::Operation { .. }) {
-            format!(
-                "`{function}` reaches {} effect operation here",
-                effect.key.as_str()
-            )
+            operation_endpoint(function, effect)
         } else {
             let root = compact_function_name(&self.root.path);
             let callee = self
@@ -1075,6 +1097,13 @@ fn decorate_finding(
         }
     }
     writer.justification_marker
+}
+
+fn operation_endpoint(name: &str, effect: &EffectMetadata) -> String {
+    format!(
+        "`{name}` reaches {} effect operation here",
+        effect.key.as_str()
+    )
 }
 
 fn add_effect_note(diagnostic: &mut FindingDiagnostic, effect_span: Option<Span>, message: String) {

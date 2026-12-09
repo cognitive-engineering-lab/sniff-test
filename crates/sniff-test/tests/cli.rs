@@ -25,6 +25,55 @@ struct Case {
 }
 
 #[test]
+fn macro_operations_label_each_expanded_expression() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+    let (output, _, _temp) = run_case(
+        &repo_root(),
+        &binary,
+        "macro_operations_label_each_expanded_expression",
+        "macro_two_ops",
+        &Case::new().args(&["-e", "panic"]),
+    );
+    let stderr = output.stderr;
+    assert!(output.status.success(), "{stderr}");
+    let warnings = stderr
+        .split("warning: function `sum_first_two` may have panic effect")
+        .skip(1)
+        .collect::<Vec<_>>();
+    assert_eq!(warnings.len(), 4, "{stderr}");
+    for (name, invocation, line, columns) in [
+        ("first_two!", "first_two!(v)", 3, [9, 17]),
+        ("first_two_fn", "first_two_fn(v)", 13, [5, 12]),
+    ] {
+        for column in columns {
+            let note = format!("note: `{name}` reaches panic effect operation here");
+            let warning = warnings
+                .iter()
+                .find(|warning| {
+                    warning.contains(&note)
+                        && warning.contains(&format!("--> src/lib.rs:{line}:{column}\n"))
+                })
+                .unwrap_or_else(|| panic!("missing {name} operation at {line}:{column}: {stderr}"));
+            assert!(warning.contains("--> src/lib.rs:7:1"), "{warning}");
+            assert!(
+                warning.contains(&format!(
+                    "{} this may have panic effect",
+                    "-".repeat(invocation.len())
+                )),
+                "{warning}"
+            );
+            assert_eq!(
+                warning
+                    .matches("reaches panic effect operation here")
+                    .count(),
+                1,
+                "{warning}"
+            );
+        }
+    }
+}
+
+#[test]
 fn signed_division_folds_only_identical_warnings() {
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     let temp = tempfile::tempdir().unwrap();
