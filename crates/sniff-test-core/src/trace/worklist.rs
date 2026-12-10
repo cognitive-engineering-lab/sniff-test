@@ -467,16 +467,23 @@ impl Tracer<'_, '_, '_, '_> {
         parent: Option<TraceParent>,
     ) {
         let is_root = self.routes.is_root(function);
+        let position = Position {
+            origin,
+            function,
+            state: Arc::as_ptr(&state),
+            source: sites.source,
+            justification: sites.justification,
+        };
         let first_visit = match self.mode.paths {
-            PathTracking::Merged => self.seen.insert(Position {
-                origin,
-                function,
-                state: Arc::as_ptr(&state),
-                source: sites.source,
-                justification: sites.justification,
-            }),
+            PathTracking::Merged => self.seen.insert(position),
             PathTracking::Explain => {
-                if parent.is_some_and(|parent| self.on_path(parent.node, function)) {
+                // Contract variants sharing an ID seed identical positions;
+                // start each once so every path is listed once.
+                let repeated = match parent {
+                    Some(parent) => self.on_path(parent.node, function),
+                    None => !self.seen.insert(position),
+                };
+                if repeated {
                     return;
                 }
                 true
