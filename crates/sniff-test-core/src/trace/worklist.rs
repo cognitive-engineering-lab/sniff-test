@@ -3,6 +3,7 @@
 //! introduces its own obligation in the caller's defining crate.
 
 use std::collections::VecDeque;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -24,22 +25,13 @@ use super::{
     UnknownTrace,
 };
 
-/// How arrivals at the same propagation position are combined.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PathTracking {
-    /// Merge arrivals that share origin, function, state, and diagnostic sites.
-    #[default]
-    Merged,
-    /// Keep every simple execution path: a path never revisits a function.
-    Explain,
-}
-
-/// Propagation options. The default merges paths and seeds every origin.
+/// Propagation options. Arrivals that share origin, function, state, and
+/// diagnostic sites are always merged.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct TraceMode<'o> {
-    pub paths: PathTracking,
-    /// When set, only these origins are seeded.
-    pub origins: Option<&'o FxHashSet<TrackedOrigin>>,
+pub struct TraceMode {
+    /// Remember every merged arrival so all simple execution paths can be
+    /// listed afterwards. Identical seeds then start once, even at a root.
+    pub record_merged_arrivals: bool,
 }
 
 /// Propagate one effect along the routes discovered from the report roots.
@@ -53,14 +45,14 @@ pub fn trace_effect(
     trace_effect_with(graph, tracked, effect, routes, TraceMode::default())
 }
 
-/// Propagate one effect with explicit path tracking and origin selection.
+/// Propagate one effect with explicit options.
 #[must_use]
 pub fn trace_effect_with(
     graph: &InvocationGraph,
     tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
     effect: &EffectKey,
     routes: &RootRoutes<'_>,
-    mode: TraceMode<'_>,
+    mode: TraceMode,
 ) -> EffectTrace {
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
     let start = measure.then(std::time::Instant::now);
@@ -72,7 +64,7 @@ pub fn trace_effect_with(
         mode,
         trace: EffectTrace::default(),
         queue: VecDeque::new(),
-        seen: FxHashSet::default(),
+        seen: FxHashMap::default(),
         transitions: TransitionCache::default(),
     };
     tracer.seed_occurrences();
@@ -177,20 +169,15 @@ struct Tracer<'t, 'e, 'a, 'c> {
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
     routes: &'t RootRoutes<'t>,
-    mode: TraceMode<'t>,
+    mode: TraceMode,
     trace: EffectTrace,
     queue: VecDeque<TraceNodeId>,
-    seen: FxHashSet<Position>,
+    /// The first node created at each position.
+    seen: FxHashMap<Position, TraceNodeId>,
     transitions: TransitionCache,
 }
 
 impl Tracer<'_, '_, '_, '_> {
-    fn selects(&self, origin: &TrackedOrigin) -> bool {
-        self.mode
-            .origins
-            .is_none_or(|origins| origins.contains(origin))
-    }
-
     fn seed_occurrences(&mut self) {
         let routes = self.routes;
         let graph = self.graph;
@@ -225,9 +212,7 @@ impl Tracer<'_, '_, '_, '_> {
                     })
             });
         for seed in operations.chain(calls) {
-            if self.selects(&seed.origin.origin()) {
-                self.start(seed);
-            }
+            self.start(seed);
         }
     }
 
@@ -474,19 +459,26 @@ impl Tracer<'_, '_, '_, '_> {
             source: sites.source,
             justification: sites.justification,
         };
-        let first_visit = match self.mode.paths {
-            PathTracking::Merged => self.seen.insert(position),
-            PathTracking::Explain => {
-                // Contract variants sharing an ID seed identical positions;
-                // start each once so every path is listed once.
-                let repeated = match parent {
-                    Some(parent) => self.on_path(parent.node, function),
-                    None => !self.seen.insert(position),
-                };
-                if repeated {
-                    return;
-                }
+        let id = TraceNodeId(self.trace.nodes.len());
+        let first_visit = match self.seen.entry(position) {
+            Entry::Vacant(entry) => {
+                entry.insert(id);
                 true
+            }
+            Entry::Occupied(entry) => {
+                if self.mode.record_merged_arrivals {
+                    let Some(parent) = parent else {
+                        // Contract variants sharing an ID seed identical
+                        // positions; start each once so every path is listed once.
+                        return;
+                    };
+                    self.trace
+                        .merged_arrivals
+                        .entry(*entry.get())
+                        .or_default()
+                        .push(parent);
+                }
+                false
             }
         };
         if !is_root {
@@ -495,7 +487,6 @@ impl Tracer<'_, '_, '_, '_> {
             }
             sites.sink = None;
         }
-        let id = TraceNodeId(self.trace.nodes.len());
         let termination = self.function_stop(function, &state);
         self.trace.nodes.push(TraceNode {
             origin,
@@ -519,19 +510,6 @@ impl Tracer<'_, '_, '_, '_> {
         if first_visit && termination.is_none() {
             self.queue.push_back(id);
         }
-    }
-
-    /// Whether `function` already occurs on the path ending at `node`.
-    fn on_path(&self, node: TraceNodeId, function: FunctionId) -> bool {
-        let mut current = Some(node);
-        while let Some(id) = current {
-            let node = &self.trace.nodes[id.index()];
-            if node.function == function {
-                return true;
-            }
-            current = node.parent.map(|parent| parent.node);
-        }
-        false
     }
 
     fn handled(

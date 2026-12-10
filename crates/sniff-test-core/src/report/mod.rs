@@ -12,12 +12,12 @@ use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::sync::Arc;
 
 use rustc_data_structures::fingerprint::Fingerprint;
-use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxHasher};
+use rustc_data_structures::fx::{FxHashMap, FxHasher};
 use rustc_data_structures::stable_hasher::StableHasher;
 
 use crate::trace::{
-    EffectTrace, FunctionId, InvocationId, PathTracking, PropagatedSite, PropagationSites,
-    RootRoutes, TraceMode, TraceNodeId,
+    EffectTrace, FunctionId, InvocationId, PropagatedSite, PropagationSites, RootRoutes, TraceMode,
+    TraceNodeId,
 };
 
 use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
@@ -306,7 +306,15 @@ pub fn trace_selected_workspace(
             let routes = effect_routes(effect);
             (
                 effect.clone(),
-                crate::trace::trace_effect(&graph, tracked, effect, &routes),
+                crate::trace::trace_effect_with(
+                    &graph,
+                    tracked,
+                    effect,
+                    &routes,
+                    TraceMode {
+                        record_merged_arrivals: explain.is_some(),
+                    },
+                ),
             )
         })
         .collect::<BTreeMap<_, EffectTrace>>();
@@ -364,7 +372,7 @@ pub fn trace_selected_workspace(
                 .map(|effect| effect.metadata().clone())
                 .collect();
             let mut findings = Vec::new();
-            let mut explained = BTreeMap::<EffectKey, ExplainedOrigins>::new();
+            let mut explained = BTreeMap::<EffectKey, Vec<TraceNodeId>>::new();
             for root_function in root_functions.iter().copied() {
                 let mut obligation_findings = Vec::new();
                 for (effect, tracked) in &tracked_effects {
@@ -390,9 +398,10 @@ pub fn trace_selected_workspace(
                             &mut sites,
                         );
                         if !projected.explained.is_empty() {
-                            let origins = explained.entry(effect.clone()).or_default();
-                            origins.origins.extend(projected.explained);
-                            origins.roots.insert(root_function);
+                            explained
+                                .entry(effect.clone())
+                                .or_default()
+                                .extend(projected.explained);
                         }
                         findings.extend(projected.concrete);
                         obligation_findings.extend(projected.obligations);
@@ -462,26 +471,17 @@ pub fn trace_selected_workspace(
                     .take(1)
                     .collect::<Vec<_>>();
                 if let Some(finding) = selected.first_mut() {
-                    for (effect, origins) in &explained {
-                        let metadata = selected_metadata
-                            .iter()
-                            .find(|metadata| &metadata.key == effect)
-                            .expect("every explained effect has selected metadata");
-                        finding.paths.extend(execution_paths(
+                    for (effect, nodes) in &explained {
+                        let paths = execution_paths(
                             artifact,
                             &graph,
-                            &annotations,
-                            metadata,
                             &tracked_effects[effect],
-                            &effect_routes(effect),
-                            origins,
-                            &root,
-                            marker_probing,
-                            local_stable_crate_id,
-                            dependencies,
-                            id,
+                            &effect_traces[effect],
+                            nodes,
+                            finding.sites.source.as_ref(),
                             &mut sites,
-                        ));
+                        );
+                        finding.paths.extend(paths);
                     }
                 }
                 return Ok(RootInterpretation {
@@ -944,8 +944,8 @@ fn obligation_marker_evidence(
 struct ActiveNodeFindings {
     concrete: Vec<InterpretedFinding>,
     obligations: Vec<InterpretedFinding>,
-    /// Origins of the nodes whose findings carry the explained trace ID.
-    explained: Vec<TrackedOrigin>,
+    /// Nodes whose findings carry the explained trace ID.
+    explained: Vec<TraceNodeId>,
 }
 
 /// Visit each active node once. Keep obligation findings separate so callers can
@@ -1017,7 +1017,7 @@ fn active_node_findings(
             matched |= explain.is_some() && finding.trace_id == explain;
         }
         if matched {
-            findings.explained.push(*trace_node.origin());
+            findings.explained.push(node);
         }
     }
     findings
@@ -1079,14 +1079,6 @@ fn concrete_origin_sites(
     Some(sites)
 }
 
-/// Origins whose findings carry the explained trace ID, and the root aliases
-/// where those findings were reported.
-#[derive(Default)]
-struct ExplainedOrigins {
-    origins: FxHashSet<TrackedOrigin>,
-    roots: BTreeSet<FunctionId>,
-}
-
 /// Identify a traced finding by its report root and the same fields that
 /// decide source-finding deduplication, so merged findings share one ID.
 fn assign_trace_id(root: &InterpretationRoot, finding: &mut InterpretedFinding) {
@@ -1106,79 +1098,36 @@ fn assign_trace_id(root: &InterpretationRoot, finding: &mut InterpretedFinding) 
     finding.trace_id = Some(TraceId::from_hash(hash.as_u64()));
 }
 
-/// Re-trace the explained origins keeping every simple execution path, and
-/// render each root arrival whose finding carries `id`.
-#[allow(clippy::too_many_arguments, reason = "report inputs remain explicit")]
+/// Render every simple execution path to the explained root arrivals. All
+/// arrivals share one trace ID, so they share the finding's `source` sites.
 fn execution_paths(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
-    annotations: &AnnotationIndex,
-    metadata: &EffectMetadata,
     tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
-    routes: &RootRoutes<'_>,
-    explained: &ExplainedOrigins,
-    root: &InterpretationRoot,
-    marker_probing: AnnotationProbingFact,
-    local_stable_crate_id: u64,
-    dependencies: &ArtifactAnalysisGraph,
-    id: TraceId,
+    trace: &EffectTrace,
+    nodes: &[TraceNodeId],
+    source: Option<&Arc<InterpretedSite>>,
     renderer: &mut SiteRenderer,
 ) -> Vec<InterpretedPath> {
-    let trace = crate::trace::trace_effect_with(
-        graph,
-        tracked,
-        &metadata.key,
-        routes,
-        TraceMode {
-            paths: PathTracking::Explain,
-            origins: Some(&explained.origins),
-        },
-    );
-    let arrivals = ActiveRootNodeIndex::new(&trace, graph.function_count());
     let mut paths = Vec::new();
-    for &root_function in &explained.roots {
-        for &node in arrivals.nodes(root_function) {
-            let projected = active_node_findings(
-                artifact,
-                graph,
-                annotations,
-                metadata,
-                tracked,
-                &trace,
-                &[node],
-                root,
-                marker_probing,
-                local_stable_crate_id,
-                dependencies,
-                Some(id),
-                renderer,
-            );
-            if projected.explained.is_empty() {
-                continue;
-            }
-            let Some(finding) = projected
-                .concrete
-                .iter()
-                .chain(&projected.obligations)
-                .find(|finding| finding.trace_id == Some(id))
-            else {
-                continue;
-            };
+    for &node in nodes {
+        let origin = trace
+            .node(node)
+            .and_then(|node| concrete_origin_sites(artifact, graph, tracked, *node.origin()));
+        for path in trace.simple_paths(node) {
             let mut steps = Vec::new();
-            for hop in trace.path(node) {
+            for hop in path {
                 if let Some(site) = renderer.render(artifact, graph, hop) {
                     push_site_steps(&mut steps, &site.sink, &site.source);
                 }
             }
-            let origin = trace.node(node).map(|node| *node.origin());
-            match origin.and_then(|origin| concrete_origin_sites(artifact, graph, tracked, origin))
-            {
+            match &origin {
                 Some(origin) => {
                     if let (Some(sink), Some(source)) = (&origin.sink, &origin.source) {
                         push_site_steps(&mut steps, sink, source);
                     }
                 }
-                None => steps.extend(finding.sites.source.clone()),
+                None => steps.extend(source.cloned()),
             }
             paths.push(InterpretedPath { steps });
         }

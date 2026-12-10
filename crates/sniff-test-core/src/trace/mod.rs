@@ -16,6 +16,6 @@ pub use model::{
     EffectTrace, HandledTrace, TerminationSite, TraceNode, TraceNodeId, TraceParent, UnknownTrace,
 };
 pub use routes::{EdgeScope, RootRoutes};
-pub use worklist::{PathTracking, TraceMode, trace_effect, trace_effect_with};
+pub use worklist::{TraceMode, trace_effect, trace_effect_with};
 
 pub(crate) use model::{PropagatedSite, PropagationSites};

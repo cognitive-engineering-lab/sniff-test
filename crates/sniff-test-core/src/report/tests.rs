@@ -781,17 +781,8 @@ fn converging_panic_sources_share_state_and_retain_both_origins() {
     assert!(std::ptr::eq(left.state(), right.state()));
 }
 
-/// root -> mid -> {left, right} -> sink, where sink panics and left recurses.
-fn diamond_trace(
-    paths: crate::trace::PathTracking,
-    origins: Option<&rustc_data_structures::fx::FxHashSet<super::TrackedOrigin>>,
-) -> (crate::trace::EffectTrace, crate::trace::FunctionId) {
-    let root = function_in_crate(42, 0);
-    let mid = function_in_crate(42, 1);
-    let left = function_in_crate(42, 2);
-    let right = function_in_crate(42, 3);
-    let sink = function_in_crate(42, 4);
-    let panic = EffectFact {
+fn panic_fact() -> EffectFact {
+    EffectFact {
         id: EffectId::new(0),
         effect: EffectKey::new("panic"),
         kind: EffectKind::new("bounds-check"),
@@ -800,7 +791,59 @@ fn diamond_trace(
         expanded_range: None,
         marker_anchor_ranges: vec![],
         macro_expansions: vec![],
-    };
+    }
+}
+
+/// Trace the panic effect through `bodies` from `roots`.
+fn panic_trace(
+    bodies: Vec<FunctionFact>,
+    roots: &[FunctionId],
+    record_merged_arrivals: bool,
+) -> (crate::trace::EffectTrace, Vec<crate::trace::FunctionId>) {
+    let artifact = ArtifactFacts::new(bodies, vec![]).unwrap();
+    let graph = graph_for_all_bodies(&artifact).unwrap();
+    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
+    let config = crate::config::test_config();
+    let domain = effect::<Panic>(config.effect("panic"));
+    let (concrete, boundaries) = probe_concrete_effect(
+        &artifact,
+        &graph,
+        &annotations,
+        &artifact.definition_namespace_index(),
+        domain.as_ref(),
+    )
+    .unwrap();
+    let obligations = super::ObligationTracker::probe(
+        &graph,
+        &annotations,
+        config.analysis.effect_doc_matching,
+        [(domain.key().clone(), &boundaries)],
+    );
+    let roots = roots
+        .iter()
+        .map(|&root| graph.function(root).unwrap())
+        .collect::<Vec<_>>();
+    let trace = crate::trace::trace_effect_with(
+        &graph,
+        &super::TrackedEffect::new(&concrete, &obligations, &boundaries),
+        domain.key(),
+        &crate::trace::RootRoutes::new(&graph, &roots),
+        crate::trace::TraceMode {
+            record_merged_arrivals,
+        },
+    );
+    (trace, roots)
+}
+
+/// root -> mid -> {left, right} -> sink, where sink panics and left recurses.
+fn diamond_trace(
+    record_merged_arrivals: bool,
+) -> (crate::trace::EffectTrace, crate::trace::FunctionId) {
+    let root = function_in_crate(42, 0);
+    let mid = function_in_crate(42, 1);
+    let left = function_in_crate(42, 2);
+    let right = function_in_crate(42, 3);
+    let sink = function_in_crate(42, 4);
     let bodies = vec![
         body(
             root,
@@ -840,36 +883,17 @@ fn diamond_trace(
             vec![],
             vec![],
         ),
-        body(sink, "sample::sink", vec![], vec![panic], vec![], vec![]),
+        body(
+            sink,
+            "sample::sink",
+            vec![],
+            vec![panic_fact()],
+            vec![],
+            vec![],
+        ),
     ];
-    let artifact = ArtifactFacts::new(bodies, vec![]).unwrap();
-    let graph = graph_for_all_bodies(&artifact).unwrap();
-    let annotations = AnnotationIndex::from_artifact(&artifact, &graph).unwrap();
-    let config = crate::config::test_config();
-    let domain = effect::<Panic>(config.effect("panic"));
-    let (concrete, boundaries) = probe_concrete_effect(
-        &artifact,
-        &graph,
-        &annotations,
-        &artifact.definition_namespace_index(),
-        domain.as_ref(),
-    )
-    .unwrap();
-    let obligations = super::ObligationTracker::probe(
-        &graph,
-        &annotations,
-        config.analysis.effect_doc_matching,
-        [(domain.key().clone(), &boundaries)],
-    );
-    let root = graph.function(root).unwrap();
-    let trace = crate::trace::trace_effect_with(
-        &graph,
-        &super::TrackedEffect::new(&concrete, &obligations, &boundaries),
-        domain.key(),
-        &crate::trace::RootRoutes::new(&graph, &[root]),
-        crate::trace::TraceMode { paths, origins },
-    );
-    (trace, root)
+    let (trace, roots) = panic_trace(bodies, &[root], record_merged_arrivals);
+    (trace, roots[0])
 }
 
 fn root_paths(
@@ -879,21 +903,22 @@ fn root_paths(
     trace
         .escaped()
         .filter(|&(_, node)| trace.node(node).unwrap().function() == root)
-        .map(|(_, node)| trace.path(node).map(|site| site.edge).collect())
+        .flat_map(|(_, node)| trace.simple_paths(node))
+        .map(|path| path.into_iter().map(|site| site.edge).collect())
         .collect()
 }
 
 #[test]
 fn merged_propagation_reports_one_witness_path_through_a_diamond() {
-    let (trace, root) = diamond_trace(crate::trace::PathTracking::Merged, None);
+    let (trace, root) = diamond_trace(false);
     let paths = root_paths(&trace, root);
     assert_eq!(paths.len(), 1);
     assert_eq!(paths[0].len(), 3);
 }
 
 #[test]
-fn explain_propagation_keeps_every_simple_path_through_a_diamond() {
-    let (trace, root) = diamond_trace(crate::trace::PathTracking::Explain, None);
+fn recorded_merged_arrivals_list_every_simple_path_through_a_diamond() {
+    let (trace, root) = diamond_trace(true);
     let paths = root_paths(&trace, root);
     // The recursive self-call on `left` is never unrolled.
     assert_eq!(paths.len(), 2);
@@ -903,16 +928,74 @@ fn explain_propagation_keeps_every_simple_path_through_a_diamond() {
 }
 
 #[test]
-fn explain_propagation_seeds_only_selected_origins() {
-    let (trace, _) = diamond_trace(crate::trace::PathTracking::Merged, None);
-    let origin = *trace.nodes().next().unwrap().origin();
-    let none = rustc_data_structures::fx::FxHashSet::default();
-    let (unselected, _) = diamond_trace(crate::trace::PathTracking::Explain, Some(&none));
-    assert_eq!(unselected.nodes().len(), 0);
-    let selected = rustc_data_structures::fx::FxHashSet::from_iter([origin]);
-    let (trace, root) = diamond_trace(crate::trace::PathTracking::Explain, Some(&selected));
-    assert!(trace.nodes().all(|node| *node.origin() == origin));
-    assert_eq!(root_paths(&trace, root).len(), 2);
+fn recording_merged_arrivals_does_not_change_propagation() {
+    let (merged, _) = diamond_trace(false);
+    let (recorded, _) = diamond_trace(true);
+    assert!(merged.nodes().eq(recorded.nodes()));
+    assert!(merged.escaped().eq(recorded.escaped()));
+    assert_eq!(merged.handled().len(), recorded.handled().len());
+}
+
+/// outer -> inner -> {left, right} -> sink, where both outer and inner are roots.
+#[test]
+fn simple_paths_pass_through_merged_arrivals_at_another_root() {
+    let outer = function_in_crate(43, 0);
+    let inner = function_in_crate(43, 1);
+    let left = function_in_crate(43, 2);
+    let right = function_in_crate(43, 3);
+    let sink = function_in_crate(43, 4);
+    let bodies = vec![
+        body(
+            outer,
+            "sample::outer",
+            vec![call(0, target(inner, "sample::inner"))],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            inner,
+            "sample::inner",
+            vec![
+                call(0, target(left, "sample::left")),
+                call(1, target(right, "sample::right")),
+            ],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            left,
+            "sample::left",
+            vec![call(0, target(sink, "sample::sink"))],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            right,
+            "sample::right",
+            vec![call(0, target(sink, "sample::sink"))],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        body(
+            sink,
+            "sample::sink",
+            vec![],
+            vec![panic_fact()],
+            vec![],
+            vec![],
+        ),
+    ];
+    let (trace, roots) = panic_trace(bodies, &[outer, inner], true);
+    // Each call into `inner` is its own root arrival.
+    assert_eq!(root_paths(&trace, roots[1]).len(), 2);
+    let paths = root_paths(&trace, roots[0]);
+    assert_eq!(paths.len(), 2);
+    assert!(paths.iter().all(|path| path.len() == 3));
+    assert_ne!(paths[0], paths[1]);
 }
 
 #[test]
