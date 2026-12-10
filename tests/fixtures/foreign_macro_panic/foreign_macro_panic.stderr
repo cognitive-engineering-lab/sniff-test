@@ -1,0 +1,34 @@
+warning: [TRACE-ID] function `root` may have panic effect
+ --> src/lib.rs:1:1
+  |
+1 | pub fn root(value: u8) -> u8 {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+2 |     foreign_macro_user::both(value)
+  |     ------------------------------- this may have panic effect
+  |
+note: `impl_wrap!` reaches panic effect operation here
+ --> [FIXTURE]/mac/src/lib.rs:6:17
+  |
+6 |                 assert!(value != 0);
+  |                 ^^^^^^^^^^^^^^^^^^^
+  = help: if `root` can have panic effect, add a `# Panics` section
+  = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+warning: [TRACE-ID] function `root` may have panic effect
+  --> src/lib.rs:1:1
+   |
+ 1 | pub fn root(value: u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 2 |     foreign_macro_user::both(value)
+   |     ------------------------------- this may have panic effect
+   |
+note: `impl_wrap!` reaches panic effect operation here
+  --> [FIXTURE]/mac/src/lib.rs:11:17
+   |
+11 |                 assert!(value != 0);
+   |                 ^^^^^^^^^^^^^^^^^^^
+   = help: if `root` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `foreign-macro-app` (lib) generated 2 warnings

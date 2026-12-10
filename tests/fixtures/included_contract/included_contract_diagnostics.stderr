@@ -1,0 +1,29 @@
+warning: [TRACE-ID] function `run` may have panic effect
+  --> src/lib.rs:18:1
+   |
+18 | pub fn run(valid: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+19 |     Worker.checked(valid);
+   |     --------------------- this may have panic effect
+   |
+note: `checked` has documented `# Panics` obligation
+  --> [FIXTURE]/doc/panic.md:1:1
+   |
+ 1 | # Panics
+   | ^^^^^^^^
+note: `checked` is declared here
+  --> src/lib.rs:6:5
+   |
+ 6 | /     #[doc = include_str!("../doc/panic.md")]
+ 7 | |     fn checked(&self, valid: bool);
+   | |___________________________________^
+note: the called implementation of `checked` is here
+  --> src/lib.rs:13:5
+   |
+13 |     fn checked(&self, valid: bool) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `run` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `included-contract` (lib) generated 1 warning

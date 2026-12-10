@@ -1,0 +1,86 @@
+error: [TRACE-ID] function `app_callback_through_b_is_untrusted` may have panic effect
+  --> src/lib.rs:20:1
+   |
+20 | pub fn app_callback_through_b_is_untrusted() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     trusted_a::forward_callback(|| panic!("application callback"));
+   |     -------------------------------------------------------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:21:36
+   |
+21 |     trusted_a::forward_callback(|| panic!("application callback"));
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `app_callback_through_b_is_untrusted` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `app_safety_callback_is_untrusted` may have safety effect
+  --> src/lib.rs:36:1
+   |
+36 |   pub fn app_safety_callback_is_untrusted() {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+37 | /     trusted_a::forward_callback(|| {
+38 | |         let pointer = std::ptr::null::<u8>();
+39 | |         unsafe { let _value = *pointer; }
+40 | |     });
+   | |______- this may have safety effect
+   |
+note: `{closure#0}` reaches safety effect operation here
+  --> src/lib.rs:39:31
+   |
+39 |         unsafe { let _value = *pointer; }
+   |                               ^^^^^^^^
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `app_safety_callback_is_untrusted` can have safety effect, add a `# Safety` section
+
+error: [TRACE-ID] function `callback_reentering_dependency_is_untrusted` may have panic effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn callback_reentering_dependency_is_untrusted() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+25 |     trusted_a::forward_callback(|| dep_c::panic_effect());
+   |     ----------------------------------------------------- this may have panic effect
+   |
+note: `panic_effect` reaches panic effect operation here
+  --> [FIXTURE]/dep_c/src/lib.rs:2:5
+   |
+ 2 |     panic!("transitive dependency panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if `callback_reentering_dependency_is_untrusted` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+error: [TRACE-ID] function `direct_dependency_effect_is_untrusted` may have panic effect
+  --> src/lib.rs:16:1
+   |
+16 | pub fn direct_dependency_effect_is_untrusted() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+17 |     dep_b::dependency_effect();
+   |     -------------------------- this may have panic effect
+   |
+note: `panic_effect` reaches panic effect operation here
+  --> [FIXTURE]/dep_c/src/lib.rs:2:5
+   |
+ 2 |     panic!("transitive dependency panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if `direct_dependency_effect_is_untrusted` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+warning: [TRACE-ID] function `direct_dependency_safety_is_untrusted` may have safety effect
+  --> src/lib.rs:32:1
+   |
+32 | pub fn direct_dependency_safety_is_untrusted() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+33 |     dep_b::safety_effect();
+   |     ---------------------- this may have safety effect
+   |
+note: `safety_effect` reaches safety effect operation here
+  --> [FIXTURE]/dep_c/src/lib.rs:7:27
+   |
+ 7 |     unsafe { let _value = *pointer; }
+   |                           ^^^^^^^^
+   = help: if `direct_dependency_safety_is_untrusted` can have safety effect, add a `# Safety` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `path_scoped_app` (lib) generated 2 warnings
+error: could not compile `path_scoped_app` (lib) due to 3 previous errors; 2 warnings emitted

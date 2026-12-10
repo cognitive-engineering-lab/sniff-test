@@ -4,8 +4,6 @@ notes.md
 *.rlib
 tests/fixtures/**/Cargo.lock
 
-# Ignore our snapshots & review script
-*.snap.new
 review.sh
 
 # Ignore our log files

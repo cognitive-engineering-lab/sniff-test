@@ -1,3 +1,16 @@
+//! ```bless
+//! case binary_roots_default
+//!
+//! case binary_roots_explicit
+//! args --manifest explicit.toml
+//!
+//! case binary_roots_public
+//! args --manifest public.toml
+//!
+//! case binary_roots_public_main
+//! args --manifest public.toml -- --features public-main
+//! ```
+
 #![allow(dead_code)]
 
 #[cfg(not(feature = "public-main"))]

@@ -1,3 +1,8 @@
+//! ```bless
+//! args -- --locked
+//! rustflags --cfg tokio_unstable
+//! ```
+
 #![allow(unexpected_cfgs)]
 use tokio_alias as tokio;
 use std::{future::Future, pin::Pin, task::{Context, Poll}};

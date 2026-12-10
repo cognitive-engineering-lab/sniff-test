@@ -1,3 +1,12 @@
+//! ```bless
+//! case ambiguous_marker_diagnostics
+//!
+//! case ambiguous_marker_macro_call_sites
+//! args --manifest macro-call-sites.toml
+//!
+//! case ambiguous_markers
+//! ```
+
 /// # Panics
 ///
 /// Panics when `denominator` is zero.

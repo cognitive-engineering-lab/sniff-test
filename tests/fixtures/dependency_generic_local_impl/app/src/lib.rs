@@ -1,3 +1,7 @@
+//! ```bless
+//! case dependency_generic_dispatch
+//! ```
+
 use dependency_generic_local_impl::Action;
 
 struct Local;

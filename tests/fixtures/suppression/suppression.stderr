@@ -1,0 +1,13 @@
+error: [TRACE-ID] function `reported_index` may have panic effect
+ --> src/lib.rs:5:1
+  |
+5 | pub fn reported_index(values: &[usize], index: usize) -> usize {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+6 |     values[index]
+  |     ------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `reported_index` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `suppression` (lib) due to 1 previous error

@@ -1,0 +1,22 @@
+error: [TRACE-ID] function `direct_call_requires_justification` may have safety effect
+  --> src/lib.rs:18:1
+   |
+18 | pub fn direct_call_requires_justification() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+19 |     unsafe { perform() }
+   |              --------- this may have safety effect
+   |
+note: `perform` has documented `# Safety` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Safety
+   |  _____^
+ 2 | | ///
+ 3 | | /// This fixture operation has no preconditions.
+ 4 | | unsafe fn perform() {}
+   | |___________________^
+   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `direct_call_requires_justification` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `macro-marker-instances` (lib) due to 1 previous error

@@ -1,0 +1,30 @@
+warning: [TRACE-ID] function `root` may have panic effect
+    --> src/lib.rs:1:1
+     |
+   1 | pub fn root(v: &[u8]) -> u8 {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+   2 |     macro_expansions_dep::both(v)
+     |     ----------------------------- this may have panic effect
+     |
+note: `root` reaches `unwrap` here in dependency `macro_expansions_dep`
+    --> [FIXTURE]/dep/src/lib.rs:3:10
+     |
+   3 |         *$v.first().unwrap()
+     |          ^^^^^^^^^^^^^^^^^^^
+note: `unwrap` has documented `# Panics` obligation
+    --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/option.rs:989:9
+     |
+ 989 |       /// # Panics
+     |  _________^
+ 990 | |     ///
+ 991 | |     /// Panics if the self value equals [`None`].
+ 992 | |     ///
+...    |
+1009 | |     #[rustc_const_stable(feature = "const_option", since = "1.83.0")]
+1010 | |     pub const fn unwrap(self) -> T {
+     | |__________________________________^
+     = help: if `root` can have panic effect, add a `# Panics` section
+     = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `macro-expansions-app` (lib) generated 1 warning

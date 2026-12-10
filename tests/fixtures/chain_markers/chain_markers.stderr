@@ -1,0 +1,61 @@
+warning: [TRACE-ID] function `marked_and_unmarked_chain_links` may have panic effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn marked_and_unmarked_chain_links(widget: &Widget) -> bool {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+29 |     let unmarked = widget.calm().risky();
+   |                    --------------------- this may have panic effect
+   |
+note: `risky` has documented `# Panics` obligation
+  --> src/lib.rs:11:9
+   |
+11 |       /// # Panics
+   |  _________^
+12 | |     ///
+13 | |     /// Panics when the inner flag is false.
+14 | |     pub fn risky(&self) -> bool {
+   | |_______________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `marked_and_unmarked_chain_links` can have panic effect, add a `# Panics` section
+
+warning: [sniff-test::panic::ambiguous-marker] function `whole_statement_marker_is_ambiguous` has an ambiguous `// PANIC:` marker
+  --> src/lib.rs:34:1
+   |
+34 | /     // PANIC: both calls appear in this statement, so the marker is ambiguous.
+35 | |     let results = (widget.risky(), widget.risky());
+   | |_^
+   |
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:35:20
+   |
+35 |     let results = (widget.risky(), widget.risky());
+   |                    ^^^^^^^^^^^^^^
+note: `risky` has documented `# Panics` obligation
+  --> src/lib.rs:11:9
+   |
+11 |       /// # Panics
+   |  _________^
+12 | |     ///
+13 | |     /// Panics when the inner flag is false.
+14 | |     pub fn risky(&self) -> bool {
+   | |_______________________________^
+note: effect 2 comes from
+  --> src/lib.rs:35:36
+   |
+35 |     let results = (widget.risky(), widget.risky());
+   |                                    ^^^^^^^^^^^^^^
+note: `risky` has documented `# Panics` obligation
+  --> src/lib.rs:11:9
+   |
+11 |       /// # Panics
+   |  _________^
+12 | |     ///
+13 | |     /// Panics when the inner flag is false.
+14 | |     pub fn risky(&self) -> bool {
+   | |_______________________________^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `chain-markers` (lib) generated 2 warnings

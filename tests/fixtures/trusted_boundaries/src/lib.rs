@@ -1,3 +1,12 @@
+//! ```bless
+//! case trusted_boundaries
+//!
+//! case trusted_boundary_diagnostics
+//!
+//! case trusted_unresolved_boundaries
+//! args --manifest trusted-unresolved.toml
+//! ```
+
 pub fn trusted_without_docs(flag: bool) {
     trusted_helper(flag);
 }

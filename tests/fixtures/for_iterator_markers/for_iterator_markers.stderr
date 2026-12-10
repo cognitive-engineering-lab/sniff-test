@@ -1,0 +1,50 @@
+sniff-test: no sniff-test.toml found between [FIXTURE] and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
+warning: [TRACE-ID] function `unmarked` may have panic effect
+    --> src/lib.rs:5:1
+     |
+   5 | pub fn unmarked(values: &[usize]) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+   6 |     for pair in values.iter().enumerate() {
+     |                 ------------------------- this may have panic effect
+     |
+note: `enumerate` has documented `# Panics` obligation
+    --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:1024:9
+     |
+1024 |       /// # Panics
+     |  _________^
+1025 | |     ///
+1026 | |     /// The returned iterator might panic if the to-be-returned index would
+1027 | |     /// overflow a [`usize`].
+...    |
+1047 | |     where
+1048 | |         Self: Sized,
+     | |____________________^
+     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+     = help: if `unmarked` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `unmarked` may have panic effect
+  --> src/lib.rs:5:1
+   |
+ 5 |   pub fn unmarked(values: &[usize]) {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 6 | /     for pair in values.iter().enumerate() {
+ 7 | |         std::hint::black_box(pair);
+ 8 | |     }
+   | |_____- this may have panic effect
+   |
+note: `next` has documented `# Panics` obligation
+  --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/iter/adapters/enumerate.rs:74:9
+   |
+74 |       /// # Panics
+   |  _________^
+75 | |     ///
+76 | |     /// Might panic if the index of the element overflows a `usize`.
+77 | |     #[inline]
+78 | |     #[rustc_inherit_overflow_checks]
+79 | |     fn next(&mut self) -> Option<(usize, <I as Iterator>::Item)> {
+   | |________________________________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `unmarked` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path
+warning: `for_iterator_markers` (lib) generated 2 warnings

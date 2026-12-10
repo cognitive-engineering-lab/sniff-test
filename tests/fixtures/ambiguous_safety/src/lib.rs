@@ -1,3 +1,18 @@
+//! ```bless
+//! case ambiguous_safety
+//!
+//! case ambiguous_safety_diagnostics
+//!
+//! case ambiguous_safety_macro_shared
+//! args --manifest macro-shared.toml
+//!
+//! case ambiguous_safety_macro_shared_diagnostics
+//! args --manifest macro-shared.toml
+//!
+//! case safety_marker_counts_are_shared_across_generic_instances
+//! args --manifest generic-instances.toml
+//! ```
+
 use std::ptr::NonNull;
 
 /// # Safety

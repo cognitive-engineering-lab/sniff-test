@@ -1,3 +1,16 @@
+//! ```bless
+//! case dyn_dispatch_consumer
+//!
+//! case dyn_dispatch_unresolved
+//! args --manifest unresolved.toml
+//!
+//! case dyn_dispatch_unresolved_deny
+//! args --manifest unresolved-deny.toml
+//!
+//! case dyn_dispatch_unresolved_warn
+//! args --manifest unresolved-warn.toml
+//! ```
+
 use dyn_dispatch_dep::{Runner, drive};
 
 struct Risky(*const u8);

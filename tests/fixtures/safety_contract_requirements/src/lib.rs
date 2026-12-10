@@ -1,3 +1,9 @@
+//! ```bless
+//! case safety_contract_requirement_diagnostics
+//!
+//! case safety_contracts_preserve_call_and_obligation_requirements
+//! ```
+
 use std::ptr::NonNull;
 
 /// # Safety

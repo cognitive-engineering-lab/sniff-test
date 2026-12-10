@@ -1,3 +1,16 @@
+//! ```bless
+//! case source_contract_overrides_accept_complete_justifications
+//! args --manifest justified.toml
+//!
+//! case source_contract_overrides_apply_to_registered_effects
+//! args --manifest generic-effects.toml --effect allocation --effect file --effect safety
+//!
+//! case source_contract_overrides_ignore_inactive_selectors
+//! args --manifest inactive.toml
+//!
+//! case source_contract_overrides_match_only_the_selected_definition
+//! ```
+
 pub fn selected_panic(flag: bool) {
     assert!(flag, "selected panic");
 }

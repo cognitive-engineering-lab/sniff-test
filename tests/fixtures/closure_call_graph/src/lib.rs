@@ -1,3 +1,10 @@
+//! ```bless
+//! case closure_call_graph
+//!
+//! case closure_call_graph_diagnostics
+//! args --manifest basic.toml
+//! ```
+
 pub fn basic_closure_panics() {
     let panic = || panic!("called closure");
     calls_fn(panic);

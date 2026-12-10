@@ -1,3 +1,8 @@
+//! ```bless
+//! case auditable_dependency_source_folds_local_justification_paths
+//! args -e panic
+//! ```
+
 #[inline(never)]
 fn left(value: usize) {
     helper::wrapper(value);

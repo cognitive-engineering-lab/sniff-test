@@ -1,0 +1,21 @@
+error: [TRACE-ID] function `direct_function_item_from_untrusted_consumer` may have panic effect
+ --> src/lib.rs:3:1
+  |
+3 | pub fn direct_function_item_from_untrusted_consumer() {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+4 |     invoke(panic_transform);
+  |     ----------------------- this may have panic effect (`direct_function_item_from_untrusted_consumer` supplies `panic_transform` as a callback here)
+  |
+note: `panic_transform` has documented `# Panics` obligation
+ --> [FIXTURE]/trusted/src/lib.rs:5:5
+  |
+5 |   /// # Panics
+  |  _____^
+6 | | /// Always panics.
+7 | | pub fn panic_transform() {
+  | |________________________^
+  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `direct_function_item_from_untrusted_consumer` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `function-item-trust-app` (lib) due to 1 previous error

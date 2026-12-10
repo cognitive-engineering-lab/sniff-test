@@ -1,0 +1,6 @@
+[panic]
+[panic.lints]
+invocation = "warn"
+
+[analysis]
+source-crates = ["dependency_transitive_panic_middle"]

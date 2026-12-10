@@ -1,0 +1,60 @@
+error: [TRACE-ID] function `read_dependency` may have safety effect
+  --> src/lib.rs:16:1
+   |
+16 | pub fn read_dependency(pointer: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+17 |     dependency_safety::read_byte(pointer)
+   |     ------------------------------------- this may have safety effect
+   |
+note: `read_byte` reaches safety effect operation here
+  --> [FIXTURE]/dep/src/lib.rs:2:14
+   |
+ 2 |     unsafe { *pointer }
+   |              ^^^^^^^^
+   = help: if `read_dependency` can have safety effect, add a `# Safety` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+error: [TRACE-ID] function `read_dependency_again` may have safety effect
+  --> src/lib.rs:20:1
+   |
+20 | pub fn read_dependency_again(pointer: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     dependency_safety::read_byte(pointer)
+   |     ------------------------------------- this may have safety effect
+   |
+note: `read_byte` reaches safety effect operation here
+  --> [FIXTURE]/dep/src/lib.rs:2:14
+   |
+ 2 |     unsafe { *pointer }
+   |              ^^^^^^^^
+   = help: if `read_dependency_again` can have safety effect, add a `# Safety` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+warning: [TRACE-ID] function `read_documented_dependency` may have safety effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn read_documented_dependency(pointer: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+25 |     dependency_safety::read_documented(pointer)
+   |     ------------------------------------------- this may have safety effect
+   |
+note: `read_documented_dependency` reaches `documented_read` here in dependency `dependency_safety`
+  --> [FIXTURE]/dep/src/lib.rs:14:14
+   |
+14 |     unsafe { documented_read(pointer) }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^
+note: `documented_read` has documented `# Safety` obligation
+  --> [FIXTURE]/dep/src/lib.rs:5:5
+   |
+ 5 |   /// # Safety
+   |  _____^
+ 6 | | ///
+ 7 | | /// `pointer` must be valid to read for one byte.
+ 8 | | unsafe fn documented_read(pointer: *const u8) -> u8 {
+   | |___________________________________________________^
+   = help: if `read_documented_dependency` can have safety effect, add a `# Safety` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test -e safety --explain <trace-id>` to list every execution path
+warning: `dependency-safety-app` (lib) generated 1 warning
+error: could not compile `dependency-safety-app` (lib) due to 2 previous errors; 1 warning emitted

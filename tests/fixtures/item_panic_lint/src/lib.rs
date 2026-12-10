@@ -1,4 +1,12 @@
+//! ```bless
+//! case item_panic_lint
+//!
+//! case item_panic_lint_select_file
+//! args -e file
+//! ```
+
 #![cfg_attr(sniff_test, feature(register_tool), register_tool(sniff_test))]
+#![allow(dead_code)]
 
 fn panic_source() {
     panic!("source");

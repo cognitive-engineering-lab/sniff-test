@@ -1,0 +1,21 @@
+error: [sniff-test::panic::ambiguous-marker] function `override_sites` has an ambiguous `// PANIC:` marker
+  --> src/lib.rs:33:1
+   |
+33 | /     (12 / first, 24 / second)
+34 | | }
+   | |_^
+   |
+   = note: marker has 3 `// PANIC:` justifications for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:33:6
+   |
+33 |     (12 / first, 24 / second)
+   |      ^^^^^^^^^^
+note: effect 2 comes from
+  --> src/lib.rs:33:18
+   |
+33 |     (12 / first, 24 / second)
+   |                  ^^^^^^^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: could not compile `marker-counts` (lib) due to 1 previous error

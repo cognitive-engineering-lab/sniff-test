@@ -1,3 +1,8 @@
+//! ```bless
+//! case file_effect
+//! args --effect file
+//! ```
+
 #![feature(write_all_vectored)]
 
 use std::io;

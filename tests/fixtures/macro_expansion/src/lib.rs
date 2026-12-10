@@ -1,3 +1,10 @@
+//! ```bless
+//! case macro_expansion
+//!
+//! case macro_expansion_source_callsite
+//! args --manifest source-callsite.toml
+//! ```
+
 macro_rules! const_assert {
     ($condition:expr) => {
         assert!($condition);

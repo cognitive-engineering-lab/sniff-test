@@ -1,0 +1,22 @@
+warning: [TRACE-ID] function `use_vendored` may have panic effect
+ --> src/lib.rs:1:1
+  |
+1 | pub fn use_vendored(flag: bool) {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+2 |     vendored::checked(flag);
+  |     ----------------------- this may have panic effect
+  |
+note: `checked` has documented `# Panics` obligation
+ --> vendor/vendored/src/lib.rs:1:5
+  |
+1 |   /// # Panics
+  |  _____^
+2 | | ///
+3 | | /// Panics when `flag` is false.
+4 | | pub fn checked(flag: bool) {
+  | |__________________________^
+  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `use_vendored` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `vendored-app` (lib) generated 1 warning

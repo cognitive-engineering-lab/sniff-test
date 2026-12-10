@@ -1,3 +1,7 @@
+//! ```bless
+//! case structured_effect_docs_allow_any_justification_by_default
+//! ```
+
 pub fn named_safety_contract_accepts_one_line() {
     // SAFETY: the caller established the contract.
     unsafe {

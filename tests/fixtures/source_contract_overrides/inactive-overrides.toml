@@ -6,7 +6,7 @@
 """
 
 [overrides.crates."source_contract_overrides"."9.9.9"]
-"src/lib.rs:1:3" = "# Safety"
+"src/lib.rs:14:16" = "# Safety"
 
 [overrides.crates."source_contract_overrides"."0.1.0"]
 "src/not_loaded.rs:1:3" = "# Safety"

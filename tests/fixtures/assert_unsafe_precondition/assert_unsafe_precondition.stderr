@@ -1,0 +1,36 @@
+warning: [TRACE-ID] function `transitively_invoke_assert_unsafe_precondition` may have safety effect
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn transitively_invoke_assert_unsafe_precondition() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+  5 |     let _ = unsafe { std::slice::from_raw_parts(ptr, len) };
+    |                      ------------------------------------ this may have safety effect
+    |
+note: `from_raw_parts` has documented `# Safety` obligation
+   --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/slice/raw.rs:10:5
+    |
+ 10 |   /// # Safety
+    |  _____^
+ 11 | | ///
+ 12 | | /// Behavior is undefined if any of the following conditions are violated:
+ 13 | | ///
+...   |
+123 | | #[track_caller]
+124 | | pub const unsafe fn from_raw_parts<'a, T>(data: *const T, len: usize) -> &'a [T] {
+    | |________________________________________________________________________________^
+    = note: remaining unsatisfied safety requirement `data must be non-null, valid for reads for len * size_of: :<T>() many bytes, and it must be properly aligned. This means in particular:`
+    = note: remaining unsatisfied safety requirement `The entire memory range of this slice must be contained within a single allocation! Slices can never span across multiple allocations. See below for an example incorrectly not taking this into account.`
+    = note: remaining unsatisfied safety requirement `data must be non-null and aligned even for zero-length slices or slices of ZSTs. One reason for this is that enum layout optimizations may rely on references (including slices of any length) being aligned and non-null to distinguish them from other data. You can obtain a pointer that is usable as data for zero-length slices using NonNull: :dangling().`
+    = note: remaining unsatisfied safety requirement `data must point to len consecutive properly initialized values of type T.`
+    = note: remaining unsatisfied safety requirement `The memory referenced by the returned slice must not be mutated for the duration of lifetime 'a, except inside an UnsafeCell.`
+    = note: remaining unsatisfied safety requirement `The total size len * size_of: :<T>() of the slice must be no larger than isize::MAX, and adding that size to data must not "wrap around" the address space. See the safety documentation of [pointer::offset].`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn transitively_invoke_assert_unsafe_precondition() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `visibility-roots` (lib) generated 1 warning

@@ -1,0 +1,210 @@
+sniff-test: no sniff-test.toml found between [FIXTURE] and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
+warning: [TRACE-ID] function `boxed` may have allocation effect
+   --> src/lib.rs:10:1
+    |
+ 10 | pub fn boxed() -> Box<u32> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 11 |     Box::new(7)
+    |     ----------- this may have allocation effect
+    |
+note: `boxed` reaches `__rust_alloc` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
+    |
+101 |         __rust_alloc(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `boxed` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `boxed` may have allocation effect
+   --> src/lib.rs:10:1
+    |
+ 10 | pub fn boxed() -> Box<u32> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 11 |     Box::new(7)
+    |     ----------- this may have allocation effect
+    |
+note: `boxed` reaches `__rust_alloc_zeroed` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
+    |
+198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `boxed` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `custom` may have allocation effect
+   --> src/lib.rs:131:1
+    |
+131 | pub fn custom() -> *mut u8 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+132 |     // SAFETY: the layout is nonzero and valid.
+133 |     unsafe { Custom.alloc(Layout::new::<u64>()) }
+    |              ---------------------------------- this may have allocation effect
+    |
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `custom` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `custom_allocator` may have allocation effect
+   --> src/lib.rs:96:1
+    |
+ 96 | pub fn custom_allocator() -> Result<NonNull<[u8]>, AllocError> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 97 |     CustomAllocator.allocate(Layout::new::<u64>())
+    |     ---------------------------------------------- this may have allocation effect
+    |
+note: `custom_allocator` reaches `__rust_alloc` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
+    |
+101 |         __rust_alloc(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+   --> src/lib.rs:60:9
+    |
+ 60 |         Global.allocate(layout)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if `custom_allocator` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `custom_allocator` may have allocation effect
+   --> src/lib.rs:96:1
+    |
+ 96 | pub fn custom_allocator() -> Result<NonNull<[u8]>, AllocError> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 97 |     CustomAllocator.allocate(Layout::new::<u64>())
+    |     ---------------------------------------------- this may have allocation effect
+    |
+note: `custom_allocator` reaches `__rust_alloc_zeroed` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
+    |
+198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+   --> src/lib.rs:60:9
+    |
+ 60 |         Global.allocate(layout)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if `custom_allocator` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `custom_allocator` may have allocation effect
+  --> src/lib.rs:96:1
+   |
+96 | pub fn custom_allocator() -> Result<NonNull<[u8]>, AllocError> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+97 |     CustomAllocator.allocate(Layout::new::<u64>())
+   |     ---------------------------------------------- this may have allocation effect
+   |
+   = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+   = help: if `custom_allocator` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `direct` may have allocation effect
+   --> src/lib.rs:26:1
+    |
+ 26 | pub fn direct() -> *mut u8 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 27 |     // SAFETY: the layout is nonzero and valid.
+ 28 |     unsafe { std::alloc::alloc(Layout::new::<u64>()) }
+    |              --------------------------------------- this may have allocation effect
+    |
+note: `direct` reaches `__rust_alloc` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
+    |
+101 |         __rust_alloc(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `direct` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `direct_zeroed` may have allocation effect
+   --> src/lib.rs:31:1
+    |
+ 31 | pub fn direct_zeroed() -> *mut u8 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 32 |     // SAFETY: the layout is nonzero and valid.
+ 33 |     unsafe { std::alloc::alloc_zeroed(Layout::new::<u64>()) }
+    |              ---------------------------------------------- this may have allocation effect
+    |
+note: `direct_zeroed` reaches `__rust_alloc_zeroed` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
+    |
+198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `direct_zeroed` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `text` may have allocation effect
+   --> src/lib.rs:20:1
+    |
+ 20 | pub fn text(value: char) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 21 |     let mut text = String::new();
+ 22 |     text.push(value);
+    |     ---------------- this may have allocation effect
+    |
+note: `text` reaches `__rust_alloc` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
+    |
+101 |         __rust_alloc(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `text` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `text` may have allocation effect
+   --> src/lib.rs:20:1
+    |
+ 20 | pub fn text(value: char) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 21 |     let mut text = String::new();
+ 22 |     text.push(value);
+    |     ---------------- this may have allocation effect
+    |
+note: `text` reaches `__rust_alloc_zeroed` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
+    |
+198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `text` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `vector` may have allocation effect
+   --> src/lib.rs:14:1
+    |
+ 14 | pub fn vector(value: u32) -> Vec<u32> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 15 |     let mut values = Vec::new();
+ 16 |     values.push(value);
+    |     ------------------ this may have allocation effect
+    |
+note: `vector` reaches `__rust_alloc` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
+    |
+101 |         __rust_alloc(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `vector` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `vector` may have allocation effect
+   --> src/lib.rs:14:1
+    |
+ 14 | pub fn vector(value: u32) -> Vec<u32> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 15 |     let mut values = Vec::new();
+ 16 |     values.push(value);
+    |     ------------------ this may have allocation effect
+    |
+note: `vector` reaches `__rust_alloc_zeroed` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
+    |
+198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `vector` can have allocation effect, add a `# Allocations` section
+
+note: run `cargo sniff-test -e allocation --explain <trace-id>` to list every execution path
+warning: `allocation-effect` (lib) generated 12 warnings

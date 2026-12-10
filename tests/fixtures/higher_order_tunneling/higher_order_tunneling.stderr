@@ -1,0 +1,124 @@
+sniff-test: no sniff-test.toml found between [FIXTURE] and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
+warning: [TRACE-ID] function `distinct_callbacks` may have panic effect
+  --> src/lib.rs:75:1
+   |
+75 | pub fn distinct_callbacks() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+76 |     pair(boom, || panic!("second callback"));
+   |     ---------------------------------------- this may have panic effect
+   |
+note: `boom` reaches panic effect operation here
+  --> src/lib.rs:1:13
+   |
+ 1 | fn boom() { panic!("callback"); }
+   |             ^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `distinct_callbacks` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `distinct_callbacks` may have panic effect
+  --> src/lib.rs:75:1
+   |
+75 | pub fn distinct_callbacks() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+76 |     pair(boom, || panic!("second callback"));
+   |     ---------------------------------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:76:19
+   |
+76 |     pair(boom, || panic!("second callback"));
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `distinct_callbacks` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `open_callback` may have panic effect
+  --> src/lib.rs:79:1
+   |
+79 | pub fn open_callback() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+80 |     forward(|| boom());
+   |     ------------------ this may have panic effect
+   |
+note: `boom` reaches panic effect operation here
+  --> src/lib.rs:1:13
+   |
+ 1 | fn boom() { panic!("callback"); }
+   |             ^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `open_callback` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `open_callback` may have panic effect
+  --> src/lib.rs:79:1
+   |
+79 | pub fn open_callback() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+80 |     forward(|| boom());
+   |     ------------------ this may have panic effect
+   |
+note: `forward` has documented `# Panics` obligation
+  --> src/lib.rs:32:5
+   |
+32 |   /// # Panics
+   |  _____^
+33 | | /// The flag must be true.
+34 | | fn forward(f: impl FnOnce()) {
+   | |____________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `open_callback` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `open_supplier_contract` may have panic effect
+   --> src/lib.rs:99:1
+    |
+ 99 | pub fn open_supplier_contract() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+100 |     documented_supplier();
+    |     --------------------- this may have panic effect
+    |
+note: `documented_supplier` has documented `# Panics` obligation
+   --> src/lib.rs:93:5
+    |
+ 93 |   /// # Panics
+    |  _____^
+ 94 | | /// Invokes a callback that can panic.
+ 95 | | fn documented_supplier() {
+    | |________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `open_supplier_contract` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `open_upstream_contract` may have panic effect
+   --> src/lib.rs:123:1
+    |
+123 | pub fn open_upstream_contract() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+124 |     documented_upstream();
+    |     --------------------- this may have panic effect
+    |
+note: `documented_upstream` has documented `# Panics` obligation
+   --> src/lib.rs:117:5
+    |
+117 |   /// # Panics
+    |  _____^
+118 | | /// The supplied callback can panic.
+119 | | fn documented_upstream() {
+    | |________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `open_upstream_contract` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `same_item_in_both_slots` may have panic effect
+   --> src/lib.rs:113:1
+    |
+113 | pub fn same_item_in_both_slots() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+114 |     forward_with_own_item(boom);
+    |     --------------------------- this may have panic effect
+    |
+note: `boom` reaches panic effect operation here
+   --> src/lib.rs:1:13
+    |
+  1 | fn boom() { panic!("callback"); }
+    |             ^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `same_item_in_both_slots` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `higher-order-tunneling` (lib) generated 7 warnings

@@ -1,0 +1,5 @@
+[safety.lints]
+operation = "deny"
+
+[analysis]
+source-crates = []

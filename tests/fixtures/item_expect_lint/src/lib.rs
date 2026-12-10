@@ -1,3 +1,10 @@
+//! ```bless
+//! case item_expect_lint
+//!
+//! case item_expect_lint_select_file
+//! args -e file
+//! ```
+
 #![allow(dead_code)]
 #![cfg_attr(sniff_test, feature(register_tool), register_tool(sniff_test))]
 

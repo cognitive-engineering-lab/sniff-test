@@ -1,0 +1,63 @@
+sniff-test: no sniff-test.toml found between [FIXTURE]/app and [FIXTURE]/app; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
+warning: [TRACE-ID] function `documented_leaf` may have safety effect
+ --> src/lib.rs:6:1
+  |
+6 | pub fn documented_leaf() -> u8 {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+7 |     let byte = 7;
+8 |     dependency_transitive_safety_middle::documented_leaf(&byte)
+  |     ----------------------------------------------------------- this may have safety effect
+  |
+note: `documented_leaf` has documented `# Safety` obligation
+ --> [FIXTURE]/middle/src/lib.rs:7:5
+  |
+7 |   /// # Safety
+  |  _____^
+8 | | /// `pointer` must be valid to read an initialized byte.
+9 | | pub fn documented_leaf(pointer: *const u8) -> u8 {
+  | |________________________________________________^
+  = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+  = help: if `documented_leaf` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `justified_leaf` may have safety effect
+  --> src/lib.rs:11:1
+   |
+11 | pub fn justified_leaf() -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+12 |     let byte = 7;
+13 |     dependency_transitive_safety_middle::justified_leaf(&byte)
+   |     ---------------------------------------------------------- this may have safety effect
+   |
+note: `justified_leaf` has documented `# Safety` obligation
+  --> [FIXTURE]/middle/src/lib.rs:13:5
+   |
+13 |   /// # Safety
+   |  _____^
+14 | | /// `pointer` must be valid to read an initialized byte.
+15 | | pub fn justified_leaf(pointer: *const u8) -> u8 {
+   | |_______________________________________________^
+   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `justified_leaf` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `undocumented_leaf` may have safety effect
+ --> src/lib.rs:1:1
+  |
+1 | pub fn undocumented_leaf() -> u8 {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+2 |     let byte = 7;
+3 |     dependency_transitive_safety_middle::undocumented_leaf(&byte)
+  |     ------------------------------------------------------------- this may have safety effect
+  |
+note: `undocumented_leaf` has documented `# Safety` obligation
+ --> [FIXTURE]/middle/src/lib.rs:1:5
+  |
+1 |   /// # Safety
+  |  _____^
+2 | | /// `pointer` must be valid to read an initialized byte.
+3 | | pub fn undocumented_leaf(pointer: *const u8) -> u8 {
+  | |__________________________________________________^
+  = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+  = help: if `undocumented_leaf` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `dependency-transitive-safety-app` (lib) generated 3 warnings

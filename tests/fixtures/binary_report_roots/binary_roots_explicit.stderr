@@ -1,0 +1,13 @@
+warning: [TRACE-ID] function `unused_public` may have panic effect
+  --> src/main.rs:34:1
+   |
+34 | pub fn unused_public() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+35 |     panic!("unused public function");
+   |     -------------------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `unused_public` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `binary-report-roots` (bin "binary-report-roots") generated 1 warning

@@ -1,0 +1,41 @@
+warning: [TRACE-ID] function `panic_override_missing_marker` may have panic effect
+ --> src/lib.rs:7:1
+  |
+7 | pub fn panic_override_missing_marker(flag: bool) {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+8 |     panic_contract(flag);
+  |     -------------------- this may have panic effect
+  |
+note: `panic_contract` has documented `# Panics` obligation
+ --> src/lib.rs:3:1
+  |
+3 | pub fn panic_contract(flag: bool) {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: missing panic requirement `flag: flag must be true.`
+  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `panic_override_missing_marker` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `safety_override_missing_requirement` may have safety effect
+  --> src/lib.rs:18:1
+   |
+18 | pub fn safety_override_missing_requirement() -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+24 |     unsafe { synthetic_read(ptr.as_ptr()) }
+   |              ---------------------------- this may have safety effect
+   |
+note: `synthetic_read` has documented `# Safety` obligation
+  --> src/lib.rs:11:1
+   |
+11 | pub unsafe fn synthetic_read(ptr: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: remaining unsatisfied safety requirement `initialized: pointer must reference initialized memory.`
+   = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+  --> src/lib.rs:18:1
+   |
+18 | pub fn safety_override_missing_requirement() -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `contract-overrides` (lib) generated 2 warnings

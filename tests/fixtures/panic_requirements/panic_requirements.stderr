@@ -1,0 +1,51 @@
+warning: [TRACE-ID] function `partially_satisfied` may have panic effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn partially_satisfied(total: usize, denominator: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+27 |     documented_ratio(total, denominator)
+   |     ------------------------------------ this may have panic effect
+   |
+note: `documented_ratio` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | ///
+ 3 | | /// Panics when any listed requirement is violated.
+ 4 | | ///
+...  |
+ 9 | | /// - audited:
+10 | | pub fn documented_ratio(total: usize, denominator: usize) -> usize {
+   | |__________________________________________________________________^
+   = note: remaining unsatisfied panic requirement `bounded[total]: total must be bounded by the caller.`
+   = note: remaining unsatisfied panic requirement `audited`
+   = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+  --> src/lib.rs:24:1
+   |
+24 | pub fn partially_satisfied(total: usize, denominator: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `reaches_documented_contract` may have panic effect
+  --> src/lib.rs:36:1
+   |
+36 | pub fn reaches_documented_contract(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+37 |     documented_contract(flag);
+   |     ------------------------- this may have panic effect
+   |
+note: `documented_contract` has documented `# Panics` obligation
+  --> src/lib.rs:30:5
+   |
+30 |   /// # Panics
+   |  _____^
+31 | | /// Panics when `flag` is false.
+32 | | pub fn documented_contract(flag: bool) {
+   | |______________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `reaches_documented_contract` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `panic_requirements` (lib) generated 2 warnings

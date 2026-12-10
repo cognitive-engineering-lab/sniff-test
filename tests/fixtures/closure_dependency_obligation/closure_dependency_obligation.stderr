@@ -1,0 +1,45 @@
+warning: [TRACE-ID] function `call_through_closure` may have panic effect
+ --> src/lib.rs:1:1
+  |
+1 | pub fn call_through_closure() {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+2 |     closure_dependency::map(|x| closure_dependency::documented(x));
+  |     -------------------------------------------------------------- this may have panic effect
+  |
+note: `call_through_closure` reaches `documented` here
+ --> src/lib.rs:2:33
+  |
+2 |     closure_dependency::map(|x| closure_dependency::documented(x));
+  |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+ --> [FIXTURE]/dep/src/lib.rs:5:5
+  |
+5 |   /// # Panics
+  |  _____^
+6 | | /// Panics when `value` is zero.
+7 | | pub fn documented(value: usize) -> usize {
+  | |________________________________________^
+  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `call_through_closure` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `call_through_function_item` may have panic effect
+ --> src/lib.rs:5:1
+  |
+5 | pub fn call_through_function_item() {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+6 |     closure_dependency::map(closure_dependency::documented);
+  |     ------------------------------------------------------- this may have panic effect (`call_through_function_item` supplies `documented` as a callback here)
+  |
+note: `documented` has documented `# Panics` obligation
+ --> [FIXTURE]/dep/src/lib.rs:5:5
+  |
+5 |   /// # Panics
+  |  _____^
+6 | | /// Panics when `value` is zero.
+7 | | pub fn documented(value: usize) -> usize {
+  | |________________________________________^
+  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `call_through_function_item` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `closure-dependency-app` (lib) generated 2 warnings

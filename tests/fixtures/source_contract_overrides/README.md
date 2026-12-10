@@ -11,10 +11,10 @@ start lines. Keep the selectors in sync when moving the selected definitions.
 | `generic-effects.toml` | Source selectors supply safety, allocation, and file contracts. Each missing requirement is reported; the fully justified callers remain quiet. Run with `--effect safety --effect allocation --effect file`. |
 | `inactive.toml` | Selectors for another version, an unloaded source path, or an unloaded crate remain inactive. The namespace fallback remains active. |
 
-Run all four fixture cases from the repository root:
+Regenerate the diagnostics for a named case from the repository root:
 
 ```sh
-cargo test -p sniff-test --test fixtures source_contract_overrides
+cargo bless source_contract_overrides_match_only_the_selected_definition
 ```
 
 CLI regressions additionally reject a loaded source file whose selected

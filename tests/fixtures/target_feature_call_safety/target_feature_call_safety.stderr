@@ -1,0 +1,23 @@
+error: [TRACE-ID] function `ordinary_caller` may have safety effect
+  --> src/lib.rs:29:1
+   |
+29 | pub fn ordinary_caller() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+30 |     unsafe {
+31 |         target_feature_callee();
+   |         ----------------------- this may have safety effect
+   |
+note: `target_feature_callee` has documented `# Safety` obligation
+  --> src/lib.rs:11:5
+   |
+11 |   /// # Safety
+   |  _____^
+12 | | ///
+13 | | /// The caller must enable the target feature selected above.
+14 | | pub fn target_feature_callee() {}
+   | |______________________________^
+   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `ordinary_caller` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `target-feature-call-safety` (lib) due to 1 previous error

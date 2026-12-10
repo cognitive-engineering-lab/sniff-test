@@ -5,6 +5,7 @@ pub fn const_false_call() {
 }
 
 pub fn documented_inlinable_call() -> usize {
+    //~ PANIC: The literal 10 is greater than zero.
     greater_than_zero(10)
 }
 

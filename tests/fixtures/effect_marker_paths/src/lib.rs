@@ -1,3 +1,13 @@
+//! ```bless
+//! case effect_flag_selects_panic
+//! args -e panic
+//!
+//! case effect_flag_selects_safety
+//! args -e safety
+//!
+//! case effect_markers_preserve_path_specific_coverage
+//! ```
+
 fn converging_panic_effect() {
     panic!("boom");
 }

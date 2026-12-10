@@ -1,3 +1,16 @@
+//! ```bless
+//! case marker_counts_0
+//!
+//! case marker_counts_1
+//! args --manifest 1.toml
+//!
+//! case marker_counts_2
+//! args --manifest 2.toml
+//!
+//! case marker_counts_3
+//! args --manifest 3.toml
+//! ```
+
 pub fn source_match(first: usize, second: usize) -> (usize, usize) {
     // PANIC: first denominator is nonzero.
     // PANIC: second denominator is nonzero.

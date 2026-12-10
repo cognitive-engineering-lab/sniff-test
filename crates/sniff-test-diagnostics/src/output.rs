@@ -152,22 +152,3 @@ pub fn emit_json_report(report: &AnalysisArtifactReport) {
         Err(error) => eprintln!("sniff-test: failed to encode JSON report: {error}"),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use sniff_test_core::artifact::EffectKey;
-
-    use super::explain_hint;
-
-    #[test]
-    fn explain_hint_preserves_explicit_effect_flags() {
-        assert_eq!(
-            explain_hint(&[]),
-            "run `cargo sniff-test --explain <trace-id>` to list every execution path"
-        );
-        assert_eq!(
-            explain_hint(&[EffectKey::new("safety"), EffectKey::new("panic")]),
-            "run `cargo sniff-test -e safety -e panic --explain <trace-id>` to list every execution path"
-        );
-    }
-}

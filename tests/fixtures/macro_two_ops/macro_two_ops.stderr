@@ -1,0 +1,68 @@
+warning: [TRACE-ID] function `sum_first_two` may have panic effect
+  --> src/lib.rs:9:1
+   |
+ 9 | pub fn sum_first_two(v: &[u32]) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+10 |     first_two!(v);
+   |     ------------- this may have panic effect
+   |
+note: `first_two!` reaches panic effect operation here
+  --> src/lib.rs:5:9
+   |
+ 5 |         $v[0] + $v[1]
+   |         ^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `sum_first_two` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `sum_first_two` may have panic effect
+  --> src/lib.rs:9:1
+   |
+ 9 | pub fn sum_first_two(v: &[u32]) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+10 |     first_two!(v);
+   |     ------------- this may have panic effect
+   |
+note: `first_two!` reaches panic effect operation here
+  --> src/lib.rs:5:17
+   |
+ 5 |         $v[0] + $v[1]
+   |                 ^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `sum_first_two` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `sum_first_two` may have panic effect
+  --> src/lib.rs:9:1
+   |
+ 9 | pub fn sum_first_two(v: &[u32]) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+10 |     first_two!(v);
+11 |     first_two_fn(v)
+   |     --------------- this may have panic effect
+   |
+note: `first_two_fn` reaches panic effect operation here
+  --> src/lib.rs:15:5
+   |
+15 |     v[0] + v[1]
+   |     ^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `sum_first_two` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `sum_first_two` may have panic effect
+  --> src/lib.rs:9:1
+   |
+ 9 | pub fn sum_first_two(v: &[u32]) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+10 |     first_two!(v);
+11 |     first_two_fn(v)
+   |     --------------- this may have panic effect
+   |
+note: `first_two_fn` reaches panic effect operation here
+  --> src/lib.rs:15:12
+   |
+15 |     v[0] + v[1]
+   |            ^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `sum_first_two` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `macro-two-ops` (lib) generated 4 warnings

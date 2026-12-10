@@ -1,0 +1,41 @@
+error: [sniff-test::safety::ambiguous-requirement] `ambiguous_obligation` has an ambiguous `# Safety` requirement name
+  --> [FIXTURE]/dep/src/lib.rs:12:1
+   |
+12 | /// - state: the first dependency invariant must hold.
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: give each requirement a unique name
+
+error: [TRACE-ID] function `unjustified_caller` may have safety effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn unjustified_caller() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+14 |     dependency_unsafe_trait_call_dep::invoke_unjustified::<Local>();
+   |     --------------------------------------------------------------- this may have safety effect
+   |
+note: `unjustified_caller` reaches `apply` here in dependency `dependency_unsafe_trait_call_dep`
+  --> [FIXTURE]/dep/src/lib.rs:28:9
+   |
+28 |         T::apply();
+   |         ^^^^^^^^^^
+note: `apply` has documented `# Safety` obligation
+  --> [FIXTURE]/dep/src/lib.rs:2:9
+   |
+ 2 |       /// # Safety
+   |  _________^
+ 3 | |     ///
+ 4 | |     /// Requirements:
+ 5 | |     /// - invariant: the private test invariant must hold.
+ 6 | |     unsafe fn apply();
+   | |______________________^
+note: the called implementation of `apply` is here
+  --> src/lib.rs:6:5
+   |
+ 6 |     unsafe fn apply() {}
+   |     ^^^^^^^^^^^^^^^^^
+   = help: if `unjustified_caller` can have safety effect, add a `# Safety` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `dependency-unsafe-trait-call-app` (lib) due to 2 previous errors

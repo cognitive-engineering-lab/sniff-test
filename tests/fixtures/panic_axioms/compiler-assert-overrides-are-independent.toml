@@ -1,0 +1,14 @@
+[analysis]
+report-roots = [
+    "panic_axioms::division",
+    "panic_axioms::remainder",
+    "panic_axioms::indexed",
+]
+
+[panic]
+[panic.lints]
+operation = "allow"
+
+[panic.lints.operations]
+remainder-by-zero = "warn"
+bounds-check = "deny"

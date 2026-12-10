@@ -1,3 +1,7 @@
+//! ```bless
+//! args --effect allocation
+//! ```
+
 #![feature(allocator_api)]
 
 use std::alloc::{AllocError, Allocator, Global, GlobalAlloc, Layout, System};

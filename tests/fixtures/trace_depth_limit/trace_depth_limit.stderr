@@ -1,0 +1,18 @@
+warning: [TRACE-ID] function `deep_chain` may have panic effect
+  --> src/lib.rs:26:1
+   |
+26 | pub fn deep_chain(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+27 |     step_one(flag);
+   |     -------------- this may have panic effect
+   |
+note: `step_five` reaches panic effect operation here
+  --> src/lib.rs:23:5
+   |
+23 |     assert!(flag, "flag must be set");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `deep_chain` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `trace-depth-limit` (lib) generated 1 warning

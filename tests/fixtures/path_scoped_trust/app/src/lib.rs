@@ -1,3 +1,10 @@
+//! ```bless
+//! case path_scoped_trust
+//!
+//! case trusted_crate_covers_implicit_dependencies
+//! args --manifest a-only.toml
+//! ```
+
 pub fn dependency_effects_through_a_are_trusted() {
     trusted_a::dependency_effect();
 }

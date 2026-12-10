@@ -1,0 +1,25 @@
+warning: [TRACE-ID] function `put` may have panic effect
+    --> src/lib.rs:9:1
+     |
+   9 | pub fn put(values: &mut Vec<u8>, value: u8) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+  10 |     values.push(value);
+     |     ------------------ this may have panic effect
+     |
+note: `push` has documented `# Panics` obligation
+    --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:982:9
+     |
+ 982 |       /// # Panics
+     |  _________^
+ 983 | |     ///
+ 984 | |     /// Panics if the new capacity exceeds `isize::MAX` _bytes_.
+ 985 | |     ///
+...    |
+1002 | |     #[rustc_confusables("push_back", "put", "append")]
+1003 | |     pub fn push(&mut self, value: T) {
+     | |____________________________________^
+     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+     = help: if `put` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `std-trait-impl-glob` (lib) generated 1 warning

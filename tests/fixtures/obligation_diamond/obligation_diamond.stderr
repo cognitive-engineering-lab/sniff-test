@@ -1,0 +1,26 @@
+warning: [TRACE-ID] function `root` may have panic effect
+  --> src/lib.rs:22:1
+   |
+22 | pub fn root() {
+   | ^^^^^^^^^^^^^ this is a public item
+23 |     join();
+   |     ------ this may have panic effect
+   |
+note: `root` reaches `documented` here
+  --> src/lib.rs:6:5
+   |
+ 6 |     documented();
+   |     ^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// Panics when the input is invalid.
+ 3 | | fn documented() {}
+   | |_______________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `root` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `obligation-diamond` (lib) generated 1 warning

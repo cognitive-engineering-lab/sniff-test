@@ -1,0 +1,102 @@
+warning: [TRACE-ID] function `calls_diamond` may have panic effect
+  --> src/lib.rs:37:1
+   |
+37 | pub fn calls_diamond(x: i32) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+38 |     diamond(x);
+   |     ---------- this may have panic effect
+   |
+note: `calls_diamond` reaches `inner` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     inner(x);
+   |     ^^^^^^^^
+note: `inner` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// - nonzero: the argument must be nonzero.
+ 3 | | /// - positive: the argument must be positive.
+ 4 | | fn inner(x: i32) {
+   | |________________^
+   = note: missing panic requirement `nonzero: the argument must be nonzero.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `calls_diamond` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `calls_diamond` may have panic effect
+  --> src/lib.rs:37:1
+   |
+37 | pub fn calls_diamond(x: i32) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+38 |     diamond(x);
+   |     ---------- this may have panic effect
+   |
+note: `calls_diamond` reaches `inner` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     inner(x);
+   |     ^^^^^^^^
+note: `inner` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// - nonzero: the argument must be nonzero.
+ 3 | | /// - positive: the argument must be positive.
+ 4 | | fn inner(x: i32) {
+   | |________________^
+   = note: missing panic requirement `positive: the argument must be positive.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `calls_diamond` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `calls_outer` may have panic effect
+  --> src/lib.rs:21:1
+   |
+21 | pub fn calls_outer(x: i32) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+25 |     outer(x);
+   |     -------- this may have panic effect
+   |
+note: `outer` has documented `# Panics` obligation
+  --> src/lib.rs:12:5
+   |
+12 |   /// # Panics
+   |  _____^
+13 | | /// - positive: the argument must be positive.
+14 | | pub fn outer(x: i32) {
+   | |____________________^
+   = note: missing panic requirement `positive: the argument must be positive.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `calls_outer` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `calls_repeated` may have panic effect
+  --> src/lib.rs:46:1
+   |
+46 | pub fn calls_repeated(x: i32) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+47 |     repeated(x);
+   |     ----------- this may have panic effect
+   |
+note: `calls_repeated` reaches `inner` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     inner(x);
+   |     ^^^^^^^^
+note: `inner` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// - nonzero: the argument must be nonzero.
+ 3 | | /// - positive: the argument must be positive.
+ 4 | | fn inner(x: i32) {
+   | |________________^
+   = note: missing panic requirement `nonzero: the argument must be nonzero.`
+   = note: missing panic requirement `positive: the argument must be positive.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `calls_repeated` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `occurrence-propagation` (lib) generated 4 warnings

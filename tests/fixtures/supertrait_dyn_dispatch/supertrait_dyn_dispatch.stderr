@@ -1,0 +1,28 @@
+error: [TRACE-ID] function `call_supertrait_method` may have panic effect
+  --> src/lib.rs:22:1
+   |
+22 | pub fn call_supertrait_method(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+23 |     let object: &dyn Sub = &Widget;
+24 |     object.risky(flag);
+   |     ------------------ this may have panic effect
+   |
+note: `risky` has documented `# Panics` obligation
+  --> src/lib.rs:2:9
+   |
+ 2 |       /// # Panics
+   |  _________^
+ 3 | |     ///
+ 4 | |     /// Panics when `flag` is false.
+ 5 | |     fn risky(&self, flag: bool);
+   | |________________________________^
+note: the called implementation of `risky` is here
+  --> src/lib.rs:15:5
+   |
+15 |     fn risky(&self, flag: bool) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `call_supertrait_method` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `supertrait-dyn-dispatch` (lib) due to 1 previous error

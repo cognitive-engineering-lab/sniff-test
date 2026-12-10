@@ -1,0 +1,2 @@
+[alias]
+bless = "run --quiet -p sniff-test-bless --"

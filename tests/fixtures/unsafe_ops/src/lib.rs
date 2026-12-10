@@ -1,3 +1,13 @@
+//! ```bless
+//! case unsafe_op_missing_justification_can_be_denied
+//! args --manifest unsafe-op-missing-justification-can-be-denied.toml
+//!
+//! case unsafe_op_overrides_use_umbrella_fallback
+//! args --manifest unsafe-op-overrides-use-umbrella-fallback.toml
+//!
+//! case unsafe_ops
+//! ```
+
 //! One unmarked unsafe operation per detected kind.
 
 use std::arch::asm;

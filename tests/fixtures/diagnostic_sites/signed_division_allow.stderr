@@ -1,0 +1,108 @@
+warning: [TRACE-ID] function `quotient` may have panic effect
+  --> src/lib.rs:12:1
+   |
+12 | pub fn quotient(x: i32, y: i32) -> i32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+13 |     x / y
+   |     ----- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `quotient` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `repeated` may have panic effect
+  --> src/lib.rs:30:1
+   |
+30 | pub fn repeated(x: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+31 |     check(x);
+   |     -------- this may have panic effect
+   |
+note: `check` reaches panic effect operation here
+  --> src/lib.rs:27:5
+   |
+27 |     assert!(x);
+   |     ^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `repeated` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `repeated` may have panic effect
+  --> src/lib.rs:30:1
+   |
+30 | pub fn repeated(x: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+31 |     check(x);
+32 |     check(x);
+   |     -------- this may have panic effect
+   |
+note: `check` reaches panic effect operation here
+  --> src/lib.rs:27:5
+   |
+27 |     assert!(x);
+   |     ^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `repeated` can have panic effect, add a `# Panics` section
+
+warning: [sniff-test::panic::unresolved-call-target] function `diagnostic_sites::repeated_dispatch` has incomplete panic coverage
+  --> src/lib.rs:40:5
+   |
+40 |     x.run();
+   |     ^^^^^^^
+   |
+note: `repeated_dispatch` reaches this call here
+  --> src/lib.rs:44:5
+   |
+44 |     dispatch(x);
+   |     ^^^^^^^^^^^
+note: panic coverage is incomplete here: unresolved dynamic-dispatch call target (diagnostic_sites::Work::run)
+  --> src/lib.rs:40:5
+   |
+40 |     x.run();
+   |     ^^^^^^^
+   = note: the call to `diagnostic_sites::Work::run` uses dynamic dispatch
+   = help: document caller-visible `# Panics` obligations on the trait method declaration
+
+warning: [sniff-test::panic::unresolved-call-target] function `diagnostic_sites::repeated_dispatch` has incomplete panic coverage
+  --> src/lib.rs:40:5
+   |
+40 |     x.run();
+   |     ^^^^^^^
+   |
+note: `repeated_dispatch` reaches this call here
+  --> src/lib.rs:45:5
+   |
+45 |     dispatch(x);
+   |     ^^^^^^^^^^^
+note: panic coverage is incomplete here: unresolved dynamic-dispatch call target (diagnostic_sites::Work::run)
+  --> src/lib.rs:40:5
+   |
+40 |     x.run();
+   |     ^^^^^^^
+   = note: the call to `diagnostic_sites::Work::run` uses dynamic dispatch
+   = help: document caller-visible `# Panics` obligations on the trait method declaration
+
+warning: [TRACE-ID] function `suppliers` may have panic effect
+   --> src/lib.rs:20:1
+    |
+ 20 | pub fn suppliers(n: Option<usize>) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+ 23 |     forward(n, Vec::with_capacity);
+    |     ------------------------------ this may have panic effect (`suppliers` supplies `with_capacity` as a callback here)
+    |
+note: `with_capacity` has documented `# Panics` obligation
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:487:9
+    |
+487 |       /// # Panics
+    |  _________^
+488 | |     ///
+489 | |     /// Panics if the new capacity exceeds `isize::MAX` _bytes_.
+490 | |     ///
+...   |
+522 | |     #[rustc_const_unstable(feature = "const_heap", issue = "79597")]
+523 | |     pub const fn with_capacity(capacity: usize) -> Self {
+    | |_______________________________________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `suppliers` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path
+warning: `diagnostic-sites` (lib) generated 6 warnings

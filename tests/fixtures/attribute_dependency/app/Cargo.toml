@@ -7,3 +7,6 @@ edition = "2024"
 attribute-dependency = { path = "../dep" }
 
 [workspace]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(sniff_test)'] }

@@ -1,3 +1,7 @@
+//! ```bless
+//! args -e panic
+//! ```
+
 pub fn unmarked(values: &[usize]) {
     for pair in values.iter().enumerate() {
         std::hint::black_box(pair);

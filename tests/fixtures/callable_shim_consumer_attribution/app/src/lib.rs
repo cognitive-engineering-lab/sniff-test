@@ -1,3 +1,7 @@
+//! ```bless
+//! args -e panic
+//! ```
+
 pub fn application_supplies_callback() {
     shim_attribution_runner::run(shim_attribution_callback::work);
 }

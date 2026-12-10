@@ -1,0 +1,21 @@
+warning: [TRACE-ID] function `app` may have panic effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn app(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+14 |     dependency_transitive_panic_middle::middle(flag);
+   |     ------------------------------------------------ this may have panic effect
+   |
+note: `middle` has documented `# Panics` obligation
+  --> [FIXTURE]/middle/src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// leaf panics if `flag` is true
+ 3 | | pub fn middle(flag: bool) {
+   | |_________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `app` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path
+warning: `dependency-transitive-panic-app` (lib) generated 1 warning

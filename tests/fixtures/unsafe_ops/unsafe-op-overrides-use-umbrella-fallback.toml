@@ -1,0 +1,17 @@
+# Non-call unsafe operations must demand `// SAFETY:` justifications the same
+# way unsafe calls do.
+
+[analysis]
+report-roots = "all"
+
+[panic.lints]
+# This fixture exercises safety-comment coverage. Raw pointer/static MIR
+# assertions are covered by panic-focused fixtures.
+operation = "allow"
+invocation = "allow"
+
+[safety.lints]
+operation = "allow"
+[safety.lints.operations]
+raw-pointer-dereference = "warn"
+inline-assembly = "deny"

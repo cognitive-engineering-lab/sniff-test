@@ -1,0 +1,24 @@
+error: [TRACE-ID] function `private_panic` may have panic effect
+  --> src/lib.rs:23:1
+   |
+23 | fn private_panic() {
+   | ^^^^^^^^^^^^^^^^^^ this is a report root
+24 |     panic!("private root");
+   |     ---------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `private_panic` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `public_panic` may have panic effect
+  --> src/lib.rs:19:1
+   |
+19 | pub fn public_panic() {
+   | ^^^^^^^^^^^^^^^^^^^^^ this is a public item
+20 |     panic!("public root");
+   |     --------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `public_panic` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `report-roots` (lib) due to 2 previous errors

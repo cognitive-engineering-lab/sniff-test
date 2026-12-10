@@ -1,0 +1,4 @@
+[panic]
+[panic.lints]
+operation = "warn"
+invocation = "deny"

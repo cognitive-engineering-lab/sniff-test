@@ -1,0 +1,53 @@
+sniff-test: no sniff-test.toml found between [FIXTURE]/app and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
+warning: [TRACE-ID] function `direct_macro` may have panic effect
+  --> app/src/lib.rs:36:1
+   |
+36 | pub fn direct_macro(value: usize) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+37 |     helper::invoke!(value);
+   |     ---------------------- this may have panic effect
+   |
+note: `direct_macro` reaches `checked` here in dependency `helper`
+  --> dep/src/lib.rs:10:5
+   |
+10 |     checked(value);
+   |     ^^^^^^^^^^^^^^
+note: `checked` has documented `# Panics` obligation
+  --> dep/src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// Panics when the value is zero.
+ 3 | | #[inline(never)]
+ 4 | | pub fn checked(value: usize) {
+   | |____________________________^
+   = help: if `direct_macro` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+warning: [TRACE-ID] function `run` may have panic effect
+  --> app/src/lib.rs:22:1
+   |
+22 | pub fn run(value: usize) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+23 |     dispatch(value);
+   |     --------------- this may have panic effect
+   |
+note: `run` reaches `checked` here in dependency `helper`
+  --> dep/src/lib.rs:10:5
+   |
+10 |     checked(value);
+   |     ^^^^^^^^^^^^^^
+note: `checked` has documented `# Panics` obligation
+  --> dep/src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// Panics when the value is zero.
+ 3 | | #[inline(never)]
+ 4 | | pub fn checked(value: usize) {
+   | |____________________________^
+   = help: if `run` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path
+warning: `local-sites` (lib) generated 2 warnings

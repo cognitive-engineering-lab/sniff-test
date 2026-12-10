@@ -1,3 +1,7 @@
+//! ```bless
+//! case dyn_dispatch_uses_trait_declaration_contract
+//! ```
+
 pub trait Runner {
     /// # Panics
     ///

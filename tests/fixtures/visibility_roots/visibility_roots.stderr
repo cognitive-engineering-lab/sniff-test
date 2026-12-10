@@ -1,0 +1,29 @@
+error: [TRACE-ID] function `exported` may have panic effect
+ --> src/lib.rs:6:5
+  |
+6 |     pub fn exported(flag: bool) {
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+7 |         assert!(flag, "exported expects a set flag");
+  |         -------------------------------------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `exported` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `public_entry` may have panic effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn public_entry(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+14 |     imp::hidden(flag);
+   |     ----------------- this may have panic effect
+   |
+note: `hidden` reaches panic effect operation here
+  --> src/lib.rs:3:9
+   |
+ 3 |         assert!(flag, "hidden expects a set flag");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `public_entry` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `visibility-roots` (lib) due to 2 previous errors

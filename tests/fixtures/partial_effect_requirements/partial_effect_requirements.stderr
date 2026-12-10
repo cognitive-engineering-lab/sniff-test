@@ -1,0 +1,31 @@
+error: [TRACE-ID] function `partially_satisfies_requirements` may have safety effect
+ --> src/lib.rs:1:1
+  |
+1 | pub fn partially_satisfies_requirements() {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+4 |     partial_effect_requirements::misses_both_requirements();
+  |     ------------------------------------------------------- this may have safety effect
+  |
+note: `partially_satisfies_requirements` reaches `requires_initialized_exclusive_state` here in dependency `partial_effect_requirements`
+ --> [FIXTURE]/dep/src/lib.rs:9:5
+  |
+9 |     requires_initialized_exclusive_state();
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `requires_initialized_exclusive_state` has documented `# Safety` obligation
+ --> [FIXTURE]/dep/src/lib.rs:1:5
+  |
+1 |   /// # Safety
+  |  _____^
+2 | | ///
+3 | | /// Requirements:
+4 | | /// - initialized: global state must be initialized
+5 | | /// - exclusive: no other thread may access the global state
+6 | | pub fn requires_initialized_exclusive_state() {}
+  | |_____________________________________________^
+  = note: missing safety requirement `exclusive: no other thread may access the global state`
+  = help: if `partially_satisfies_requirements` can have safety effect, add a `# Safety` section
+  = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `partial-effect-requirements-app` (lib) due to 1 previous error

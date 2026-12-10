@@ -1,3 +1,10 @@
+//! ```bless
+//! case chain_markers
+//!
+//! case marker_resolution_preserves_line_and_statement_levels
+//! args --effect panic
+//! ```
+
 pub struct Widget(bool);
 
 impl Widget {

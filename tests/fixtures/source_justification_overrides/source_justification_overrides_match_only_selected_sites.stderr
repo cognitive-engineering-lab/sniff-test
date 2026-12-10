@@ -1,0 +1,51 @@
+error: [TRACE-ID] function `dependency_control` may have panic effect
+  --> src/lib.rs:37:1
+   |
+37 | pub fn dependency_control() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+38 |     justification_dependency::control();
+   |     ----------------------------------- this may have panic effect
+   |
+note: `control` reaches panic effect operation here
+  --> dependency/src/lib.rs:6:5
+   |
+ 6 |     assert!(std::hint::black_box(true), "control dependency panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if `dependency_control` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+error: [TRACE-ID] function `local_control` may have panic effect
+  --> src/lib.rs:21:1
+   |
+21 | pub fn local_control(denominator: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+22 |     12 / denominator
+   |     ---------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `local_control` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `named_control` may have panic effect
+  --> src/lib.rs:29:1
+   |
+29 | pub fn named_control() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+30 |     justification_dependency::contract();
+   |     ------------------------------------ this may have panic effect
+   |
+note: `contract` has documented `# Panics` obligation
+  --> dependency/src/lib.rs:9:5
+   |
+ 9 |   /// # Panics
+   |  _____^
+10 | | /// - valid: the input must be validated.
+11 | | /// - bounded: the input must be bounded.
+12 | | pub fn contract() {}
+   | |_________________^
+   = note: missing panic requirement `valid: the input must be validated.`
+   = note: missing panic requirement `bounded: the input must be bounded.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `named_control` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `source-justification-overrides` (lib) due to 3 previous errors

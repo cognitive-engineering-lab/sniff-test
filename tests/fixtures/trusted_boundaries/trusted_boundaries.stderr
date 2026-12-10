@@ -1,0 +1,153 @@
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_through_fn_pointer` has incomplete panic coverage
+  --> src/lib.rs:33:5
+   |
+33 |     helper(flag);
+   |     ^^^^^^^^^^^^
+   |
+note: panic coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:33:5
+   |
+33 |     helper(flag);
+   |     ^^^^^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_through_fn_pointer` has incomplete safety coverage
+  --> src/lib.rs:33:5
+   |
+33 |     helper(flag);
+   |     ^^^^^^^^^^^^
+   |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:33:5
+   |
+33 |     helper(flag);
+   |     ^^^^^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_unresolved_wrapper` has incomplete panic coverage
+  --> src/lib.rs:86:5
+   |
+86 |     callback();
+   |     ^^^^^^^^^^
+   |
+note: panic coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:86:5
+   |
+86 |     callback();
+   |     ^^^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_unresolved_wrapper` has incomplete safety coverage
+  --> src/lib.rs:86:5
+   |
+86 |     callback();
+   |     ^^^^^^^^^^
+   |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:86:5
+   |
+86 |     callback();
+   |     ^^^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::trusted_unsafe_through_fn_pointer` has incomplete panic coverage
+  --> src/lib.rs:42:14
+   |
+42 |     unsafe { helper() }
+   |              ^^^^^^^^
+   |
+note: panic coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:42:14
+   |
+42 |     unsafe { helper() }
+   |              ^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [TRACE-ID] function `trusted_unsafe_through_fn_pointer` may have safety effect
+  --> src/lib.rs:40:1
+   |
+40 | pub fn trusted_unsafe_through_fn_pointer(use_trusted: bool, unknown: unsafe fn()) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+41 |     let helper: unsafe fn() = if use_trusted { unsafe_helper } else { unknown };
+42 |     unsafe { helper() }
+   |              -------- this may have safety effect
+   |
+   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `trusted_unsafe_through_fn_pointer` can have safety effect, add a `# Safety` section
+
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::trusted_unsafe_through_fn_pointer` has incomplete safety coverage
+  --> src/lib.rs:42:14
+   |
+42 |     unsafe { helper() }
+   |              ^^^^^^^^
+   |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:42:14
+   |
+42 |     unsafe { helper() }
+   |              ^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `unsafe_helper` may produce the safety effect, but `unsafe_helper` has no documented `# Safety` obligation
+  --> src/lib.rs:37:14
+   |
+37 |     unsafe { unsafe_helper() }
+   |              ^^^^^^^^^^^^^^^
+   |
+   = help: document the callee's caller obligations under a `# Safety` section
+
+warning: [TRACE-ID] function `trusted_with_docs` may have panic effect
+  --> src/lib.rs:14:1
+   |
+14 | pub fn trusted_with_docs(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+15 |     trusted_doc_helper(flag);
+   |     ------------------------ this may have panic effect
+   |
+note: `trusted_doc_helper` has documented `# Panics` obligation
+  --> src/lib.rs:23:5
+   |
+23 |   /// # Panics
+   |  _____^
+24 | | /// Panics when `flag` is false.
+25 | | fn trusted_doc_helper(flag: bool) {
+   | |_________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `trusted_with_docs` can have panic effect, add a `# Panics` section
+
+warning: [sniff-test::panic::unresolved-call-target] function `trusted_boundaries::untrusted_unresolved_wrapper` has incomplete panic coverage
+  --> src/lib.rs:90:5
+   |
+90 |     callback();
+   |     ^^^^^^^^^^
+   |
+note: panic coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:90:5
+   |
+90 |     callback();
+   |     ^^^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [sniff-test::safety::unresolved-call-target] function `trusted_boundaries::untrusted_unresolved_wrapper` has incomplete safety coverage
+  --> src/lib.rs:90:5
+   |
+90 |     callback();
+   |     ^^^^^^^^^^
+   |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:90:5
+   |
+90 |     callback();
+   |     ^^^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `trusted-boundaries` (lib) generated 11 warnings

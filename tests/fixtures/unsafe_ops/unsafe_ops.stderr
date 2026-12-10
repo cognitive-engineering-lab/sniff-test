@@ -1,0 +1,58 @@
+warning: [TRACE-ID] function `asm_unjustified` may have safety effect
+  --> src/lib.rs:42:1
+   |
+42 | pub fn asm_unjustified() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+43 |     unsafe {
+44 |         asm!("nop");
+   |         ----------- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `asm_unjustified` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `deref_unjustified` may have safety effect
+  --> src/lib.rs:26:1
+   |
+26 | pub fn deref_unjustified(ptr: *const u32) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+27 |     unsafe { *ptr }
+   |              ---- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `deref_unjustified` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `extern_static_unjustified` may have safety effect
+  --> src/lib.rs:34:1
+   |
+34 | pub fn extern_static_unjustified() -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+35 |     unsafe { ENV_FLAG }
+   |              -------- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `extern_static_unjustified` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `mutable_static_unjustified` may have safety effect
+  --> src/lib.rs:30:1
+   |
+30 | pub fn mutable_static_unjustified() -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+31 |     unsafe { COUNTER }
+   |              ------- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `mutable_static_unjustified` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `union_read_unjustified` may have safety effect
+  --> src/lib.rs:38:1
+   |
+38 | pub fn union_read_unjustified(bits: &Bits) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+39 |     unsafe { bits.word }
+   |              --------- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `union_read_unjustified` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `unsafe-ops` (lib) generated 5 warnings

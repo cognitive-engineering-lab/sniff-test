@@ -1,0 +1,133 @@
+error: [TRACE-ID] function `async_root` may have panic effect
+ --> src/lib.rs:1:27
+  |
+1 |   pub async fn async_root() {
+  |  ___________________________^
+2 | |     panic!("panic in the async runtime body");
+  | |     ----------------------------------------- this may have panic effect
+3 | | }
+  | |_^ this is a report root
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `async_root` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `await_documented` may have panic effect
+  --> src/lib.rs:46:33
+   |
+46 |   pub async fn await_documented() {
+   |  _________________________________^
+47 | |     documented().await;
+   | |                  ----- this may have panic effect
+48 | | }
+   | |_^ this is a report root
+   |
+note: `{closure#0}` has documented `# Panics` obligation
+  --> src/lib.rs:36:5
+   |
+36 |   /// # Panics
+   |  _____^
+37 | | /// The future always panics when polled.
+38 | | async fn documented() {
+   | |_____________________^
+note: the called implementation of `{closure#0}` is here
+  --> src/lib.rs:38:23
+   |
+38 |   async fn documented() {
+   |  _______________________^
+39 | |     panic!("documented panic");
+40 | | }
+   | |_^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `await_documented` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `generic_root` may have panic effect
+  --> src/lib.rs:50:32
+   |
+50 |   pub async fn generic_root<T>() {
+   |  ________________________________^
+51 | |     let _ = std::marker::PhantomData::<T>;
+52 | |     async_root().await;
+   | |                  ----- this may have panic effect
+53 | | }
+   | |_^ this is a report root
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:2:5
+   |
+ 2 |     panic!("panic in the async runtime body");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `generic_root` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `invoked_async_closure` may have panic effect
+  --> src/lib.rs:5:38
+   |
+ 5 |   pub async fn invoked_async_closure() {
+   |  ______________________________________^
+ 6 | |     let captured = 7_u8;
+ 7 | |     let invoked = async move || {
+ 8 | |         let _captured = captured;
+...  |
+11 | |     invoked().await;
+   | |               ----- this may have panic effect
+12 | | }
+   | |_^ this is a report root
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:9:9
+   |
+ 9 |         panic!("panic in an invoked async closure");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `invoked_async_closure` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `poll_erased` may have panic effect
+  --> src/lib.rs:30:1
+   |
+30 | pub fn poll_erased(cx: &mut std::task::Context<'_>) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+33 |     let _ = erased.poll(cx);
+   |             --------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:2:5
+   |
+ 2 |     panic!("panic in the async runtime body");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `poll_erased` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `poll_generic` may have panic effect
+  --> src/lib.rs:22:1
+   |
+22 | pub fn poll_generic(cx: &mut std::task::Context<'_>) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+27 |     drive(future.as_mut(), cx);
+   |     -------------------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:2:5
+   |
+ 2 |     panic!("panic in the async runtime body");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `poll_generic` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `unsafe_operation` may produce the safety effect, but `unsafe_operation` has no documented `# Safety` obligation
+  --> src/lib.rs:62:22
+   |
+62 |     async { unsafe { unsafe_operation(); } }.await;
+   |                      ^^^^^^^^^^^^^^^^^^
+   |
+note: `polled_safety` reaches this call here
+  --> src/lib.rs:62:46
+   |
+62 |     async { unsafe { unsafe_operation(); } }.await;
+   |                                              ^^^^^
+   = help: document the callee's caller obligations under a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `async-runtime-bodies` (lib) generated 1 warning
+error: could not compile `async-runtime-bodies` (lib) due to 6 previous errors; 1 warning emitted

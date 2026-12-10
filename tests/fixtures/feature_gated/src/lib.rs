@@ -1,3 +1,7 @@
+//! ```bless
+//! args -- --features dangerous
+//! ```
+
 #[cfg(feature = "dangerous")]
 pub fn feature_root(flag: bool) {
     assert!(flag);

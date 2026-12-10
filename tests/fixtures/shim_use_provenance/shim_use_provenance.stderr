@@ -1,0 +1,20 @@
+warning: [sniff-test::panic::unresolved-call-target] function `shim_use_app::application_use` has incomplete panic coverage
+   --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    |
+250 |     extern "rust-call" fn call_once(self, args: Args) -> Self::Output;
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `application_use` reaches this call here
+   --> src/lib.rs:3:5
+    |
+  3 |     shim_use_vendor::invoke(callback);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: panic coverage is incomplete here: unresolved function-pointer call target
+   --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    |
+250 |     extern "rust-call" fn call_once(self, args: Args) -> Self::Output;
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: this call uses a function pointer
+    = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: `shim-use-app` (lib) generated 1 warning

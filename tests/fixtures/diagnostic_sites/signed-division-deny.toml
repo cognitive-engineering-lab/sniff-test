@@ -1,0 +1,9 @@
+[panic.lints]
+invocation = "warn"
+
+[panic.lints.operations]
+division-by-zero = "warn"
+overflow = "deny"
+
+[panic.coverage]
+unresolved-call-target = "warn"

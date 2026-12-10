@@ -1,0 +1,35 @@
+error: [TRACE-ID] function `converging_panic_paths_preserve_uncovered_route` may have panic effect
+  --> src/lib.rs:19:1
+   |
+19 | pub fn converging_panic_paths_preserve_uncovered_route() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+22 |     uncovered_panic_branch();
+   |     ------------------------ this may have panic effect
+   |
+note: `converging_panic_effect` reaches panic effect operation here
+  --> src/lib.rs:12:5
+   |
+12 |     panic!("boom");
+   |     ^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `converging_panic_paths_preserve_uncovered_route` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `transitive_panic_path_exposes_uncovered_effect` may have panic effect
+  --> src/lib.rs:52:1
+   |
+52 | pub fn transitive_panic_path_exposes_uncovered_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+53 |     uncovered_panic_inner();
+   |     ----------------------- this may have panic effect
+   |
+note: `uncovered_panic_inner` reaches panic effect operation here
+  --> src/lib.rs:49:5
+   |
+49 |     panic!("the outer function must report this panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `transitive_panic_path_exposes_uncovered_effect` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path
+error: could not compile `effect-marker-paths` (lib) due to 2 previous errors

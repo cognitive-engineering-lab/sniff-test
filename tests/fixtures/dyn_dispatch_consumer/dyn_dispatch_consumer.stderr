@@ -1,0 +1,69 @@
+warning: [TRACE-ID] function `main` may have safety effect
+  --> src/main.rs:27:1
+   |
+27 | fn main() { drive(&Risky(&0)); }
+   | ^^^^^^^^^   ----------------- this may have safety effect
+   | |
+   | this is a report root
+   |
+note: `run` reaches safety effect operation here
+  --> src/main.rs:19:31
+   |
+19 |         let _value = unsafe { *self.0 };
+   |                               ^^^^^^^
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `main` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `main` may have panic effect
+  --> src/main.rs:27:1
+   |
+27 | fn main() { drive(&Risky(&0)); }
+   | ^^^^^^^^^   ----------------- this may have panic effect
+   | |
+   | this is a report root
+   |
+note: `run` reaches panic effect operation here
+  --> src/main.rs:20:9
+   |
+20 |         panic!("selected implementation");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `main` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `propagated` may have safety effect
+  --> src/main.rs:26:1
+   |
+26 | pub fn propagated() { dyn_dispatch_dep::propagated(&Risky(&0)); }
+   | ^^^^^^^^^^^^^^^^^^^   ---------------------------------------- this may have safety effect
+   | |
+   | this is a public item
+   |
+note: `run` reaches safety effect operation here
+  --> src/main.rs:19:31
+   |
+19 |         let _value = unsafe { *self.0 };
+   |                               ^^^^^^^
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `propagated` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `propagated` may have panic effect
+  --> src/main.rs:26:1
+   |
+26 | pub fn propagated() { dyn_dispatch_dep::propagated(&Risky(&0)); }
+   | ^^^^^^^^^^^^^^^^^^^   ---------------------------------------- this may have panic effect
+   | |
+   | this is a public item
+   |
+note: `propagated` has documented `# Panics` obligation
+  --> [FIXTURE]/dep/src/lib.rs:20:5
+   |
+20 |   /// # Panics
+   |  _____^
+21 | | /// The runner can fail.
+22 | | pub fn propagated(value: &dyn Runner) {
+   | |_____________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `propagated` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `dyn-dispatch-app` (bin "dyn-dispatch-app") generated 4 warnings

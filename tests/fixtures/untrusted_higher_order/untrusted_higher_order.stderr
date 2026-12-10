@@ -1,0 +1,91 @@
+error: [TRACE-ID] function `higher_order_closure_effect` may have panic effect
+  --> src/lib.rs:12:1
+   |
+12 | pub fn higher_order_closure_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+13 |     let boom = || { panic!("boom"); };
+14 |     consume_maybe_untrusted_closure(boom);
+   |     ------------------------------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:13:21
+   |
+13 |     let boom = || { panic!("boom"); };
+   |                     ^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `higher_order_closure_effect` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `higher_order_closure_effect` may have panic effect
+  --> src/lib.rs:12:1
+   |
+12 | pub fn higher_order_closure_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+13 |     let boom = || { panic!("boom"); };
+14 |     consume_maybe_untrusted_closure(boom);
+   |     ------------------------------------- this may have panic effect
+   |
+note: `consume_maybe_untrusted_closure` has documented `# Panics` obligation
+  --> [FIXTURE]/trusted/src/lib.rs:3:5
+   |
+ 3 |   /// # Panics
+   |  _____^
+ 4 | | /// This function will panic if `closure` panics.
+ 5 | | pub fn consume_maybe_untrusted_closure(closure: impl Fn()) {
+   | |__________________________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `higher_order_closure_effect` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `higher_order_function_impl_effect` may have panic effect
+  --> src/lib.rs:17:1
+   |
+17 | pub fn higher_order_function_impl_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+18 |     let bar = Bar;
+19 |     BlanketFromUntrustedParty::boom(&bar);
+   |     ------------------------------------- this may have panic effect
+   |
+note: `boom` has documented `# Panics` obligation
+  --> [FIXTURE]/trusted/src/lib.rs:11:9
+   |
+11 |       /// # Panics
+   |  _________^
+12 | |     /// This method might panic if
+13 | |     fn boom(&self) {
+   | |__________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `higher_order_function_impl_effect` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `option_and_then_callback_effect` may have panic effect
+  --> src/lib.rs:42:1
+   |
+42 | pub fn option_and_then_callback_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+43 |     Some(1).and_then(|_| -> Option<u8> { panic!("Option::and_then callback") });
+   |     --------------------------------------------------------------------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:43:42
+   |
+43 |     Some(1).and_then(|_| -> Option<u8> { panic!("Option::and_then callback") });
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `option_and_then_callback_effect` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `option_map_callback_effect` may have panic effect
+  --> src/lib.rs:38:1
+   |
+38 | pub fn option_map_callback_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+39 |     Some(1).map(|_| panic!("Option::map callback"));
+   |     ----------------------------------------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:39:21
+   |
+39 |     Some(1).map(|_| panic!("Option::map callback"));
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `option_map_callback_effect` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `app` (lib) due to 5 previous errors

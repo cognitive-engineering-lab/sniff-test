@@ -1,0 +1,91 @@
+error: [TRACE-ID] function `impl_scoped` may have panic effect
+  --> src/lib.rs:51:5
+   |
+51 |     fn impl_scoped(&self) {
+   |     ^^^^^^^^^^^^^^^^^^^^^ this is a report root
+52 |         panic!("impl scope");
+   |         -------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `impl_scoped` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `trait_scoped` may have panic effect
+  --> src/lib.rs:58:5
+   |
+58 |     fn trait_scoped(&self) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^ this is a report root
+59 |         panic!("trait scope");
+   |         --------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `trait_scoped` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `crate_warned` may have panic effect
+ --> src/lib.rs:5:1
+  |
+5 | fn crate_warned() {
+  | ^^^^^^^^^^^^^^^^^ this is a report root
+6 |     panic!("crate");
+  |     --------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `crate_warned` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `method` may have panic effect
+  --> src/lib.rs:23:9
+   |
+23 |         fn method(&self) {
+   |         ^^^^^^^^^^^^^^^^ this is a report root
+24 |             panic!("impl method");
+   |             --------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `method` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `default_method` may have panic effect
+  --> src/lib.rs:29:9
+   |
+29 |         fn default_method(&self) {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
+30 |             panic!("trait method");
+   |             ---------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `default_method` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `private_function` may have panic effect
+  --> src/lib.rs:16:5
+   |
+16 |     fn private_function() {
+   |     ^^^^^^^^^^^^^^^^^^^^^ this is a report root
+17 |         panic!("module");
+   |         ---------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `private_function` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `nested_function` may have panic effect
+  --> src/lib.rs:41:9
+   |
+41 |         fn nested_function() {
+   |         ^^^^^^^^^^^^^^^^^^^^ this is a report root
+42 |             panic!("nested override");
+   |             ------------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `nested_function` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `forbidden_function` may have panic effect
+  --> src/lib.rs:65:5
+   |
+65 |     fn forbidden_function() {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
+66 |         panic!("forbid scope");
+   |         ---------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `forbidden_function` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `scoped_item_lint` (lib) generated 2 warnings
+error: could not compile `scoped_item_lint` (lib) due to 6 previous errors; 2 warnings emitted

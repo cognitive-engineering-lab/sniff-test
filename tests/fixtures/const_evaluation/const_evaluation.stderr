@@ -1,0 +1,124 @@
+warning: [TRACE-ID] function `compile_time` may have panic effect
+  --> src/lib.rs:12:1
+   |
+12 | pub fn compile_time() -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+13 |     let _: [u8; transitive(1)] = [0];
+   |                 ------------- this may have panic effect
+   |
+note: `compile_time` reaches `documented` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     documented(value)
+   |     ^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// The argument must be nonzero.
+ 3 | | const fn documented(value: usize) -> usize {
+   | |__________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `compile_time` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `compile_time` may have panic effect
+  --> src/lib.rs:12:1
+   |
+12 | pub fn compile_time() -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+13 |     let _: [u8; transitive(1)] = [0];
+14 |     const { const { transitive(1) } }
+   |           --------------------------- this may have panic effect
+   |
+note: `compile_time` reaches `documented` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     documented(value)
+   |     ^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// The argument must be nonzero.
+ 3 | | const fn documented(value: usize) -> usize {
+   | |__________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `compile_time` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `mixed` may have panic effect
+  --> src/lib.rs:21:1
+   |
+21 | pub fn mixed(value: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+22 |     let checked = const { transitive(1) };
+   |                         ----------------- this may have panic effect
+   |
+note: `mixed` reaches `documented` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     documented(value)
+   |     ^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// The argument must be nonzero.
+ 3 | | const fn documented(value: usize) -> usize {
+   | |__________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `mixed` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `mixed` may have panic effect
+  --> src/lib.rs:21:1
+   |
+21 | pub fn mixed(value: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+22 |     let checked = const { transitive(1) };
+23 |     checked + transitive(value)
+   |               ----------------- this may have panic effect
+   |
+note: `mixed` reaches `documented` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     documented(value)
+   |     ^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// The argument must be nonzero.
+ 3 | | const fn documented(value: usize) -> usize {
+   | |__________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `mixed` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `runtime` may have panic effect
+  --> src/lib.rs:17:1
+   |
+17 | pub fn runtime(value: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+18 |     transitive(value)
+   |     ----------------- this may have panic effect
+   |
+note: `runtime` reaches `documented` here
+  --> src/lib.rs:9:5
+   |
+ 9 |     documented(value)
+   |     ^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+  --> src/lib.rs:1:5
+   |
+ 1 |   /// # Panics
+   |  _____^
+ 2 | | /// The argument must be nonzero.
+ 3 | | const fn documented(value: usize) -> usize {
+   | |__________________________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `runtime` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `const-evaluation` (lib) generated 5 warnings

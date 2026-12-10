@@ -1,3 +1,19 @@
+//! ```bless
+//! case dependency_closure_bodies
+//!
+//! case dependency_closure_concrete_dispatch
+//! args --manifest dispatch.toml
+//!
+//! case dependency_closure_justifications
+//! args --manifest justified.toml
+//!
+//! case dependency_nested_closure_bodies
+//! args --manifest nested.toml
+//!
+//! case dependency_returned_closure_bodies
+//! args --manifest returned.toml
+//! ```
+
 pub fn root(value: Option<u8>) -> Option<u8> {
     dependency_closure_dep::check_value(value)
 }

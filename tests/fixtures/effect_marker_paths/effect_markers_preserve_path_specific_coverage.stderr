@@ -1,0 +1,101 @@
+error: [TRACE-ID] function `converging_panic_paths_preserve_uncovered_route` may have panic effect
+  --> src/lib.rs:19:1
+   |
+19 | pub fn converging_panic_paths_preserve_uncovered_route() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+22 |     uncovered_panic_branch();
+   |     ------------------------ this may have panic effect
+   |
+note: `converging_panic_effect` reaches panic effect operation here
+  --> src/lib.rs:12:5
+   |
+12 |     panic!("boom");
+   |     ^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `converging_panic_paths_preserve_uncovered_route` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `converging_safety_paths_preserve_uncovered_route` may have safety effect
+  --> src/lib.rs:33:1
+   |
+33 | pub fn converging_safety_paths_preserve_uncovered_route(pointer: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+36 |     direct + uncovered_safety_branch(pointer)
+   |              -------------------------------- this may have safety effect
+   |
+note: `converging_safety_effect` reaches safety effect operation here
+  --> src/lib.rs:26:14
+   |
+26 |     unsafe { *pointer }
+   |              ^^^^^^^^
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `converging_safety_paths_preserve_uncovered_route` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
+   --> src/lib.rs:103:25
+    |
+103 |         return unsafe { multiline_unsafe_value() }.unwrap_or(0);
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: document the callee's caller obligations under a `# Safety` section
+
+warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
+  --> src/lib.rs:93:19
+   |
+93 |         (unsafe { multiline_unsafe_value() })
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: document the callee's caller obligations under a `# Safety` section
+
+warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
+   --> src/lib.rs:112:18
+    |
+112 |         unsafe { multiline_unsafe_value() }
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: document the callee's caller obligations under a `# Safety` section
+
+warning: [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
+  --> src/lib.rs:81:19
+   |
+81 |         (unsafe { multiline_unsafe_value() })
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: document the callee's caller obligations under a `# Safety` section
+
+error: [TRACE-ID] function `transitive_panic_path_exposes_uncovered_effect` may have panic effect
+  --> src/lib.rs:52:1
+   |
+52 | pub fn transitive_panic_path_exposes_uncovered_effect() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+53 |     uncovered_panic_inner();
+   |     ----------------------- this may have panic effect
+   |
+note: `uncovered_panic_inner` reaches panic effect operation here
+  --> src/lib.rs:49:5
+   |
+49 |     panic!("the outer function must report this panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `transitive_panic_path_exposes_uncovered_effect` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `transitive_safety_path_exposes_uncovered_effect` may have safety effect
+  --> src/lib.rs:69:1
+   |
+69 | pub fn transitive_safety_path_exposes_uncovered_effect(pointer: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+70 |     uncovered_safety_inner(pointer)
+   |     ------------------------------- this may have safety effect
+   |
+note: `uncovered_safety_inner` reaches safety effect operation here
+  --> src/lib.rs:66:14
+   |
+66 |     unsafe { *pointer }
+   |              ^^^^^^^^
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `transitive_safety_path_exposes_uncovered_effect` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `effect-marker-paths` (lib) generated 4 warnings
+error: could not compile `effect-marker-paths` (lib) due to 4 previous errors; 4 warnings emitted

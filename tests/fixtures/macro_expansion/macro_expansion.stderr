@@ -1,0 +1,18 @@
+error: [TRACE-ID] function `macro_wrapped` may have panic effect
+  --> src/lib.rs:20:1
+   |
+20 | pub fn macro_wrapped(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     static_assert!(flag);
+   |     -------------------- this may have panic effect
+   |
+note: `const_assert!` reaches panic effect operation here
+  --> src/lib.rs:10:9
+   |
+10 |         assert!($condition);
+   |         ^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `macro_wrapped` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `macro-expansion` (lib) due to 1 previous error

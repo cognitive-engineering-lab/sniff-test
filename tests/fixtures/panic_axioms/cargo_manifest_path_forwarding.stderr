@@ -1,0 +1,36 @@
+sniff-test: no sniff-test.toml found between [TEMP] and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
+warning: [TRACE-ID] function `division` may have panic effect
+  --> src/lib.rs:17:1
+   |
+17 | pub fn division(total_size: usize, block_count: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+18 |     total_size / block_count
+   |     ------------------------ this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `division` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `indexed` may have panic effect
+  --> src/lib.rs:25:1
+   |
+25 | pub fn indexed(values: &[usize], index: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+26 |     values[index]
+   |     ------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `indexed` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `remainder` may have panic effect
+  --> src/lib.rs:21:1
+   |
+21 | pub fn remainder(total_size: usize, block_size: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+22 |     total_size % block_size
+   |     ----------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `remainder` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `panic-axioms` (lib) generated 3 warnings

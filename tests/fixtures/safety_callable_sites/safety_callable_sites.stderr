@@ -1,0 +1,42 @@
+warning: [sniff-test::safety::unresolved-call-target] function `safety_callable_sites::independently_marked_calls` has incomplete safety coverage
+  --> src/lib.rs:21:14
+   |
+21 |     unsafe { first() }
+   |              ^^^^^^^
+   |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:21:14
+   |
+21 |     unsafe { first() }
+   |              ^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [TRACE-ID] function `independently_marked_calls` may have safety effect
+  --> src/lib.rs:15:1
+   |
+15 | pub fn independently_marked_calls() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+23 |     unsafe { second() }
+   |              -------- this may have safety effect
+   |
+   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `independently_marked_calls` can have safety effect, add a `# Safety` section
+
+warning: [sniff-test::safety::unresolved-call-target] function `safety_callable_sites::independently_marked_calls` has incomplete safety coverage
+  --> src/lib.rs:23:14
+   |
+23 |     unsafe { second() }
+   |              ^^^^^^^^
+   |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+  --> src/lib.rs:23:14
+   |
+23 |     unsafe { second() }
+   |              ^^^^^^^^
+   = note: this call uses a function pointer
+   = help: make the callee concrete or make its possible implementations available to analysis
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `safety-callable-sites` (lib) generated 3 warnings

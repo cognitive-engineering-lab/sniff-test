@@ -1,3 +1,5 @@
+#![allow(unused_must_use)]
+
 macro_rules! first_two {
     ($v:expr) => {
         $v[0] + $v[1]

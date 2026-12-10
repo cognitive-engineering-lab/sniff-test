@@ -39,33 +39,10 @@ use crate::effects::concrete::{ConcreteSource, probe_concrete_effect_with_filter
 use crate::effects::obligation::{
     ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
 };
+use crate::effects::provenance::{EffectProvenance, EvidenceContext};
 use crate::effects::source_filter::{EffectSourceFilter, SourceFilterContext};
 use crate::effects::visit::EffectPassRegistry;
 use crate::effects::{Effect, EffectMetadata};
-#[cfg(test)]
-use crate::effects::{EffectSelection, EffectSpec, selected_effect_objects};
-
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum ReportEffect {
-    Panic,
-    Safety,
-}
-
-#[cfg(test)]
-impl ReportEffect {
-    fn key(self) -> EffectKey {
-        match self {
-            Self::Panic => EffectKey::new(Panic::EFFECT_NAME),
-            Self::Safety => EffectKey::new(Safety::EFFECT_NAME),
-        }
-    }
-}
-#[cfg(test)]
-use crate::effects::panic::Panic;
-use crate::effects::provenance::{EffectProvenance, EvidenceContext};
-#[cfg(test)]
-use crate::effects::safety::Safety;
 use crate::report_model::{
     DomainCompleteness, EffectCompleteness, IncompleteReason, InterpretationRoot,
     InterpretedCallee, InterpretedFinding, InterpretedFindingKind, InterpretedSite,
@@ -101,48 +78,6 @@ impl fmt::Display for EffectReportError {
 }
 
 impl std::error::Error for EffectReportError {}
-
-#[cfg(test)]
-pub fn trace_workspace(
-    local: &ArtifactFacts,
-    local_stable_crate_id: u64,
-    dependencies: &ArtifactAnalysisGraph,
-    roots: &[InterpretationRoot],
-    config: &SniffTestConfig,
-) -> Result<Vec<RootInterpretation>, EffectReportError> {
-    traced_workspace(local, local_stable_crate_id, dependencies, roots, config)
-        .map(|traced| traced.roots)
-}
-
-#[cfg(test)]
-fn traced_workspace(
-    local: &ArtifactFacts,
-    local_stable_crate_id: u64,
-    dependencies: &ArtifactAnalysisGraph,
-    roots: &[InterpretationRoot],
-    config: &SniffTestConfig,
-) -> Result<TracedWorkspace, EffectReportError> {
-    let effects = EffectSelection::default();
-    let selected_effects = selected_effect_objects(&effects, config);
-    let cli_effects = selected_effects
-        .iter()
-        .map(|effect| effect.key().clone())
-        .collect();
-    trace_selected_workspace(
-        local,
-        local_stable_crate_id,
-        dependencies,
-        &BTreeMap::new(),
-        roots,
-        config,
-        &ResolvedSourceOverrides::default(),
-        &selected_effects,
-        &cli_effects,
-        &BTreeMap::new(),
-        &BTreeMap::new(),
-        |_| true,
-    )
-}
 
 /// Findings per report root, and per effect what `--explain` needs to list
 /// the execution paths of each traced finding.
@@ -2140,6 +2075,3 @@ fn interpreted_callee(target: &FunctionTargetFact) -> InterpretedCallee {
         path: target.display_path.clone(),
     }
 }
-
-#[cfg(test)]
-mod tests;

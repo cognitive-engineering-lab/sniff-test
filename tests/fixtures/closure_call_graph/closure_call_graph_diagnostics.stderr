@@ -1,0 +1,19 @@
+error: [TRACE-ID] function `basic_closure_panics` may have panic effect
+  --> src/lib.rs:8:1
+   |
+ 8 | pub fn basic_closure_panics() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 9 |     let panic = || panic!("called closure");
+10 |     calls_fn(panic);
+   |     --------------- this may have panic effect
+   |
+note: `{closure#0}` reaches panic effect operation here
+  --> src/lib.rs:9:20
+   |
+ 9 |     let panic = || panic!("called closure");
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `basic_closure_panics` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `closure-call-graph` (lib) due to 1 previous error

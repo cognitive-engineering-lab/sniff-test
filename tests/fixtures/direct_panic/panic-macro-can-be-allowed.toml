@@ -1,0 +1,6 @@
+[panic]
+[panic.lints]
+invocation = "deny"
+
+[panic.lints.operations]
+explicit-panic = "allow"

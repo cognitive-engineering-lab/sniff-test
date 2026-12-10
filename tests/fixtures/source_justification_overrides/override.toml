@@ -1,6 +1,6 @@
 [overrides.crates."source_justification_overrides"."0.1.0"]
-"src/lib.rs:2:2" = "PANIC: denominator is checked by the caller."
-"src/lib.rs:10:10" = """
+"src/lib.rs:18:18" = "PANIC: denominator is checked by the caller."
+"src/lib.rs:26:26" = """
 PANIC:
 - valid: the caller validated the input.
 - bounded: the caller checked the bound.
