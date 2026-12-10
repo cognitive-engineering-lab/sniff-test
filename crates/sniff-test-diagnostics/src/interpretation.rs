@@ -15,7 +15,7 @@ use sniff_test_core::compiler::source::{CachedSourceMap, stable_source_file_id};
 use sniff_test_core::config::{EffectDocMatching, SniffTestConfig};
 use sniff_test_core::effects::{Effect, EffectMetadata};
 use sniff_test_core::namespace::canonical_namespace;
-use sniff_test_core::report::{EffectReportError, trace_selected_workspace};
+use sniff_test_core::report::{EffectReportError, ExplainRecord, trace_selected_workspace};
 use sniff_test_core::report_model::{
     EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedCallee,
     InterpretedFinding, InterpretedFindingKind, InterpretedPath, InterpretedSite,
@@ -36,7 +36,8 @@ use super::report::render_span;
     clippy::too_many_arguments,
     reason = "rustc context and its metadata loader accompany the workspace interpretation inputs"
 )]
-/// Convert core interpretations into findings with source locations.
+/// Convert core interpretations into findings with source locations, and keep
+/// per effect what `--explain` needs to list each traced finding's paths.
 ///
 /// # Errors
 ///
@@ -53,8 +54,7 @@ pub fn interpret_workspace<'tcx>(
     effects: &[Box<dyn Effect + '_>],
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
-    explain: Option<TraceId>,
-) -> Result<Vec<Finding>, EffectReportError> {
+) -> Result<WorkspaceInterpretation, EffectReportError> {
     let roots = report_roots
         .iter()
         .copied()
@@ -100,13 +100,7 @@ pub fn interpret_workspace<'tcx>(
             .collect::<Vec<_>>(),
     )
     .map_err(|error| EffectReportError::new(error.to_string()))?;
-    let sources = SourceResolver {
-        tcx,
-        cache: CachedSourceMap::new(tcx.sess.source_map()),
-        local,
-        local_stable_crate_id,
-        dependencies,
-    };
+    let sources = SourceResolver::new(tcx, local, local_stable_crate_id, dependencies);
 
     // Ask rustc which real files belong to this compilation. A #[path] module
     // may be outside the package directory and still be editable local source.
@@ -130,14 +124,39 @@ pub fn interpret_workspace<'tcx>(
         cli_effects,
         item_effects,
         &crate_names,
-        explain,
         |range| local_files.contains(&range.file) && sources.resolve(Some(range)).0.is_some(),
     )?;
-    Ok(adapt_result(
-        &sources,
-        result,
-        config.analysis.effect_doc_matching,
-    ))
+    Ok(WorkspaceInterpretation {
+        findings: adapt_result(&sources, result.roots, config.analysis.effect_doc_matching),
+        explanations: result.explanations,
+    })
+}
+
+pub struct WorkspaceInterpretation {
+    pub findings: Vec<Finding>,
+    pub explanations: BTreeMap<EffectKey, ExplainRecord>,
+}
+
+/// The finding with trace ID `id` in `record`, with a note per step of every
+/// execution path behind it. `None` when `record` has no such finding.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "rustc context and the unit's facts accompany the explained record"
+)]
+#[must_use]
+pub fn explain_finding(
+    tcx: TyCtxt<'_>,
+    local: &ArtifactFacts,
+    local_stable_crate_id: u64,
+    dependencies: &ArtifactAnalysisGraph,
+    record: &ExplainRecord,
+    id: TraceId,
+    effect: &EffectMetadata,
+    effect_doc_matching: EffectDocMatching,
+) -> Option<Vec<Finding>> {
+    let explained = record.explain(id, effect)?;
+    let sources = SourceResolver::new(tcx, local, local_stable_crate_id, dependencies);
+    Some(adapt_result(&sources, vec![explained], effect_doc_matching))
 }
 
 fn interpretation_root<'tcx>(tcx: TyCtxt<'tcx>, root: ReportRoot<'tcx>) -> InterpretationRoot {
@@ -1689,7 +1708,22 @@ struct SourceResolver<'tcx, 'analysis> {
     dependencies: &'analysis ArtifactAnalysisGraph,
 }
 
-impl SourceResolver<'_, '_> {
+impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
+    fn new(
+        tcx: TyCtxt<'tcx>,
+        local: &'analysis ArtifactFacts,
+        local_stable_crate_id: u64,
+        dependencies: &'analysis ArtifactAnalysisGraph,
+    ) -> Self {
+        Self {
+            tcx,
+            cache: CachedSourceMap::new(tcx.sess.source_map()),
+            local,
+            local_stable_crate_id,
+            dependencies,
+        }
+    }
+
     fn owner(&self, function: FunctionId) -> FindingOwner {
         let stable_crate_id = function.def_path_hash.stable_crate_id();
         if stable_crate_id == self.local_stable_crate_id {

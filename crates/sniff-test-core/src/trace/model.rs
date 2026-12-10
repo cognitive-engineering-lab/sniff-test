@@ -1,4 +1,4 @@
-use rustc_data_structures::fx::{FxHashMap, FxHashSet};
+use rustc_data_structures::fx::FxHashMap;
 
 use crate::effects::obligation::{
     ObligationMarkerUse, TrackedOrigin, TrackedState, TrackedTermination,
@@ -154,8 +154,8 @@ pub struct EffectTrace {
     pub(crate) handled: Vec<HandledTrace>,
     pub(crate) escaped: Vec<(TrackedOrigin, TraceNodeId)>,
     pub(crate) unknown: Vec<UnknownTrace>,
-    /// Arrivals at a node's position after the first, recorded only on request.
-    /// With each node's own parent they form every way the position is reached.
+    /// Arrivals at a node's position after the first. With each node's own
+    /// parent they form every way the position is reached.
     pub(crate) merged_arrivals: FxHashMap<TraceNodeId, Vec<TraceParent>>,
 }
 
@@ -170,39 +170,8 @@ impl EffectTrace {
         self.nodes.iter()
     }
 
-    /// Every simple path to `node`, each from `node` back toward its origin, shortest
-    /// first. A path never revisits a function. `node`'s other arrivals are not
-    /// followed, since each root arrival is a distinct finding; complete only when
-    /// the trace recorded its merged arrivals.
-    pub(crate) fn simple_paths(&self, node: TraceNodeId) -> Vec<Vec<PropagatedSite>> {
-        let end = &self.nodes[node.index()];
-        let Some(first) = end.parent else {
-            return vec![Vec::new()];
-        };
-        let mut paths = Vec::new();
-        let mut on_path = FxHashSet::from_iter([end.function]);
-        let mut hops = Vec::new();
-        // Each frame is a node on the path and the index of its next arrival.
-        let mut frames = Vec::new();
-        self.enter(first, &mut on_path, &mut hops, &mut frames, &mut paths);
-        while let Some((current, next)) = frames.last_mut() {
-            let current = *current;
-            let arrival = self.arrivals(current).nth(*next);
-            *next += 1;
-            if let Some(arrival) = arrival {
-                self.enter(arrival, &mut on_path, &mut hops, &mut frames, &mut paths);
-            } else {
-                frames.pop();
-                hops.pop();
-                on_path.remove(&self.nodes[current.index()].function);
-            }
-        }
-        paths.sort_by_key(Vec::len);
-        paths
-    }
-
     /// The first arrival at `node`'s position, then the merged ones.
-    fn arrivals(&self, node: TraceNodeId) -> impl Iterator<Item = TraceParent> + '_ {
+    pub(crate) fn arrivals(&self, node: TraceNodeId) -> impl Iterator<Item = TraceParent> + '_ {
         self.nodes[node.index()].parent.into_iter().chain(
             self.merged_arrivals
                 .get(&node)
@@ -210,32 +179,6 @@ impl EffectTrace {
                 .flatten()
                 .copied(),
         )
-    }
-
-    fn enter(
-        &self,
-        arrival: TraceParent,
-        on_path: &mut FxHashSet<FunctionId>,
-        hops: &mut Vec<PropagatedSite>,
-        frames: &mut Vec<(TraceNodeId, usize)>,
-        paths: &mut Vec<Vec<PropagatedSite>>,
-    ) {
-        let node = &self.nodes[arrival.node.index()];
-        if !on_path.insert(node.function) {
-            return;
-        }
-        hops.push(PropagatedSite {
-            edge: arrival.edge,
-            target: node.function,
-        });
-        // A path ends at the seed that starts its origin.
-        if node.parent.is_none() {
-            paths.push(hops.clone());
-            hops.pop();
-            on_path.remove(&node.function);
-        } else {
-            frames.push((arrival.node, 0));
-        }
     }
 
     #[must_use]

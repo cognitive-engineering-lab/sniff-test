@@ -7,6 +7,7 @@ use rustc_hir::def_id::{CrateNum, LOCAL_CRATE};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
 use rustc_span::symbol::Symbol;
+use serde::{Deserialize, Serialize};
 
 use crate::artifact::{ArtifactFacts, SourceFileId};
 use crate::artifact_cache::{
@@ -31,11 +32,75 @@ pub struct AnalyzedArtifact {
     pub rustc_version: String,
     pub facts: ArtifactFacts,
     pub dependencies: ArtifactAnalysisGraph,
+    /// Every real source file of the local crate, taken before other crates'
+    /// sources are loaded.
+    pub local_sources: Vec<SourceFileId>,
+}
+
+/// Where a unit's own facts come from.
+#[derive(Clone, Copy, Debug)]
+pub enum LocalFacts<'p> {
+    /// Extract them, and cache them when other crates can load this one.
+    Extract,
+    /// Reuse the facts of the run being replayed when the sources are
+    /// unchanged: from the facts cache, or for a unit it cannot hold, from the
+    /// file that run saved at `saved`. Never write the cache, since a replay
+    /// may extract for a narrowed selection.
+    Replay { saved: Option<&'p Path> },
+}
+
+/// The facts of a unit the facts cache cannot hold, saved by a normal run so
+/// that a replay of the unit need not extract them again.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct SavedLocalFacts {
+    tool_version: String,
+    rustc_version: String,
+    facts: ArtifactFacts,
+}
+
+/// Save `facts` for a later replay of this unit.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be written.
+pub fn save_local_facts(
+    path: &Path,
+    rustc_version: &str,
+    facts: &ArtifactFacts,
+) -> Result<(), String> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "kebab-case")]
+    struct Saved<'a> {
+        tool_version: &'a str,
+        rustc_version: &'a str,
+        facts: &'a ArtifactFacts,
+    }
+    let file = std::fs::File::create(path)
+        .map_err(|error| format!("failed to create {}: {error}", path.display()))?;
+    serde_json::to_writer(
+        std::io::BufWriter::new(file),
+        &Saved {
+            tool_version: env!("CARGO_PKG_VERSION"),
+            rustc_version,
+            facts,
+        },
+    )
+    .map_err(|error| format!("failed to write {}: {error}", path.display()))
+}
+
+fn read_saved_local_facts(
+    path: &Path,
+    expectations: &CacheExpectations<'_>,
+) -> Option<ArtifactFacts> {
+    let file = std::fs::File::open(path).ok()?;
+    let saved: SavedLocalFacts = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
+    (saved.tool_version == expectations.tool_version
+        && saved.rustc_version == expectations.rustc_version)
+        .then_some(saved.facts)
 }
 
 /// Extract and cache one rustc unit. Dependency units produce facts but no report.
-/// A `replay` reuses the unit's own cached facts when its sources are unchanged
-/// and never writes the cache, since it may extract for a narrowed selection.
 #[allow(
     clippy::too_many_arguments,
     reason = "the unit's compiler inputs and analysis mode remain explicit"
@@ -48,10 +113,14 @@ pub fn analyze_artifact<'tcx>(
     effects: &[Box<dyn Effect + '_>],
     report_roots: &[ReportRoot<'tcx>],
     package: &PackageProvenance,
-    replay: bool,
+    local_facts: LocalFacts<'_>,
 ) -> Result<Option<AnalyzedArtifact>, String> {
+    let (replay, saved) = match local_facts {
+        LocalFacts::Extract => (false, None),
+        LocalFacts::Replay { saved } => (true, saved),
+    };
     // Taken before dependency verification loads other crates' sources.
-    let local_sources = replay.then(|| local_source_ids(tcx));
+    let local_sources = local_source_ids(tcx);
     let externs = dependency_inputs(tcx)?;
     let expectations = CacheExpectations {
         tool_version: env!("CARGO_PKG_VERSION"),
@@ -69,8 +138,9 @@ pub fn analyze_artifact<'tcx>(
         ));
     }
     verify_dependency_marker_sources(tcx, &dependencies)?;
-    let cached = local_sources
-        .and_then(|sources| cached_local_facts(tcx, cache_dir, &expectations, &sources));
+    let cached = replay
+        .then(|| cached_local_facts(tcx, cache_dir, saved, &expectations, &local_sources))
+        .flatten();
     let facts = if let Some(facts) = cached {
         facts
     } else {
@@ -118,6 +188,7 @@ pub fn analyze_artifact<'tcx>(
         rustc_version: rustc_version.to_owned(),
         facts,
         dependencies,
+        local_sources,
     }))
 }
 
@@ -150,21 +221,25 @@ fn local_source_ids(tcx: TyCtxt<'_>) -> Vec<SourceFileId> {
 /// This unit's facts from an earlier run, if all `local_sources` are
 /// unchanged; the SVH ignores comments, so source markers alone could differ.
 /// A library extracts without report roots in either scope, and its cached
-/// effects cover every effect that run selected.
+/// effects cover every effect that run selected. Any other unit's facts come
+/// from the file that run saved, if any; they cover that run's roots and
+/// effects, a superset of a replay's.
 fn cached_local_facts(
     tcx: TyCtxt<'_>,
     cache_dir: &Path,
+    saved: Option<&Path>,
     expectations: &CacheExpectations<'_>,
     local_sources: &[SourceFileId],
 ) -> Option<ArtifactFacts> {
-    if !has_loadable_crate_output(tcx.crate_types()) {
-        return None;
-    }
-    let id = rustc_artifact_id(tcx, LOCAL_CRATE);
-    let cache =
-        ArtifactAnalysisCache::read(&artifact_cache_path(cache_dir, &id), expectations).ok()?;
-    let cached = cache
-        .facts
+    let facts = if has_loadable_crate_output(tcx.crate_types()) {
+        let id = rustc_artifact_id(tcx, LOCAL_CRATE);
+        ArtifactAnalysisCache::read(&artifact_cache_path(cache_dir, &id), expectations)
+            .ok()?
+            .facts
+    } else {
+        read_saved_local_facts(saved?, expectations)?
+    };
+    let cached = facts
         .source_files
         .iter()
         .map(|source| &source.id)
@@ -172,7 +247,7 @@ fn cached_local_facts(
     local_sources
         .iter()
         .all(|source| cached.contains(source))
-        .then_some(cache.facts)
+        .then_some(facts)
 }
 
 fn local_cache_artifact_info(

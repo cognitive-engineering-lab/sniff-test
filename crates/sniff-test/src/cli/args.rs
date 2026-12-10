@@ -253,6 +253,9 @@ pub struct SniffTestArgs {
     /// Directory where workspace units record their invocations and trace IDs.
     #[serde(default)]
     pub(crate) explain_index_dir: Option<PathBuf>,
+    /// What the replayed unit's recorded run saved for explaining its traces.
+    #[serde(default)]
+    pub(crate) explain_records: Option<PathBuf>,
     /// CLI source-crate selection; an empty list leaves the manifest in force.
     #[serde(default)]
     pub(crate) source_crates: Vec<String>,

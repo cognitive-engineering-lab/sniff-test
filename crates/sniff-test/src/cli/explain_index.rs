@@ -1,13 +1,21 @@
 //! What a normal run records about each workspace unit, so `--explain` can
 //! replay only the unit that reported a trace ID instead of the whole workspace.
+//!
+//! Each unit's record names a directory of what explaining its traces needs:
+//! per effect, the paths behind every traced finding, and for a unit the
+//! facts cache cannot hold, the unit's own facts. A replay that finds them
+//! current lists paths without analyzing the unit again.
 
-use std::collections::BTreeMap;
-use std::io::Write;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use sniff_test_core::artifact::{EffectKey, SourceFileId};
+use sniff_test_core::artifact_cache::RustcArtifactId;
+use sniff_test_core::report::ExplainRecord;
 
 use super::args::{ExplainTarget, SniffTestArgs};
 use super::plugin::{SNIFF_TEST_ARGS_ENV, SNIFF_TEST_RUN_ID_ENV};
@@ -25,6 +33,9 @@ pub(crate) struct ExplainUnit {
     env: BTreeMap<String, String>,
     args: SniffTestArgs,
     traces: BTreeMap<String, ExplainTarget>,
+    /// Directory of what this run saved for explaining its traces.
+    #[serde(default)]
+    records: Option<PathBuf>,
 }
 
 impl ExplainUnit {
@@ -34,6 +45,7 @@ impl ExplainUnit {
         env_names: impl IntoIterator<Item = String>,
         args: &SniffTestArgs,
         traces: BTreeMap<String, ExplainTarget>,
+        records: PathBuf,
     ) -> Result<Self> {
         let mut env = std::env::vars()
             .filter(|(name, _)| {
@@ -52,6 +64,7 @@ impl ExplainUnit {
         args.explain = None;
         args.explain_match_marker = None;
         args.explain_target = None;
+        args.explain_records = None;
         Ok(Self {
             tool: TOOL_STAMP.to_owned(),
             cwd: std::env::current_dir().context("failed to read the working directory")?,
@@ -59,10 +72,12 @@ impl ExplainUnit {
             env,
             args,
             traces,
+            records: Some(records),
         })
     }
 
-    /// Replace this unit's previous record. `key` identifies the unit across runs.
+    /// Replace this unit's previous record, then remove what earlier runs
+    /// saved for it. `key` identifies the unit across runs.
     pub(crate) fn write(&self, dir: &Path, key: u64) -> Result<()> {
         std::fs::create_dir_all(dir)
             .with_context(|| format!("failed to create {}", dir.display()))?;
@@ -72,7 +87,17 @@ impl ExplainUnit {
         std::fs::write(&temporary, source)
             .with_context(|| format!("failed to write {}", temporary.display()))?;
         std::fs::rename(&temporary, &path)
-            .with_context(|| format!("failed to write {}", path.display()))
+            .with_context(|| format!("failed to write {}", path.display()))?;
+        let prefix = format!("{key:016x}-");
+        for entry in std::fs::read_dir(dir)?.filter_map(Result::ok) {
+            let stale = entry.file_name().to_str().is_some_and(|name| {
+                name.starts_with(&prefix) && Some(entry.path()) != self.records
+            });
+            if stale {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+        Ok(())
     }
 
     /// The most recently recorded unit that reported `id` with this tool build.
@@ -105,6 +130,7 @@ impl ExplainUnit {
             .clone_from(&explain.explain_match_marker);
         args.explain_target = Some(target);
         args.explain_index_dir = None;
+        args.explain_records.clone_from(&self.records);
         let mut command = Command::new(driver);
         command
             .arg("rustc")
@@ -116,6 +142,66 @@ impl ExplainUnit {
                 serde_json::to_string(&args).context("failed to encode driver arguments")?,
             );
         Ok(command)
+    }
+}
+
+/// Where one run saves what explaining unit `key`'s traces needs.
+pub(crate) fn records_dir(dir: &Path, key: u64, run: &str) -> PathBuf {
+    dir.join(format!("{key:016x}-{run}"))
+}
+
+/// A unit's own facts, saved when the facts cache cannot hold them.
+pub(crate) fn saved_facts_path(records: &Path) -> PathBuf {
+    records.join("facts.json")
+}
+
+/// One effect's explain record with what it was derived from.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) struct SavedExplainRecord {
+    /// The unit's source files and direct dependency artifacts; paths are
+    /// current only while both are unchanged.
+    sources: BTreeSet<SourceFileId>,
+    dependencies: BTreeSet<RustcArtifactId>,
+    record: ExplainRecord,
+}
+
+impl SavedExplainRecord {
+    pub(crate) fn new(
+        sources: BTreeSet<SourceFileId>,
+        dependencies: BTreeSet<RustcArtifactId>,
+        record: ExplainRecord,
+    ) -> Self {
+        Self {
+            sources,
+            dependencies,
+            record,
+        }
+    }
+
+    fn path(records: &Path, effect: &EffectKey) -> PathBuf {
+        records.join(format!("{}.json", effect.as_str()))
+    }
+
+    pub(crate) fn write(&self, records: &Path, effect: &EffectKey) -> Result<()> {
+        let path = Self::path(records, effect);
+        let file = std::fs::File::create(&path)
+            .with_context(|| format!("failed to create {}", path.display()))?;
+        serde_json::to_writer(BufWriter::new(file), self)
+            .with_context(|| format!("failed to write {}", path.display()))
+    }
+
+    /// `effect`'s record if it was derived from the current sources and
+    /// dependencies.
+    pub(crate) fn read_current(
+        records: &Path,
+        effect: &EffectKey,
+        sources: &BTreeSet<SourceFileId>,
+        dependencies: &BTreeSet<RustcArtifactId>,
+    ) -> Option<ExplainRecord> {
+        let file = std::fs::File::open(Self::path(records, effect)).ok()?;
+        let saved: Self = serde_json::from_reader(BufReader::new(file)).ok()?;
+        (&saved.sources == sources && &saved.dependencies == dependencies).then_some(saved.record)
     }
 }
 

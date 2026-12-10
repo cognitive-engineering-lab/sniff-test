@@ -25,34 +25,16 @@ use super::{
     UnknownTrace,
 };
 
-/// Propagation options. Arrivals that share origin, function, state, and
-/// diagnostic sites are always merged.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct TraceMode {
-    /// Remember every merged arrival so all simple execution paths can be
-    /// listed afterwards. Identical seeds then start once, even at a root.
-    pub record_merged_arrivals: bool,
-}
-
 /// Propagate one effect along the routes discovered from the report roots.
+/// Arrivals that share origin, function, state, and diagnostic sites are
+/// merged; every merged arrival is remembered so all simple execution paths
+/// can be listed afterwards.
 #[must_use]
 pub fn trace_effect(
     graph: &InvocationGraph,
     tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
     effect: &EffectKey,
     routes: &RootRoutes<'_>,
-) -> EffectTrace {
-    trace_effect_with(graph, tracked, effect, routes, TraceMode::default())
-}
-
-/// Propagate one effect with explicit options.
-#[must_use]
-pub fn trace_effect_with(
-    graph: &InvocationGraph,
-    tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
-    effect: &EffectKey,
-    routes: &RootRoutes<'_>,
-    mode: TraceMode,
 ) -> EffectTrace {
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
     let start = measure.then(std::time::Instant::now);
@@ -61,7 +43,6 @@ pub fn trace_effect_with(
         tracked,
         effect,
         routes,
-        mode,
         trace: EffectTrace::default(),
         queue: VecDeque::new(),
         seen: FxHashMap::default(),
@@ -73,10 +54,17 @@ pub fn trace_effect_with(
     }
     if let Some(start) = start {
         eprintln!(
-            "sniff-propagation {} {} {}",
+            "sniff-propagation {} {} {} {} {}",
             start.elapsed().as_nanos(),
             tracer.trace.expanded_hops,
-            tracer.trace.nodes.len()
+            tracer.trace.nodes.len(),
+            tracer.trace.merged_arrivals.len(),
+            tracer
+                .trace
+                .merged_arrivals
+                .values()
+                .map(Vec::len)
+                .sum::<usize>()
         );
     }
     tracer.trace
@@ -169,7 +157,6 @@ struct Tracer<'t, 'e, 'a, 'c> {
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
     effect: &'t EffectKey,
     routes: &'t RootRoutes<'t>,
-    mode: TraceMode,
     trace: EffectTrace,
     queue: VecDeque<TraceNodeId>,
     /// The first node created at each position.
@@ -466,18 +453,16 @@ impl Tracer<'_, '_, '_, '_> {
                 true
             }
             Entry::Occupied(entry) => {
-                if self.mode.record_merged_arrivals {
-                    let Some(parent) = parent else {
-                        // Contract variants sharing an ID seed identical
-                        // positions; start each once so every path is listed once.
-                        return;
-                    };
-                    self.trace
-                        .merged_arrivals
-                        .entry(*entry.get())
-                        .or_default()
-                        .push(parent);
-                }
+                let Some(parent) = parent else {
+                    // Contract variants sharing an ID seed identical
+                    // positions; start each once so every path is listed once.
+                    return;
+                };
+                self.trace
+                    .merged_arrivals
+                    .entry(*entry.get())
+                    .or_default()
+                    .push(parent);
                 false
             }
         };

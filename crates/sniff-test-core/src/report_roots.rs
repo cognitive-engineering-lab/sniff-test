@@ -10,7 +10,7 @@ use std::ops::Range;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_middle::ty::{Instance, TyCtxt};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::{AnalysisConfig, ReportRootSet};
 use crate::namespace::canonical_namespace;
@@ -83,7 +83,7 @@ impl<'tcx> ReportRoot<'tcx> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReportRootKind {
     Concrete,
