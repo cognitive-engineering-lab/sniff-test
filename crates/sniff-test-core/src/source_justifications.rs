@@ -2,17 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use rustc_span::source_map::SourceMap;
-
 use crate::artifact::{
     AnnotationFact, AnnotationFactKind, AnnotationProbingFact, AnnotationRole,
     AnnotationSatisfactionFact, AnnotationTargetFact, ArtifactFacts, EffectKey, MarkerId,
-    SourceFileFact, SourceFileId, SourceRangeFact,
+    SourceFileId, SourceRangeFact,
 };
-use crate::compiler::source::CachedSourceMap;
 use crate::contracts::SourceContractSelector;
 use crate::source_markers::OverrideJustifications;
-use crate::source_overrides::{ContractSourceArtifact, SourceOverrideError, describe_selector};
+use crate::source_overrides::{SourceOverrideError, describe_selector};
 
 #[derive(Default)]
 pub(crate) struct SourceJustificationOverrides {
@@ -28,57 +25,53 @@ struct SourceJustification {
 }
 
 impl SourceJustificationOverrides {
-    pub(crate) fn resolve(
-        source_map: &SourceMap,
-        entries: Vec<(SourceContractSelector, OverrideJustifications)>,
-        artifacts: &[ContractSourceArtifact<'_>],
-    ) -> Result<Self, SourceOverrideError> {
-        let sources = CachedSourceMap::new(source_map);
-        let mut index = Self::default();
-        for (selector, markers) in entries {
-            for (owner, source) in matching_sources(&selector, artifacts)? {
-                let range = selected_lines(source_map, &sources, source, &selector)?;
-                let entries = index
-                    .by_crate
-                    .entry(owner)
-                    .or_default()
-                    .entry(source.id.clone())
-                    .or_default();
-                for (effect, parsed) in &markers {
-                    if entries.iter().any(|entry| {
-                        entry.effect == *effect
-                            && entry.range.byte_start < range.byte_end
-                            && range.byte_start < entry.range.byte_end
-                    }) {
-                        return Err(SourceOverrideError::new(format!(
-                            "overlapping justification overrides for {} at {}",
-                            effect.as_str(),
-                            describe_selector(&selector)
-                        )));
-                    }
-                    entries.push(SourceJustification {
-                        justification_count: parsed.justification_count,
-                        identity: format!(
-                            "source-justification|{owner:016x}|{}|{}",
-                            describe_selector(&selector),
-                            effect.as_str()
-                        ),
-                        range: range.clone(),
-                        effect: effect.clone(),
-                        satisfactions: parsed
-                            .satisfactions
-                            .iter()
-                            .map(|satisfaction| AnnotationSatisfactionFact {
-                                requirement: satisfaction.requirement.clone(),
-                                reason: satisfaction.reason.clone(),
-                                structural_path: satisfaction.path.clone(),
-                            })
-                            .collect(),
-                    });
-                }
+    /// Records one entry's justifications for the selected lines of one crate's source.
+    pub(crate) fn insert(
+        &mut self,
+        owner: u64,
+        selector: &SourceContractSelector,
+        range: SourceRangeFact,
+        markers: &OverrideJustifications,
+    ) -> Result<(), SourceOverrideError> {
+        let entries = self
+            .by_crate
+            .entry(owner)
+            .or_default()
+            .entry(range.file.clone())
+            .or_default();
+        for (effect, parsed) in markers {
+            if entries.iter().any(|entry| {
+                entry.effect == *effect
+                    && entry.range.byte_start < range.byte_end
+                    && range.byte_start < entry.range.byte_end
+            }) {
+                return Err(SourceOverrideError::new(format!(
+                    "overlapping justification overrides for {} at {}",
+                    effect.as_str(),
+                    describe_selector(selector)
+                )));
             }
+            entries.push(SourceJustification {
+                justification_count: parsed.justification_count,
+                identity: format!(
+                    "source-justification|{owner:016x}|{}|{}",
+                    describe_selector(selector),
+                    effect.as_str()
+                ),
+                range: range.clone(),
+                effect: effect.clone(),
+                satisfactions: parsed
+                    .satisfactions
+                    .iter()
+                    .map(|satisfaction| AnnotationSatisfactionFact {
+                        requirement: satisfaction.requirement.clone(),
+                        reason: satisfaction.reason.clone(),
+                        structural_path: satisfaction.path.clone(),
+                    })
+                    .collect(),
+            });
         }
-        Ok(index)
+        Ok(())
     }
 
     /// Looks up each call/effect in the small per-file override index.
@@ -152,21 +145,18 @@ impl SourceJustificationOverrides {
         Ok(())
     }
 
-    fn at(
-        &self,
+    fn at<'a>(
+        &'a self,
         owner: u64,
-        range: Option<&SourceRangeFact>,
-    ) -> impl Iterator<Item = &SourceJustification> {
-        range.into_iter().flat_map(move |range| {
-            self.by_crate
-                .get(&owner)
-                .and_then(|files| files.get(&range.file))
-                .into_iter()
-                .flatten()
-                .filter(move |entry| {
-                    (entry.range.byte_start..entry.range.byte_end).contains(&range.byte_start)
-                })
-        })
+        range: &SourceRangeFact,
+    ) -> impl Iterator<Item = &'a SourceJustification> + use<'a> {
+        let start = range.byte_start;
+        self.by_crate
+            .get(&owner)
+            .and_then(|files| files.get(&range.file))
+            .into_iter()
+            .flatten()
+            .filter(move |entry| (entry.range.byte_start..entry.range.byte_end).contains(&start))
     }
 
     /// Keep only the first matching anchor for each effect. A method-specific
@@ -178,92 +168,12 @@ impl SourceJustificationOverrides {
     ) -> Vec<&'a SourceJustification> {
         let mut selected = BTreeMap::new();
         for anchor in anchors {
-            for entry in self.at(owner, Some(anchor)) {
+            for entry in self.at(owner, anchor) {
                 selected.entry(&entry.effect).or_insert(entry);
             }
         }
         selected.into_values().collect()
     }
-}
-
-fn matching_sources<'a>(
-    selector: &SourceContractSelector,
-    artifacts: &[ContractSourceArtifact<'a>],
-) -> Result<Vec<(u64, &'a SourceFileFact)>, SourceOverrideError> {
-    let matching = artifacts
-        .iter()
-        .filter(|artifact| artifact.crate_name == selector.crate_name())
-        .collect::<Vec<_>>();
-    if matching
-        .iter()
-        .any(|artifact| artifact.package_version.is_none())
-    {
-        return Err(SourceOverrideError::new(format!(
-            "cannot resolve justification override {} because the matching crate's package version is unavailable",
-            describe_selector(selector)
-        )));
-    }
-    let sources = matching
-        .into_iter()
-        .filter(|artifact| artifact.package_version == Some(selector.version()))
-        .flat_map(|artifact| {
-            artifact
-                .facts
-                .source_files
-                .iter()
-                .map(move |source| (artifact.stable_crate_id, source))
-        })
-        .filter(|(_, source)| source.logical_path.as_deref() == Some(selector.path()))
-        .collect::<Vec<_>>();
-    if let Some(first) = sources.first()
-        && sources.iter().any(|(_, source)| {
-            source.content_hash != first.1.content_hash || source.byte_len != first.1.byte_len
-        })
-    {
-        return Err(SourceOverrideError::new(format!(
-            "justification override {} matched different source contents",
-            describe_selector(selector)
-        )));
-    }
-    Ok(sources
-        .into_iter()
-        .map(|(owner, source)| ((owner, &source.id), (owner, source)))
-        .collect::<BTreeMap<_, _>>()
-        .into_values()
-        .collect())
-}
-
-fn selected_lines(
-    source_map: &SourceMap,
-    sources: &CachedSourceMap<'_>,
-    source: &SourceFileFact,
-    selector: &SourceContractSelector,
-) -> Result<SourceRangeFact, SourceOverrideError> {
-    let point = SourceRangeFact {
-        file: source.id.clone(),
-        byte_start: 0,
-        byte_end: 0,
-    };
-    let span = sources.span(source, &point).map_err(|error| {
-        SourceOverrideError::new(format!(
-            "cannot resolve justification override {}: {error}",
-            describe_selector(selector)
-        ))
-    })?;
-    let file = source_map.lookup_source_file(span.lo());
-    let start = usize::try_from(selector.start_line() - 1).expect("source line fits usize");
-    let end = usize::try_from(selector.end_line() - 1).expect("source line fits usize");
-    if file.get_line(start).is_none() || file.get_line(end).is_none() {
-        return Err(SourceOverrideError::new(format!(
-            "justification override {} is outside the source file",
-            describe_selector(selector)
-        )));
-    }
-    Ok(SourceRangeFact {
-        file: source.id.clone(),
-        byte_start: u64::from((file.line_bounds(start).start - file.start_pos).0),
-        byte_end: u64::from((file.line_bounds(end).end - file.start_pos).0),
-    })
 }
 
 #[cfg(test)]
@@ -274,8 +184,12 @@ mod tests {
         FunctionFactProvenance, FunctionId, StableDefPathHash, UnverifiedMarkerProbeFact,
         UnverifiedMarkerProbeReason,
     };
+    use crate::artifact::SourceFileFact;
     use crate::compiler::source::stable_source_file_id;
-    use rustc_span::source_map::FilePathMapping;
+    use crate::source_overrides::{
+        ContractSourceArtifact, resolve_source_overrides_for_artifacts,
+    };
+    use rustc_span::source_map::{FilePathMapping, SourceMap};
 
     fn with_source(check: impl FnOnce(&SourceMap, &SourceFileFact)) {
         rustc_span::create_default_session_globals_then(|| {
@@ -295,14 +209,28 @@ mod tests {
         });
     }
 
-    fn configured(location: &str, text: &str) -> (SourceContractSelector, OverrideJustifications) {
-        let effects = crate::effects::selected_effects(&crate::effects::EffectSelection::default());
+    fn configured(location: &str, text: &str) -> (SourceContractSelector, String) {
         (
             SourceContractSelector::parse("sample", "1.2.3", location).unwrap(),
-            crate::source_markers::override_justifications(text, &effects)
-                .unwrap()
-                .unwrap(),
+            text.to_owned(),
         )
+    }
+
+    fn resolve(
+        map: &SourceMap,
+        entries: Vec<(SourceContractSelector, String)>,
+        artifacts: &[ContractSourceArtifact<'_>],
+    ) -> Result<SourceJustificationOverrides, SourceOverrideError> {
+        let effects = crate::effects::selected_effects(&crate::effects::EffectSelection::default());
+        resolve_source_overrides_for_artifacts(
+            map,
+            entries
+                .iter()
+                .map(|(selector, text)| (selector, text.as_str())),
+            artifacts,
+            &effects,
+        )
+        .map(|resolved| resolved.justifications)
     }
 
     fn effect_body(source: &SourceFileFact, crate_id: u64) -> FunctionFact {
@@ -357,7 +285,7 @@ mod tests {
             let facts = ArtifactFacts::new(vec![body], vec![source.clone()]);
             let serialized = serde_json::to_string(&facts).unwrap();
             let mut facts: ArtifactFacts = serde_json::from_str(&serialized).unwrap();
-            let index = SourceJustificationOverrides::resolve(
+            let index = resolve(
                 map,
                 vec![
                     configured("src/lib.rs:2:2", "PANIC: broad"),
@@ -394,7 +322,7 @@ mod tests {
                 });
             let mut facts = ArtifactFacts::new(vec![body], vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let index = SourceJustificationOverrides::resolve(
+            let index = resolve(
                 map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
@@ -424,7 +352,7 @@ mod tests {
             let selected_facts =
                 ArtifactFacts::new(vec![selected.clone()], vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &selected_facts);
-            let index = SourceJustificationOverrides::resolve(
+            let index = resolve(
                 map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
@@ -451,7 +379,7 @@ mod tests {
         with_source(|map, source| {
             let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let index = SourceJustificationOverrides::resolve(
+            let index = resolve(
                 map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
@@ -462,11 +390,10 @@ mod tests {
                 byte_start: start,
                 byte_end: start + 1,
             };
-            assert_eq!(index.at(1, Some(&range(6))).count(), 1);
-            assert_eq!(index.at(1, Some(&range(15))).count(), 0);
-            assert_eq!(index.at(1, Some(&range(0))).count(), 0);
-            assert_eq!(index.at(1, None).count(), 0);
-            let entry = index.at(1, Some(&range(6))).next().unwrap();
+            assert_eq!(index.at(1, &range(6)).count(), 1);
+            assert_eq!(index.at(1, &range(15)).count(), 0);
+            assert_eq!(index.at(1, &range(0)).count(), 0);
+            let entry = index.at(1, &range(6)).next().unwrap();
             assert_eq!(entry.range.byte_start, 6);
         });
     }
@@ -481,7 +408,7 @@ mod tests {
                 ("sample", Some("1.2.3"), "src/unloaded.rs"),
             ] {
                 let artifact = ContractSourceArtifact::new(1, name, version, &facts);
-                let index = SourceJustificationOverrides::resolve(
+                let index = resolve(
                     map,
                     vec![configured(&format!("{path}:2:2"), "PANIC: inspected")],
                     &[artifact],
@@ -490,7 +417,7 @@ mod tests {
                 assert!(index.by_crate.is_empty());
             }
             let artifact = ContractSourceArtifact::new(1, "sample", None, &facts);
-            let error = SourceJustificationOverrides::resolve(
+            let error = resolve(
                 map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
@@ -506,7 +433,7 @@ mod tests {
         with_source(|map, source| {
             let mut facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let error = SourceJustificationOverrides::resolve(
+            let error = resolve(
                 map,
                 vec![configured("src/lib.rs:2:99", "PANIC: inspected")],
                 &[artifact],
@@ -514,7 +441,7 @@ mod tests {
             .err()
             .unwrap();
             assert!(error.to_string().contains("outside the source file"));
-            let error = SourceJustificationOverrides::resolve(
+            let error = resolve(
                 map,
                 vec![
                     configured("src/lib.rs:1:2", "PANIC: inspected"),
@@ -529,7 +456,7 @@ mod tests {
                     .to_string()
                     .contains("overlapping justification overrides")
             );
-            let index = SourceJustificationOverrides::resolve(
+            let index = resolve(
                 map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
@@ -548,7 +475,7 @@ mod tests {
             stale.content_hash = String::from("stale");
             let facts = ArtifactFacts::new(Vec::new(), vec![stale]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let error = SourceJustificationOverrides::resolve(
+            let error = resolve(
                 map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
@@ -560,7 +487,7 @@ mod tests {
             let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let fresh_map = SourceMap::new(FilePathMapping::empty());
-            let error = SourceJustificationOverrides::resolve(
+            let error = resolve(
                 &fresh_map,
                 vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],

@@ -4,14 +4,16 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use rustc_middle::ty::TyCtxt;
+use rustc_span::source_map::SourceMap;
 
 use crate::artifact::{
     ArtifactFacts, DefinitionSourceFact, SourceFileFact, SourceRangeFact, StableDefPathHash,
 };
-use crate::compiler::source::CachedSourceMap;
+use crate::compiler::source::{CachedSourceError, CachedSourceMap};
 use crate::contracts::{ContractDocOverrides, SourceContractSelector};
 use crate::effects::EffectMetadata;
 use crate::source_justifications::SourceJustificationOverrides;
+use crate::source_markers::override_justifications;
 use crate::workspace::ArtifactAnalysisGraph;
 
 /// Crate/version provenance paired with the policy-neutral facts it owns.
@@ -38,38 +40,6 @@ pub fn resolve_source_overrides(
     dependencies: &ArtifactAnalysisGraph,
     effects: &[EffectMetadata],
 ) -> Result<ResolvedSourceOverrides, SourceOverrideError> {
-    let mut contracts = BTreeMap::new();
-    let mut markers = Vec::new();
-    for (selector, text) in overrides.source_entries() {
-        let parsed =
-            crate::source_markers::override_justifications(text, effects).map_err(|message| {
-                SourceOverrideError::new(format!(
-                    "source override {}: {message}",
-                    describe_selector(selector)
-                ))
-            })?;
-        if let Some(parsed) = parsed {
-            markers.push((selector.clone(), parsed));
-        } else {
-            contracts.insert(selector.clone(), text.to_owned());
-        }
-    }
-    let contracts = ContractDocOverrides::with_source_entries(Vec::new(), contracts)
-        .expect("no namespace globs");
-    let contracts = resolve_source_contract_overrides(tcx, &contracts, local, dependencies)?;
-    let artifacts = source_artifacts(local, dependencies);
-    let justifications =
-        SourceJustificationOverrides::resolve(tcx.sess.source_map(), markers, &artifacts)?;
-    Ok(ResolvedSourceOverrides {
-        contracts,
-        justifications,
-    })
-}
-
-fn source_artifacts<'a>(
-    local: ContractSourceArtifact<'a>,
-    dependencies: &'a ArtifactAnalysisGraph,
-) -> Vec<ContractSourceArtifact<'a>> {
     let mut artifacts = vec![local];
     artifacts.extend(dependencies.artifacts().map(|dependency| {
         ContractSourceArtifact::new(
@@ -79,7 +49,44 @@ fn source_artifacts<'a>(
             &dependency.facts,
         )
     }));
-    artifacts
+    resolve_source_overrides_for_artifacts(
+        tcx.sess.source_map(),
+        overrides.source_entries(),
+        &artifacts,
+        effects,
+    )
+}
+
+/// Every `[overrides.crates]` source entry selects its source files the same
+/// way; the entry's text then decides whether it carries justifications for
+/// the selected lines or a contract for the definition starting there.
+pub(crate) fn resolve_source_overrides_for_artifacts<'e>(
+    source_map: &SourceMap,
+    entries: impl IntoIterator<Item = (&'e SourceContractSelector, &'e str)>,
+    artifacts: &[ContractSourceArtifact<'_>],
+    effects: &[EffectMetadata],
+) -> Result<ResolvedSourceOverrides, SourceOverrideError> {
+    let sources = CachedSourceMap::new(source_map);
+    let mut resolved = ResolvedSourceOverrides::default();
+    for (selector, text) in entries {
+        let selected = selected_sources(selector, artifacts)?;
+        let justifications = override_justifications(text, effects)
+            .map_err(|message| selector_error(selector, format!(": {message}")))?;
+        if let Some(justifications) = justifications {
+            for (artifact, source) in selected {
+                let range = selected_lines(source_map, &sources, source, selector)?;
+                resolved.justifications.insert(
+                    artifact.stable_crate_id,
+                    selector,
+                    range,
+                    &justifications,
+                )?;
+            }
+        } else {
+            insert_contract(&mut resolved.contracts, &sources, selector, text, &selected)?;
+        }
+    }
+    Ok(resolved)
 }
 
 impl<'a> ContractSourceArtifact<'a> {
@@ -119,164 +126,157 @@ impl ResolvedSourceContractOverride {
     }
 }
 
-/// Resolves source selectors across the local artifact and every loaded dependency.
-pub fn resolve_source_contract_overrides(
-    tcx: TyCtxt<'_>,
-    overrides: &ContractDocOverrides,
-    local: ContractSourceArtifact<'_>,
-    dependencies: &ArtifactAnalysisGraph,
-) -> Result<BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>, SourceOverrideError> {
-    let mut artifacts = Vec::with_capacity(dependencies.artifacts().count() + 1);
-    artifacts.push(local);
-    artifacts.extend(dependencies.artifacts().map(|dependency| {
-        ContractSourceArtifact::new(
-            dependency.artifact.id.stable_crate_id,
-            &dependency.artifact.crate_name,
-            dependency.artifact.package_version.as_deref(),
-            &dependency.facts,
-        )
-    }));
-    let sources = CachedSourceMap::new(tcx.sess.source_map());
-    for artifact in &artifacts {
-        for source in &artifact.facts.source_files {
-            let selected = overrides.source_entries().any(|(selector, _)| {
-                selector.crate_name() == artifact.crate_name
-                    && Some(selector.version()) == artifact.package_version
-                    && source.logical_path.as_deref() == Some(selector.path())
-            });
-            if !selected {
-                continue;
-            }
-            let range = SourceRangeFact {
-                file: source.id.clone(),
-                byte_start: 0,
-                byte_end: 0,
-            };
-            if let Err(error) = sources.span(source, &range)
-                && !error.is_absent_from_disk()
-            {
-                return Err(SourceOverrideError::new(format!(
-                    "cannot resolve source override for `{}`: {error}",
-                    source
-                        .logical_path
-                        .as_deref()
-                        .expect("selected source path")
-                )));
-            }
-        }
-    }
-    resolve_source_contract_overrides_for_artifacts(overrides, &artifacts)
-}
+type SelectedSource<'a> = (ContractSourceArtifact<'a>, &'a SourceFileFact);
 
-pub(crate) fn resolve_source_contract_overrides_for_artifacts(
-    overrides: &ContractDocOverrides,
-    artifacts: &[ContractSourceArtifact<'_>],
-) -> Result<BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>, SourceOverrideError> {
-    let mut resolved = BTreeMap::<StableDefPathHash, ResolvedSourceContractOverride>::new();
-    for (selector, markdown) in overrides.source_entries() {
-        let candidates = candidates_for_source_override(selector, artifacts)?;
-        for candidate in candidates {
-            if let Some(previous) = resolved.get(&candidate.definition.definition) {
-                return Err(SourceOverrideError::new(format!(
-                    "overlapping source overrides {} and {} both match `{}`",
-                    describe_selector(&previous.selector),
-                    describe_selector(selector),
-                    candidate.definition.display_path
-                )));
-            }
-            resolved.insert(
-                candidate.definition.definition,
-                ResolvedSourceContractOverride {
-                    selector: selector.clone(),
-                    markdown: markdown.to_owned(),
-                    source_range: candidate.definition.source_range.clone(),
-                },
-            );
-        }
-    }
-    Ok(resolved)
-}
-
-fn candidates_for_source_override<'facts>(
+/// The selector's file in every artifact of the selected crate version. One
+/// logical path must name the same contents everywhere it is selected.
+fn selected_sources<'a>(
     selector: &SourceContractSelector,
-    artifacts: &[ContractSourceArtifact<'facts>],
-) -> Result<Vec<DefinitionCandidate<'facts>>, SourceOverrideError> {
-    let matching_crates = artifacts
+    artifacts: &[ContractSourceArtifact<'a>],
+) -> Result<Vec<SelectedSource<'a>>, SourceOverrideError> {
+    let crates = artifacts
         .iter()
-        .copied()
         .filter(|artifact| artifact.crate_name == selector.crate_name())
         .collect::<Vec<_>>();
-    if matching_crates.is_empty() {
-        return Ok(Vec::new());
-    }
-    if matching_crates
-        .iter()
-        .any(|artifact| artifact.package_version.is_none())
-    {
+    if crates.iter().any(|artifact| artifact.package_version.is_none()) {
         return Err(SourceOverrideError::new(format!(
             "cannot resolve source override {} because the matching crate's package version is unavailable",
             describe_selector(selector)
         )));
     }
-    let matching_artifacts = matching_crates
+    let mut selected = BTreeMap::new();
+    for artifact in crates
         .into_iter()
         .filter(|artifact| artifact.package_version == Some(selector.version()))
-        .collect::<Vec<_>>();
-    if matching_artifacts.is_empty() {
-        return Ok(Vec::new());
+    {
+        for source in &artifact.facts.source_files {
+            if source.logical_path.as_deref() == Some(selector.path()) {
+                selected.insert((artifact.stable_crate_id, &source.id), (*artifact, source));
+            }
+        }
     }
+    let selected = selected.into_values().collect::<Vec<_>>();
+    if let Some((_, first)) = selected.first()
+        && selected.iter().any(|(_, source)| {
+            source.content_hash != first.content_hash || source.byte_len != first.byte_len
+        })
+    {
+        return Err(selector_error(selector, " matched different source contents"));
+    }
+    Ok(selected)
+}
 
-    let mut path_sources = matching_artifacts.iter().flat_map(|artifact| {
-        artifact
-            .facts
-            .source_files
-            .iter()
-            .filter(|source| source.logical_path.as_deref() == Some(selector.path()))
-    });
-    let Some(first_source) = path_sources.next() else {
-        return Ok(Vec::new());
-    };
-    if path_sources.any(|source| {
-        source.content_hash != first_source.content_hash || source.byte_len != first_source.byte_len
-    }) {
-        return Err(SourceOverrideError::new(format!(
-            "source override {} matched different source contents",
+fn source_start(
+    sources: &CachedSourceMap<'_>,
+    source: &SourceFileFact,
+) -> Result<rustc_span::Span, CachedSourceError> {
+    sources.span(
+        source,
+        &SourceRangeFact {
+            file: source.id.clone(),
+            byte_start: 0,
+            byte_end: 0,
+        },
+    )
+}
+
+fn selected_lines(
+    source_map: &SourceMap,
+    sources: &CachedSourceMap<'_>,
+    source: &SourceFileFact,
+    selector: &SourceContractSelector,
+) -> Result<SourceRangeFact, SourceOverrideError> {
+    let span = source_start(sources, source).map_err(|error| {
+        SourceOverrideError::new(format!(
+            "cannot resolve source override {}: {error}",
             describe_selector(selector)
-        )));
+        ))
+    })?;
+    let file = source_map.lookup_source_file(span.lo());
+    let start = usize::try_from(selector.start_line() - 1).expect("source line fits usize");
+    let end = usize::try_from(selector.end_line() - 1).expect("source line fits usize");
+    if file.get_line(start).is_none() || file.get_line(end).is_none() {
+        return Err(selector_error(selector, " is outside the source file"));
     }
+    Ok(SourceRangeFact {
+        file: source.id.clone(),
+        byte_start: u64::from((file.line_bounds(start).start - file.start_pos).0),
+        byte_end: u64::from((file.line_bounds(end).end - file.start_pos).0),
+    })
+}
 
-    let candidates = matching_artifacts
+/// Contracts come from cached definition facts, so a source that is gone from
+/// disk may still be selected; one that changed on disk may not.
+fn insert_contract(
+    resolved: &mut BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>,
+    sources: &CachedSourceMap<'_>,
+    selector: &SourceContractSelector,
+    markdown: &str,
+    selected: &[SelectedSource<'_>],
+) -> Result<(), SourceOverrideError> {
+    if selected.is_empty() {
+        return Ok(());
+    }
+    for (_, source) in selected {
+        if let Err(error) = source_start(sources, source)
+            && !error.is_absent_from_disk()
+        {
+            return Err(SourceOverrideError::new(format!(
+                "cannot resolve source override {}: {error}",
+                describe_selector(selector)
+            )));
+        }
+    }
+    let candidates = selected
         .iter()
-        .flat_map(|artifact| {
+        .flat_map(|&(artifact, source)| {
             artifact
                 .facts
                 .definitions
                 .iter()
-                .filter_map(move |definition| {
-                    definition_in_selector(artifact.facts, definition, selector).map(|source| {
-                        DefinitionCandidate {
-                            artifact: *artifact,
-                            definition,
-                            source,
-                        }
-                    })
+                .filter(move |definition| {
+                    definition.source_range.file == source.id
+                        && (selector.start_line()..=selector.end_line())
+                            .contains(&definition.start_line)
+                })
+                .map(move |definition| DefinitionCandidate {
+                    artifact,
+                    definition,
+                    source,
                 })
         })
         .collect::<Vec<_>>();
     if candidates.is_empty() {
-        return Err(SourceOverrideError::new(format!(
-            "source override {} matched no definition",
-            describe_selector(selector)
-        )));
+        return Err(selector_error(selector, " matched no definition"));
     }
     if !candidates_are_equivalent(&candidates) {
-        return Err(SourceOverrideError::new(format!(
-            "source override {} matched multiple definitions: {}",
-            describe_selector(selector),
-            describe_candidates(&candidates)
-        )));
+        return Err(selector_error(
+            selector,
+            format!(
+                " matched multiple definitions: {}",
+                describe_candidates(&candidates)
+            ),
+        ));
     }
-    Ok(candidates)
+    for candidate in candidates {
+        if let Some(previous) = resolved.get(&candidate.definition.definition) {
+            return Err(SourceOverrideError::new(format!(
+                "overlapping source overrides {} and {} both match `{}`",
+                describe_selector(&previous.selector),
+                describe_selector(selector),
+                candidate.definition.display_path
+            )));
+        }
+        resolved.insert(
+            candidate.definition.definition,
+            ResolvedSourceContractOverride {
+                selector: selector.clone(),
+                markdown: markdown.to_owned(),
+                source_range: candidate.definition.source_range.clone(),
+            },
+        );
+    }
+    Ok(())
 }
 
 fn candidates_are_equivalent(candidates: &[DefinitionCandidate<'_>]) -> bool {
@@ -293,20 +293,6 @@ fn candidates_are_equivalent(candidates: &[DefinitionCandidate<'_>]) -> bool {
                     candidate.definition.definition,
                 )
                 .is_none_or(|definition| definition == candidate.definition.definition)
-    })
-}
-
-fn definition_in_selector<'a>(
-    artifact: &'a ArtifactFacts,
-    definition: &DefinitionSourceFact,
-    selector: &SourceContractSelector,
-) -> Option<&'a SourceFileFact> {
-    if !(selector.start_line()..=selector.end_line()).contains(&definition.start_line) {
-        return None;
-    }
-    artifact.source_files.iter().find(|source| {
-        source.id == definition.source_range.file
-            && source.logical_path.as_deref() == Some(selector.path())
     })
 }
 
@@ -337,6 +323,13 @@ struct DefinitionEquivalenceKey<'a> {
     byte_end: u64,
     content_hash: &'a str,
     byte_len: u64,
+}
+
+fn selector_error(selector: &SourceContractSelector, detail: impl fmt::Display) -> SourceOverrideError {
+    SourceOverrideError::new(format!(
+        "source override {}{detail}",
+        describe_selector(selector)
+    ))
 }
 
 pub(crate) fn describe_selector(selector: &SourceContractSelector) -> String {
@@ -396,7 +389,12 @@ impl std::error::Error for SourceOverrideError {}
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{ContractSourceArtifact, resolve_source_contract_overrides_for_artifacts};
+    use rustc_span::source_map::{FilePathMapping, SourceMap};
+
+    use super::{
+        ContractSourceArtifact, ResolvedSourceContractOverride, SourceOverrideError,
+        resolve_source_overrides_for_artifacts,
+    };
     use crate::artifact::{
         ArtifactFacts, DefinitionSourceFact, SourceFileFact, SourceFileId, SourceRangeFact,
         StableDefPathHash,
@@ -461,6 +459,23 @@ mod tests {
             .expect("no namespace globs")
     }
 
+    fn resolve(
+        overrides: &ContractDocOverrides,
+        artifacts: &[ContractSourceArtifact<'_>],
+    ) -> Result<BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>, SourceOverrideError>
+    {
+        let effects = crate::effects::selected_effects(&crate::effects::EffectSelection::default());
+        rustc_span::create_default_session_globals_then(|| {
+            resolve_source_overrides_for_artifacts(
+                &SourceMap::new(FilePathMapping::empty()),
+                overrides.source_entries(),
+                artifacts,
+                &effects,
+            )
+            .map(|resolved| resolved.contracts)
+        })
+    }
+
     #[test]
     fn source_override_selects_exact_version_and_definition_start_line() {
         let selected = facts(
@@ -484,7 +499,7 @@ mod tests {
             ContractSourceArtifact::new(2, "sample", Some("2.0.0"), &other_version),
         ];
 
-        let resolved = resolve_source_contract_overrides_for_artifacts(&configured, &artifacts)
+        let resolved = resolve(&configured, &artifacts)
             .expect("one exact source definition should resolve");
 
         assert_eq!(resolved.len(), 1);
@@ -503,7 +518,7 @@ mod tests {
             overrides(&[("sample", "3.0.0", "src/lib.rs:1:1", "# Panics")]),
         ] {
             assert!(
-                resolve_source_contract_overrides_for_artifacts(&inactive, &artifacts)
+                resolve(&inactive, &artifacts)
                     .expect("overrides for absent crate versions stay inactive")
                     .is_empty()
             );
@@ -530,7 +545,7 @@ mod tests {
             ContractSourceArtifact::new(2, "sample", Some("1.0.0"), &second),
         ];
 
-        let resolved = resolve_source_contract_overrides_for_artifacts(&configured, &artifacts)
+        let resolved = resolve(&configured, &artifacts)
             .expect("byte-identical mirrors should be equivalent");
 
         assert_eq!(resolved.len(), 2);
@@ -567,7 +582,7 @@ mod tests {
                 ContractSourceArtifact::new(2, "sample", Some("1.0.0"), &mirror),
             ];
 
-            let resolved = resolve_source_contract_overrides_for_artifacts(&configured, &artifacts)
+            let resolved = resolve(&configured, &artifacts)
                 .expect("crate targets and cfg variants without this definition are unrelated");
 
             assert_eq!(resolved.len(), 1);
@@ -595,7 +610,7 @@ mod tests {
             ContractSourceArtifact::new(2, "sample", Some("1.0.0"), &second),
         ];
 
-        let error = resolve_source_contract_overrides_for_artifacts(&configured, &artifacts)
+        let error = resolve(&configured, &artifacts)
             .expect_err("different source contents must fail closed");
 
         assert!(error.to_string().contains("different source contents"));
@@ -620,13 +635,13 @@ mod tests {
         )];
 
         let missing = overrides(&[("sample", "1.0.0", "src/lib.rs:20:21", "# Panics")]);
-        let missing_error = resolve_source_contract_overrides_for_artifacts(&missing, &artifacts)
+        let missing_error = resolve(&missing, &artifacts)
             .expect_err("stale line selection must fail closed");
         assert!(missing_error.to_string().contains("matched no definition"));
 
         let ambiguous = overrides(&[("sample", "1.0.0", "src/lib.rs:12:13", "# Panics")]);
         let ambiguous_error =
-            resolve_source_contract_overrides_for_artifacts(&ambiguous, &artifacts)
+            resolve(&ambiguous, &artifacts)
                 .expect_err("two definitions in one line window must fail closed");
         assert!(ambiguous_error.to_string().contains("multiple definitions"));
         assert!(ambiguous_error.to_string().contains("sample::first"));
@@ -639,7 +654,7 @@ mod tests {
         let shared_artifact =
             ContractSourceArtifact::new(1, "sample", Some("1.0.0"), &shared_source);
         let shared_error =
-            resolve_source_contract_overrides_for_artifacts(&ambiguous, &[shared_artifact])
+            resolve(&ambiguous, &[shared_artifact])
                 .expect_err("distinct definitions sharing a source location are still ambiguous");
         assert!(shared_error.to_string().contains("multiple definitions"));
     }
@@ -654,7 +669,7 @@ mod tests {
         );
         let versionless = [ContractSourceArtifact::new(1, "sample", None, &source)];
         let one = overrides(&[("sample", "1.0.0", "src/lib.rs:12:12", "# Panics")]);
-        let version_error = resolve_source_contract_overrides_for_artifacts(&one, &versionless)
+        let version_error = resolve(&one, &versionless)
             .expect_err("an unknown matching crate version must fail closed");
         assert!(
             version_error
@@ -670,7 +685,7 @@ mod tests {
         )];
         let missing_path = overrides(&[("sample", "1.0.0", "src/other.rs:1:2", "# Panics")]);
         assert!(
-            resolve_source_contract_overrides_for_artifacts(&missing_path, &artifacts)
+            resolve(&missing_path, &artifacts)
                 .expect("a source path absent from this artifact is inactive")
                 .is_empty()
         );
@@ -679,7 +694,7 @@ mod tests {
             ("sample", "1.0.0", "src/lib.rs:10:12", "# Panics"),
             ("sample", "1.0.0", "src/lib.rs:12:15", "# Safety"),
         ]);
-        let overlap_error = resolve_source_contract_overrides_for_artifacts(&overlap, &artifacts)
+        let overlap_error = resolve(&overlap, &artifacts)
             .expect_err("two source selectors cannot target one definition");
         assert!(
             overlap_error

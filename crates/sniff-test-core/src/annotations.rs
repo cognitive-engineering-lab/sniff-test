@@ -1431,8 +1431,9 @@ mod tests {
         use crate::contracts::SourceContractSelector;
         use crate::effects::{EffectSelection, selected_effects};
         use crate::source_overrides::{
-            ContractSourceArtifact, resolve_source_contract_overrides_for_artifacts,
+            ContractSourceArtifact, resolve_source_overrides_for_artifacts,
         };
+        use rustc_span::source_map::{FilePathMapping, SourceMap};
 
         let first = function(0);
         let second = function(1);
@@ -1450,7 +1451,7 @@ mod tests {
             functions: vec![body(first, vec![invocation]), body(second, Vec::new())],
             source_files: vec![SourceFileFact {
                 id: SourceFileId::new("source"),
-                filename: "src/lib.rs".to_owned(),
+                filename: "/checkout/sample/src/lib.rs".to_owned(),
                 logical_path: Some("src/lib.rs".to_owned()),
                 content_hash: "hash".to_owned(),
                 byte_len: 20,
@@ -1488,16 +1489,21 @@ mod tests {
                 source_entries,
             )
             .unwrap();
-            let source_overrides = resolve_source_contract_overrides_for_artifacts(
-                &overrides,
-                &[ContractSourceArtifact::new(
-                    callee.def_path_hash.stable_crate_id(),
-                    "sample",
-                    Some("1.0.0"),
-                    &artifact,
-                )],
-            )
-            .unwrap();
+            let source_overrides = rustc_span::create_default_session_globals_then(|| {
+                resolve_source_overrides_for_artifacts(
+                    &SourceMap::new(FilePathMapping::empty()),
+                    overrides.source_entries(),
+                    &[ContractSourceArtifact::new(
+                        callee.def_path_hash.stable_crate_id(),
+                        "sample",
+                        Some("1.0.0"),
+                        &artifact,
+                    )],
+                    &effects,
+                )
+                .unwrap()
+                .contracts
+            });
             let workspace = AnnotationWorkspaceIndex::new(
                 &artifact,
                 &artifact.definition_namespace_index(),
