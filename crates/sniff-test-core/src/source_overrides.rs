@@ -444,7 +444,6 @@ mod tests {
                 )
                 .collect(),
         )
-        .expect("valid source provenance")
     }
 
     fn overrides(entries: &[(&str, &str, &str, &str)]) -> ContractDocOverrides {

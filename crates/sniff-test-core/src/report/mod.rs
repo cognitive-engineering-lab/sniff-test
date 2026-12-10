@@ -806,12 +806,11 @@ fn compose_workspace_artifact(
     for source in &local.source_files {
         sources.insert(source.id.clone(), source.clone());
     }
-    ArtifactFacts::with_definitions(
+    Ok(ArtifactFacts::with_definitions(
         functions.into_values().collect(),
         sources.into_values().collect(),
         definitions.into_values().collect(),
-    )
-    .map_err(|error| EffectReportError::new(format!("invalid linked workspace facts: {error}")))
+    ))
 }
 
 const fn annotation_probing_fact(probing: MarkerProbing) -> AnnotationProbingFact {

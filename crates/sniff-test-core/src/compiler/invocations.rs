@@ -1049,7 +1049,7 @@ mod tests {
     }
 
     fn artifact(bodies: Vec<FunctionFact>) -> ArtifactFacts {
-        ArtifactFacts::new(bodies, Vec::new()).expect("valid direct artifact facts")
+        ArtifactFacts::new(bodies, Vec::new())
     }
 
     fn graph_for_all_bodies(
@@ -1757,8 +1757,7 @@ mod tests {
                 body(callee, Vec::new()),
             ],
             vec![source_file()],
-        )
-        .expect("valid direct artifact facts");
+        );
 
         let graph = graph_for_all_bodies(&facts).expect("invocation graph");
         let defining = graph

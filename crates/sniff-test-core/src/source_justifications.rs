@@ -354,10 +354,9 @@ mod tests {
                 },
                 body.effects[0].source_range.clone().unwrap(),
             ];
-            let facts = ArtifactFacts::new(vec![body], vec![source.clone()]).unwrap();
+            let facts = ArtifactFacts::new(vec![body], vec![source.clone()]);
             let serialized = serde_json::to_string(&facts).unwrap();
             let mut facts: ArtifactFacts = serde_json::from_str(&serialized).unwrap();
-            facts.validate().unwrap();
             let index = SourceJustificationOverrides::resolve(
                 map,
                 vec![
@@ -376,12 +375,11 @@ mod tests {
             let markers = &facts.functions[0].markers;
             assert_eq!(markers.len(), 1);
             assert_eq!(markers[0].satisfactions[0].reason, "specific");
-            facts.validate().unwrap();
         });
     }
 
     #[test]
-    fn injection_preserves_fact_validation_when_source_probe_was_unverified() {
+    fn injection_replaces_unverified_source_probe_state() {
         with_source(|map, source| {
             let mut body = effect_body(source, 1);
             body.unverified_marker_probes
@@ -394,7 +392,7 @@ mod tests {
                     probing: AnnotationProbingFact::SourceCallsite,
                     reason: UnverifiedMarkerProbeReason::SourceUnavailable,
                 });
-            let mut facts = ArtifactFacts::new(vec![body], vec![source.clone()]).unwrap();
+            let mut facts = ArtifactFacts::new(vec![body], vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let index = SourceJustificationOverrides::resolve(
                 map,
@@ -403,9 +401,10 @@ mod tests {
             )
             .unwrap();
             index.apply(&mut facts).unwrap();
-            facts
-                .validate()
-                .expect("injected presence must replace unverified probe state");
+            assert!(
+                facts.functions[0].unverified_marker_probes.is_empty(),
+                "injected presence must replace unverified probe state"
+            );
         });
     }
 
@@ -423,7 +422,7 @@ mod tests {
                 consumer_stable_crate_id: 2,
             };
             let selected_facts =
-                ArtifactFacts::new(vec![selected.clone()], vec![source.clone()]).unwrap();
+                ArtifactFacts::new(vec![selected.clone()], vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &selected_facts);
             let index = SourceJustificationOverrides::resolve(
                 map,
@@ -432,7 +431,7 @@ mod tests {
             )
             .unwrap();
             let mut composed =
-                ArtifactFacts::new(vec![selected, consumer, other], vec![source.clone()]).unwrap();
+                ArtifactFacts::new(vec![selected, consumer, other], vec![source.clone()]);
             index.apply(&mut composed).unwrap();
             assert_eq!(composed.functions[0].markers.len(), 1);
             assert_eq!(
@@ -450,7 +449,7 @@ mod tests {
     #[test]
     fn source_lines_use_normalized_utf8_offsets_and_select_only_site_starts() {
         with_source(|map, source| {
-            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]).unwrap();
+            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let index = SourceJustificationOverrides::resolve(
                 map,
@@ -475,7 +474,7 @@ mod tests {
     #[test]
     fn inactive_selectors_do_not_inject_and_unknown_package_versions_fail_closed() {
         with_source(|map, source| {
-            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]).unwrap();
+            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             for (name, version, path) in [
                 ("other", Some("1.2.3"), "src/lib.rs"),
                 ("sample", Some("2.0.0"), "src/lib.rs"),
@@ -505,7 +504,7 @@ mod tests {
     #[test]
     fn invalid_lines_and_overlaps_fail_closed_while_unused_sites_remain_inactive() {
         with_source(|map, source| {
-            let mut facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]).unwrap();
+            let mut facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let error = SourceJustificationOverrides::resolve(
                 map,
@@ -547,7 +546,7 @@ mod tests {
         with_source(|map, source| {
             let mut stale = source.clone();
             stale.content_hash = String::from("stale");
-            let facts = ArtifactFacts::new(Vec::new(), vec![stale]).unwrap();
+            let facts = ArtifactFacts::new(Vec::new(), vec![stale]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let error = SourceJustificationOverrides::resolve(
                 map,
@@ -558,7 +557,7 @@ mod tests {
             .unwrap();
             assert!(error.to_string().contains("content hash"));
             std::fs::remove_file(&source.filename).unwrap();
-            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]).unwrap();
+            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let fresh_map = SourceMap::new(FilePathMapping::empty());
             let error = SourceJustificationOverrides::resolve(

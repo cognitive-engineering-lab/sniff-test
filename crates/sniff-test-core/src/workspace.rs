@@ -820,9 +820,8 @@ mod tests {
                 scope,
             },
             dependencies,
-            ArtifactFacts::new(functions, source_files).expect("valid artifact facts"),
+            ArtifactFacts::new(functions, source_files),
         )
-        .expect("valid cache")
     }
 
     fn generic_function(stable_crate_id: u64, local_id: u64) -> FunctionFact {

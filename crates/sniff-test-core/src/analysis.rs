@@ -165,8 +165,7 @@ pub fn analyze_artifact<'tcx>(
                 artifact,
                 dependencies.direct_dependency_ids().collect(),
                 facts,
-            )
-            .map_err(|error| format!("failed to create analysis cache: {error}"))?;
+            );
             cache
                 .write(cache_dir)
                 .map_err(|error| format!("failed to write analysis cache: {error}"))?;

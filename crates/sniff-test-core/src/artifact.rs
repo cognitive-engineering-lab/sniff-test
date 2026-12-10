@@ -1,8 +1,6 @@
 //! Direct, versioned, policy-neutral facts persisted for cross-crate tracing.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
@@ -20,33 +18,30 @@ pub struct ArtifactFacts {
 }
 
 impl ArtifactFacts {
-    /// Builds validated facts in their deterministic serialized order.
-    pub fn new(
-        functions: Vec<FunctionFact>,
-        source_files: Vec<SourceFileFact>,
-    ) -> Result<Self, ArtifactValidationError> {
+    /// Builds facts in their deterministic serialized order.
+    #[must_use]
+    pub fn new(functions: Vec<FunctionFact>, source_files: Vec<SourceFileFact>) -> Self {
         Self::with_definitions(functions, source_files, Vec::new())
     }
 
-    /// Builds validated facts with definition-site source provenance.
+    /// Builds facts with definition-site source provenance.
+    #[must_use]
     pub fn with_definitions(
         functions: Vec<FunctionFact>,
         source_files: Vec<SourceFileFact>,
         definitions: Vec<DefinitionSourceFact>,
-    ) -> Result<Self, ArtifactValidationError> {
+    ) -> Self {
         let mut artifact = Self {
             functions,
             source_files,
             definitions,
         };
         artifact.canonicalize();
-        artifact.validate()?;
-        Ok(artifact)
+        artifact
     }
 
     /// Sorts set-like collections and removes duplicates where identity is not
-    /// itself a fact. Duplicate function, source, and local-fact identities are
-    /// retained so [`Self::validate`] can reject them.
+    /// itself a fact.
     pub fn canonicalize(&mut self) {
         self.source_files
             .sort_by(|left, right| left.id.cmp(&right.id));
@@ -74,46 +69,6 @@ impl ArtifactFacts {
                 sort_and_deduplicate(&mut marker.applicable_probing);
             }
         }
-    }
-
-    /// Checks structural integrity and canonical ordering after deserialization.
-    pub fn validate(&self) -> Result<(), ArtifactValidationError> {
-        validate_sorted_unique(
-            &self.source_files,
-            |file| file.id.clone(),
-            "source file identity",
-        )?;
-        let mut source_lengths = BTreeMap::new();
-        for source in &self.source_files {
-            require_nonempty(source.id.as_str(), "source file ID")?;
-            require_nonempty(&source.filename, "source filename")?;
-            if let Some(logical_path) = &source.logical_path {
-                validate_source_logical_path(logical_path)?;
-            }
-            require_nonempty(&source.content_hash, "source content hash")?;
-            source_lengths.insert(&source.id, source.byte_len);
-        }
-
-        validate_sorted_unique(
-            &self.definitions,
-            |definition| definition.definition,
-            "definition source identity",
-        )?;
-        for definition in &self.definitions {
-            require_nonempty(&definition.display_path, "definition source display path")?;
-            validate_optional_range(Some(&definition.source_range), &source_lengths)?;
-            if definition.start_line == 0 {
-                return Err(ArtifactValidationError::new(
-                    "definition source start line must be one-based",
-                ));
-            }
-        }
-
-        validate_sorted_unique(&self.functions, |body| body.function, "function identity")?;
-        for body in &self.functions {
-            validate_body(body, &source_lengths)?;
-        }
-        Ok(())
     }
 
     /// Resolves an exact function body, falling back to the generic definition
@@ -357,27 +312,6 @@ fn has_stable_effect_source_site(effect: &EffectFact) -> bool {
             .iter()
             .any(|frame| frame.source_range.is_some())
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArtifactValidationError {
-    message: String,
-}
-
-impl ArtifactValidationError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for ArtifactValidationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for ArtifactValidationError {}
 
 /// Stable identity for a generic definition or one exact rustc instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1059,348 +993,6 @@ fn sort_and_deduplicate<T: Ord>(values: &mut Vec<T>) {
     values.dedup();
 }
 
-fn validate_body(
-    body: &FunctionFact,
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    require_nonempty(&body.display_path, "function display path")?;
-    validate_attributes(&body.attributes)?;
-    if let Some(declaration) = &body.contract_declaration {
-        validate_function_target(declaration, source_lengths)?;
-        if declaration.function.def_path_hash == body.function.def_path_hash {
-            return Err(ArtifactValidationError::new(
-                "function contract declaration refers to the function itself",
-            ));
-        }
-    }
-    if !body.attributes.has_rust_body {
-        return Err(ArtifactValidationError::new(
-            "function body is marked as a bodyless declaration",
-        ));
-    }
-    validate_optional_range(body.source_range.as_ref(), source_lengths)?;
-
-    validate_sorted_unique(&body.calls, |call| call.id, "call ID")?;
-    for call in &body.calls {
-        if call.effect_group.is_none() {
-            return Err(ArtifactValidationError::new(format!(
-                "call {} has no safety effect group",
-                call.id.index()
-            )));
-        }
-        validate_sorted_unique(&call.invocation_effects, Clone::clone, "invocation effect")?;
-        for source in &call.invocation_effects {
-            require_nonempty(source.effect.as_str(), "invocation effect name")?;
-            require_nonempty(source.kind.as_str(), "invocation effect kind")?;
-        }
-        validate_optional_range(call.source_range.as_ref(), source_lengths)?;
-        validate_marker_anchors(&call.marker_anchor_ranges, source_lengths)?;
-        validate_optional_range(call.expanded_range.as_ref(), source_lengths)?;
-        validate_macro_expansions(&call.macro_expansions, source_lengths)?;
-        validate_optional_range(call.callee_range.as_ref(), source_lengths)?;
-        if call.indirect_kind.is_some()
-            && !matches!(
-                call.kind,
-                CallKindFact::IndirectCall | CallKindFact::ModeledCall
-            )
-        {
-            return Err(ArtifactValidationError::new(format!(
-                "non-indirect call {} has an indirect-call classification",
-                call.id.index()
-            )));
-        }
-        if let Some(target) = &call.declaration_target {
-            validate_function_target(target, source_lengths)?;
-        }
-        validate_call_target(&call.target, source_lengths)?;
-    }
-
-    validate_sorted_unique(&body.effects, |effect| effect.id, "effect ID")?;
-    for effect in &body.effects {
-        require_nonempty(effect.effect.as_str(), "effect name")?;
-        require_nonempty(effect.kind.as_str(), "effect kind")?;
-        validate_optional_range(effect.source_range.as_ref(), source_lengths)?;
-        validate_marker_anchors(&effect.marker_anchor_ranges, source_lengths)?;
-        validate_optional_range(effect.expanded_range.as_ref(), source_lengths)?;
-        validate_macro_expansions(&effect.macro_expansions, source_lengths)?;
-    }
-
-    validate_sorted_unique(&body.markers, |marker| marker.id, "marker ID")?;
-    for marker in &body.markers {
-        require_nonempty(&marker.identity, "marker identity")?;
-        validate_optional_range(marker.source_range.as_ref(), source_lengths)?;
-        validate_nonempty_sorted_set(&marker.applicable_probing, "marker probing applicability")?;
-        validate_marker_target(body, marker)?;
-        for satisfaction in &marker.satisfactions {
-            if let Some(requirement) = &satisfaction.requirement {
-                require_nonempty(requirement, "marker satisfaction requirement")?;
-            }
-            require_nonempty(&satisfaction.reason, "marker satisfaction reason")?;
-            if satisfaction.requirement.is_none()
-                && satisfaction
-                    .structural_path
-                    .as_ref()
-                    .is_some_and(Vec::is_empty)
-            {
-                return Err(ArtifactValidationError::new(
-                    "marker satisfaction structural path is empty",
-                ));
-            }
-        }
-        validate_requirements(&marker.requirements, source_lengths)?;
-    }
-
-    validate_unverified_marker_probes(body)?;
-
-    Ok(())
-}
-
-fn validate_marker_anchors(
-    anchors: &[SourceRangeFact],
-    sources: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    for (position, anchor) in anchors.iter().enumerate() {
-        validate_optional_range(Some(anchor), sources)?;
-        if anchors[..position].contains(anchor) {
-            return Err(ArtifactValidationError::new("duplicate marker anchor"));
-        }
-    }
-    Ok(())
-}
-
-fn validate_unverified_marker_probes(body: &FunctionFact) -> Result<(), ArtifactValidationError> {
-    validate_sorted_unique(
-        &body.unverified_marker_probes,
-        |probe| (probe.kind.clone(), probe.target, probe.probing),
-        "unverified marker probe",
-    )?;
-    for probe in &body.unverified_marker_probes {
-        if probe.kind.role != AnnotationRole::Justification {
-            return Err(ArtifactValidationError::new(
-                "unverified marker probe must describe a justification",
-            ));
-        }
-        validate_unverified_marker_probe_target(body, probe)?;
-        if !body.has_marker_probe_key(&probe.kind, probe.target) {
-            return Err(ArtifactValidationError::new(
-                "unverified marker probe does not describe an extracted probe key",
-            ));
-        }
-        if body.markers.iter().any(|marker| {
-            marker.kind == probe.kind
-                && marker.target == probe.target
-                && marker.applicable_probing.contains(&probe.probing)
-        }) {
-            return Err(ArtifactValidationError::new(
-                "marker probe is both present and unverified",
-            ));
-        }
-    }
-
-    Ok(())
-}
-
-fn validate_unverified_marker_probe_target(
-    body: &FunctionFact,
-    probe: &UnverifiedMarkerProbeFact,
-) -> Result<(), ArtifactValidationError> {
-    match probe.target {
-        AnnotationTargetFact::Function(_) => Err(ArtifactValidationError::new(
-            "unverified marker probe has a function target",
-        )),
-        AnnotationTargetFact::Call(call)
-            if body
-                .calls
-                .binary_search_by_key(&call, |candidate| candidate.id)
-                .is_err() =>
-        {
-            Err(ArtifactValidationError::new(format!(
-                "unverified marker probe has a dangling call target {}",
-                call.index()
-            )))
-        }
-        AnnotationTargetFact::Effect(effect)
-            if body
-                .effects
-                .binary_search_by_key(&effect, |candidate| candidate.id)
-                .is_err() =>
-        {
-            Err(ArtifactValidationError::new(format!(
-                "unverified marker probe has a dangling effect target {}",
-                effect.index()
-            )))
-        }
-        AnnotationTargetFact::Call(_) | AnnotationTargetFact::Effect(_) => Ok(()),
-    }
-}
-
-fn validate_macro_expansions(
-    frames: &[MacroExpansionFact],
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    for frame in frames {
-        require_nonempty(&frame.display_path, "macro display path")?;
-        validate_optional_range(frame.source_range.as_ref(), source_lengths)?;
-    }
-    Ok(())
-}
-
-fn validate_attributes(attributes: &FunctionAttributesFact) -> Result<(), ArtifactValidationError> {
-    validate_nonempty_sorted_set(&attributes.namespace_candidates, "namespace candidates")?;
-    for candidate in &attributes.namespace_candidates {
-        require_nonempty(candidate, "namespace candidate")?;
-    }
-    Ok(())
-}
-
-fn validate_call_target(
-    target: &CallTargetFact,
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    match target {
-        CallTargetFact::Function(target) => validate_function_target(target, source_lengths),
-        CallTargetFact::OpaqueBoundary {
-            description,
-            target,
-        } => {
-            require_nonempty(description, "opaque boundary description")?;
-            if let Some(target) = target {
-                match target {
-                    OpaqueTargetFact::Trait(target) | OpaqueTargetFact::Function(target) => {
-                        validate_function_target(target, source_lengths)?;
-                    }
-                }
-            }
-            Ok(())
-        }
-    }
-}
-
-fn validate_function_target(
-    target: &FunctionTargetFact,
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    require_nonempty(&target.display_path, "function target display path")?;
-    validate_attributes(&target.attributes)?;
-    validate_sorted_unique(
-        &target.contracts.effects,
-        |contract| contract.effect.clone(),
-        "effect contract",
-    )?;
-    for contract in &target.contracts.effects {
-        require_nonempty(contract.effect.as_str(), "contract effect name")?;
-        validate_contract(&contract.contract, source_lengths)?;
-    }
-    Ok(())
-}
-
-fn validate_contract(
-    contract: &ContractFact,
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    validate_optional_range(contract.source_range.as_ref(), source_lengths)?;
-    validate_requirements(&contract.requirements, source_lengths)
-}
-
-fn validate_requirements(
-    requirements: &[ContractRequirementFact],
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    for requirement in requirements {
-        if requirement.name.is_empty() {
-            require_nonempty(&requirement.condition, "unnamed contract requirement")?;
-            if requirement.structural_path.is_empty() {
-                return Err(ArtifactValidationError::new(
-                    "unnamed contract requirement has no structural path",
-                ));
-            }
-        }
-        validate_optional_range(requirement.source_range.as_ref(), source_lengths)?;
-    }
-    Ok(())
-}
-
-fn validate_marker_target(
-    body: &FunctionFact,
-    marker: &AnnotationFact,
-) -> Result<(), ArtifactValidationError> {
-    match marker.target {
-        AnnotationTargetFact::Function(function) if function != body.function => {
-            Err(ArtifactValidationError::new(format!(
-                "marker {} has a dangling function target",
-                marker.id.index()
-            )))
-        }
-        AnnotationTargetFact::Call(call)
-            if body
-                .calls
-                .binary_search_by_key(&call, |candidate| candidate.id)
-                .is_err() =>
-        {
-            Err(ArtifactValidationError::new(format!(
-                "marker {} has a dangling call target {}",
-                marker.id.index(),
-                call.index()
-            )))
-        }
-        AnnotationTargetFact::Effect(effect)
-            if body
-                .effects
-                .binary_search_by_key(&effect, |candidate| candidate.id)
-                .is_err() =>
-        {
-            Err(ArtifactValidationError::new(format!(
-                "marker {} has a dangling effect target {}",
-                marker.id.index(),
-                effect.index()
-            )))
-        }
-        AnnotationTargetFact::Function(_)
-        | AnnotationTargetFact::Call(_)
-        | AnnotationTargetFact::Effect(_) => Ok(()),
-    }
-}
-
-fn validate_optional_range(
-    range: Option<&SourceRangeFact>,
-    source_lengths: &BTreeMap<&SourceFileId, u64>,
-) -> Result<(), ArtifactValidationError> {
-    let Some(range) = range else {
-        return Ok(());
-    };
-    let Some(byte_len) = source_lengths.get(&range.file) else {
-        return Err(ArtifactValidationError::new(format!(
-            "source range refers to undeclared source file `{}`",
-            range.file.as_str()
-        )));
-    };
-    if range.byte_start > range.byte_end {
-        return Err(ArtifactValidationError::new(format!(
-            "source range {}..{} has its end before its start",
-            range.byte_start, range.byte_end
-        )));
-    }
-    if range.byte_end > *byte_len {
-        return Err(ArtifactValidationError::new(format!(
-            "source range {}..{} is outside source file `{}` with byte length {}",
-            range.byte_start,
-            range.byte_end,
-            range.file.as_str(),
-            byte_len
-        )));
-    }
-    Ok(())
-}
-
-fn validate_source_logical_path(path: &str) -> Result<(), ArtifactValidationError> {
-    if !is_portable_source_path(path) {
-        return Err(ArtifactValidationError::new(
-            "source logical path must be a non-empty portable relative path without `.` or `..`",
-        ));
-    }
-    Ok(())
-}
-
 #[must_use]
 pub fn is_portable_source_path(path: &str) -> bool {
     !path.is_empty()
@@ -1409,69 +1001,6 @@ pub fn is_portable_source_path(path: &str) -> bool {
         && path
             .split('/')
             .all(|segment| !segment.is_empty() && !matches!(segment, "." | ".."))
-}
-
-fn validate_nonempty_sorted_set<T: Ord>(
-    values: &[T],
-    label: &str,
-) -> Result<(), ArtifactValidationError> {
-    if values.is_empty() {
-        return Err(ArtifactValidationError::new(format!(
-            "{label} must not be empty"
-        )));
-    }
-    validate_strictly_sorted(values, label)
-}
-
-fn validate_sorted_unique<T, K: Ord>(
-    values: &[T],
-    key: impl Fn(&T) -> K,
-    label: &str,
-) -> Result<(), ArtifactValidationError> {
-    for pair in values.windows(2) {
-        match key(&pair[0]).cmp(&key(&pair[1])) {
-            Ordering::Less => {}
-            Ordering::Equal => {
-                return Err(ArtifactValidationError::new(format!("duplicate {label}")));
-            }
-            Ordering::Greater => {
-                return Err(ArtifactValidationError::new(format!(
-                    "{label} values are not in canonical order"
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn validate_strictly_sorted<T: Ord>(
-    values: &[T],
-    label: &str,
-) -> Result<(), ArtifactValidationError> {
-    for pair in values.windows(2) {
-        match pair[0].cmp(&pair[1]) {
-            Ordering::Less => {}
-            Ordering::Equal => {
-                return Err(ArtifactValidationError::new(format!("duplicate {label}")));
-            }
-            Ordering::Greater => {
-                return Err(ArtifactValidationError::new(format!(
-                    "{label} values are not in canonical order"
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn require_nonempty(value: &str, label: &str) -> Result<(), ArtifactValidationError> {
-    if value.trim().is_empty() {
-        Err(ArtifactValidationError::new(format!(
-            "{label} must not be empty"
-        )))
-    } else {
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -1581,11 +1110,10 @@ mod tests {
             requirements: Vec::new(),
         });
 
-        let artifact = ArtifactFacts::new(vec![body], Vec::new()).expect("valid plugin effect");
+        let artifact = ArtifactFacts::new(vec![body], Vec::new());
         let encoded = serde_json::to_string(&artifact).expect("serialize plugin effect");
         let decoded: ArtifactFacts =
             serde_json::from_str(&encoded).expect("deserialize plugin effect");
-        decoded.validate().expect("round-tripped plugin effect");
 
         let effect = &decoded.functions[0].effects[0];
         assert_eq!(effect.effect.as_str(), "example.com/network");
@@ -1631,8 +1159,7 @@ mod tests {
             declaration_target: Some(target("declaration::alias")),
             target: CallTargetFact::Function(target("call::alias")),
         });
-        let artifact = ArtifactFacts::new(vec![root_body, shared_body], Vec::new())
-            .expect("valid artifact facts");
+        let artifact = ArtifactFacts::new(vec![root_body, shared_body], Vec::new());
 
         assert_eq!(
             artifact.definition_namespace_index().candidates(shared),
@@ -1756,8 +1283,7 @@ mod tests {
         let artifact = ArtifactFacts::new(
             vec![marker_probe_body(function, "sample::probe")],
             Vec::new(),
-        )
-        .expect("valid marker probe facts");
+        );
         let body = artifact.function_body(function).expect("probe body");
 
         assert_eq!(
@@ -1813,36 +1339,6 @@ mod tests {
     }
 
     #[test]
-    fn validation_rejects_present_and_unverified_evidence_for_the_same_probe_key() {
-        let function = FunctionId::generic(def_hash("00000000000000210000000000000022"));
-        let mut body = marker_probe_body(function, "sample::probe");
-        body.unverified_marker_probes[0].probing = AnnotationProbingFact::SourceCallsite;
-
-        let error = ArtifactFacts::new(vec![body], Vec::new())
-            .expect_err("one probe key cannot be both present and unverified");
-
-        assert!(error.to_string().contains("both present and unverified"));
-    }
-
-    #[test]
-    fn validation_rejects_multiple_unverified_reasons_for_the_same_probe_key() {
-        let function = FunctionId::generic(def_hash("00000000000000210000000000000022"));
-        let mut body = marker_probe_body(function, "sample::probe");
-        let mut duplicate = body.unverified_marker_probes[0].clone();
-        duplicate.reason = UnverifiedMarkerProbeReason::NoUsableSourceSpan;
-        body.unverified_marker_probes.push(duplicate);
-
-        let error = ArtifactFacts::new(vec![body], Vec::new())
-            .expect_err("one probe key must have one stable unverified reason");
-
-        assert!(
-            error
-                .to_string()
-                .contains("duplicate unverified marker probe")
-        );
-    }
-
-    #[test]
     fn source_marker_evidence_prefers_the_defining_body_over_a_consumer_overlay() {
         let definition = def_hash("00000000000000210000000000000022");
         let generic = FunctionId::generic(definition);
@@ -1873,8 +1369,7 @@ mod tests {
                 probing: AnnotationProbingFact::SourceCallsite,
                 reason: UnverifiedMarkerProbeReason::SourceUnavailable,
             });
-        let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()])
-            .expect("valid overlay facts");
+        let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()]);
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -1914,7 +1409,7 @@ mod tests {
                 reason: UnverifiedMarkerProbeReason::SourceUnavailable,
             });
         let artifact =
-            ArtifactFacts::new(vec![defining, overlay], Vec::new()).expect("valid overlay facts");
+            ArtifactFacts::new(vec![defining, overlay], Vec::new());
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -1982,8 +1477,7 @@ mod tests {
             consumer_stable_crate_id: 1,
         };
         overlay.calls.push(direct_call(0, 0, range(30, 40)));
-        let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()])
-            .expect("valid call projection facts");
+        let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()]);
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -2049,8 +1543,7 @@ mod tests {
                 probing: AnnotationProbingFact::SourceCallsite,
                 reason: UnverifiedMarkerProbeReason::SourceUnavailable,
             });
-        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new())
-            .expect("valid source-less call facts");
+        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new());
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -2112,8 +1605,7 @@ mod tests {
                 probing: AnnotationProbingFact::SourceCallsite,
                 reason: UnverifiedMarkerProbeReason::SourceUnavailable,
             });
-        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new())
-            .expect("valid source-less macro call facts");
+        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new());
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -2161,8 +1653,7 @@ mod tests {
             consumer_stable_crate_id: 1,
         };
         overlay.effects.push(unsafe_effect(0, 99, range(70, 80)));
-        let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()])
-            .expect("valid effect projection facts");
+        let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()]);
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -2223,8 +1714,7 @@ mod tests {
                 probing: AnnotationProbingFact::SourceCallsite,
                 reason: UnverifiedMarkerProbeReason::SourceUnavailable,
             });
-        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new())
-            .expect("valid source-less macro effect facts");
+        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new());
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -2260,8 +1750,7 @@ mod tests {
         let artifact = ArtifactFacts::new(
             vec![empty_body(generic, "sample::generic"), overlay],
             Vec::new(),
-        )
-        .expect("valid artifact facts");
+        );
 
         assert_eq!(
             artifact
@@ -2293,8 +1782,7 @@ mod tests {
             instance_hash("00000000000000030000000000000004"),
         );
         let missing = FunctionId::generic(def_hash("00000000000000050000000000000006"));
-        let artifact = ArtifactFacts::new(vec![empty_body(exact, "sample::closure")], Vec::new())
-            .expect("valid artifact facts");
+        let artifact = ArtifactFacts::new(vec![empty_body(exact, "sample::closure")], Vec::new());
 
         assert_eq!(
             artifact
@@ -2503,15 +1991,12 @@ mod tests {
         };
 
         let artifact =
-            ArtifactFacts::new(vec![body], vec![source_file()]).expect("valid artifact facts");
+            ArtifactFacts::new(vec![body], vec![source_file()]);
         let encoded = serde_json::to_string_pretty(&artifact).expect("serialize artifact facts");
         let decoded: ArtifactFacts =
             serde_json::from_str(&encoded).expect("deserialize artifact facts");
 
         assert_eq!(decoded, artifact);
-        decoded
-            .validate()
-            .expect("round-tripped facts remains valid");
         assert_eq!(
             decoded.functions[0].attributes.namespace_candidates,
             ["sample", "sample::root"]
@@ -2597,21 +2082,6 @@ mod tests {
     }
 
     #[test]
-    fn new_rejects_invalid_facts() {
-        let function = FunctionId::generic(def_hash("00000000000000010000000000000002"));
-        let error = ArtifactFacts::new(
-            vec![
-                empty_body(function, "sample::first"),
-                empty_body(function, "sample::second"),
-            ],
-            Vec::new(),
-        )
-        .expect_err("duplicate function identities must be rejected");
-
-        assert!(error.to_string().contains("duplicate function identity"));
-    }
-
-    #[test]
     fn definition_sources_are_canonicalized_and_round_trip() {
         let first = def_hash("00000000000000010000000000000002");
         let second = def_hash("00000000000000010000000000000003");
@@ -2632,8 +2102,7 @@ mod tests {
                     start_line: 2,
                 },
             ],
-        )
-        .expect("valid definition sources");
+        );
 
         assert_eq!(
             artifact
@@ -2647,70 +2116,6 @@ mod tests {
         let decoded: ArtifactFacts =
             serde_json::from_str(&encoded).expect("deserialize definition sources");
         assert_eq!(decoded, artifact);
-        decoded
-            .validate()
-            .expect("round-tripped definition sources remain valid");
-    }
-
-    #[test]
-    fn definition_sources_reject_duplicates_and_zero_based_lines() {
-        let definition = def_hash("00000000000000010000000000000002");
-        let definition_source = DefinitionSourceFact {
-            definition,
-            display_path: String::from("sample::root"),
-            source_range: range(10, 30),
-            start_line: 1,
-        };
-        let duplicate_error = ArtifactFacts::with_definitions(
-            Vec::new(),
-            vec![source_file()],
-            vec![definition_source.clone(), definition_source.clone()],
-        )
-        .expect_err("one stable definition must have one source fact");
-        assert!(
-            duplicate_error
-                .to_string()
-                .contains("duplicate definition source identity")
-        );
-
-        let mut zero_based = definition_source;
-        zero_based.start_line = 0;
-        let line_error =
-            ArtifactFacts::with_definitions(Vec::new(), vec![source_file()], vec![zero_based])
-                .expect_err("definition line numbers are one-based");
-        assert!(
-            line_error
-                .to_string()
-                .contains("start line must be one-based")
-        );
-    }
-
-    #[test]
-    fn source_logical_paths_are_portable_package_relative_paths() {
-        for invalid in [
-            "",
-            "/src/lib.rs",
-            "C:/src/lib.rs",
-            "./src/lib.rs",
-            "src/../lib.rs",
-            "src\\lib.rs",
-            "src//lib.rs",
-            "src/generated:copy.rs",
-        ] {
-            let mut source = source_file();
-            source.logical_path = Some(invalid.to_owned());
-            let error = ArtifactFacts::new(Vec::new(), vec![source])
-                .expect_err("non-portable logical paths must be rejected");
-            assert!(
-                error.to_string().contains("source logical path"),
-                "unexpected error for {invalid:?}: {error}"
-            );
-        }
-
-        let mut source = source_file();
-        source.logical_path = None;
-        ArtifactFacts::new(Vec::new(), vec![source])
-            .expect("virtual and out-of-package files have no logical path");
     }
 
     #[test]

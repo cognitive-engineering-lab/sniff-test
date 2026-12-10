@@ -159,8 +159,11 @@ pub fn extract_artifact_facts<'tcx>(
         .map(PendingBody::finish)
         .collect::<Result<Vec<_>, _>>()?;
     let (source_files, definitions) = sources.into_facts();
-    ArtifactFacts::with_definitions(functions, source_files, definitions)
-        .map_err(|error| ExtractError::new(format!("extracted artifact facts is invalid: {error}")))
+    Ok(ArtifactFacts::with_definitions(
+        functions,
+        source_files,
+        definitions,
+    ))
 }
 
 fn reachable_local_fn_defs<'tcx>(

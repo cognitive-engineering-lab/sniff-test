@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer as _, Serialize};
 
-use crate::artifact::{ArtifactFacts, FunctionFactProvenance};
+use crate::artifact::ArtifactFacts;
 
 pub const CACHE_FORMAT_VERSION: u32 = 47;
 pub const CACHE_DIR_NAME: &str = "sniff-test-cache";
@@ -61,7 +61,7 @@ fn cache_format_version(source: &str) -> Result<u32, serde_json::Error> {
     let parsed = deserializer.deserialize_map(HeaderVisitor(&version));
     // serde_json reports the unconsumed map tail after the visitor returns.
     // Once the version value itself parsed successfully, that is the intended
-    // short-circuit; the full cache parser below validates current-version data.
+    // short-circuit; the full cache parser below reads current-version data.
     match version.get() {
         Some(version) => Ok(version),
         None => parsed.and_then(|()| Err(serde::de::Error::missing_field("format-version"))),
@@ -69,34 +69,31 @@ fn cache_format_version(source: &str) -> Result<u32, serde_json::Error> {
 }
 
 impl ArtifactAnalysisCache {
-    /// Builds a validated cache value in deterministic serialized order.
+    /// Builds a cache value in deterministic serialized order.
+    #[must_use]
     pub fn new(
         tool_version: impl Into<String>,
         rustc_version: impl Into<String>,
         artifact: ArtifactInfo,
         mut dependencies: Vec<RustcArtifactId>,
         mut facts: ArtifactFacts,
-    ) -> Result<Self, CacheValidationError> {
+    ) -> Self {
         dependencies.sort_unstable();
         dependencies.dedup();
         facts.canonicalize();
-        let analysis = Self {
+        Self {
             format_version: CACHE_FORMAT_VERSION,
             tool_version: tool_version.into(),
             rustc_version: rustc_version.into(),
             artifact,
             dependencies,
             facts,
-        };
-        analysis.validate()?;
-        Ok(analysis)
+        }
     }
 
     /// Writes this analysis to the path derived from its artifact identity.
     pub fn write(&self, cache_dir: &Path) -> Result<(), CacheError> {
         let path = artifact_cache_path(cache_dir, &self.artifact.id);
-        self.validate()
-            .map_err(|error| CacheError::invalid(&path, error))?;
         let source = serde_json::to_string(self).map_err(|source| CacheError::Json {
             path: path.clone(),
             source,
@@ -104,7 +101,7 @@ impl ArtifactAnalysisCache {
         write_atomic(&path, &source)
     }
 
-    /// Reads and validates one current-format cache file against the active extraction
+    /// Reads one current-format cache file against the active extraction
     /// environment.
     pub fn read(path: &Path, expected: &CacheExpectations<'_>) -> Result<Self, CacheError> {
         let source = std::fs::read_to_string(path).map_err(|source| CacheError::Io {
@@ -148,87 +145,7 @@ impl ArtifactAnalysisCache {
                 });
             }
         }
-        analysis
-            .validate()
-            .map_err(|error| CacheError::invalid(path, error))?;
         Ok(analysis)
-    }
-
-    fn validate(&self) -> Result<(), CacheValidationError> {
-        if self.format_version != CACHE_FORMAT_VERSION {
-            return Err(CacheValidationError::new(format!(
-                "analysis declares cache format {}, expected {}",
-                self.format_version, CACHE_FORMAT_VERSION
-            )));
-        }
-        for (value, label) in [
-            (self.tool_version.as_str(), "sniff-test version"),
-            (self.rustc_version.as_str(), "rustc version"),
-            (self.artifact.crate_name.as_str(), "artifact crate name"),
-        ] {
-            if value.trim().is_empty() {
-                return Err(CacheValidationError::new(format!(
-                    "{label} must not be empty"
-                )));
-            }
-        }
-        if self
-            .artifact
-            .package_version
-            .as_deref()
-            .is_some_and(|version| semver::Version::parse(version).is_err())
-        {
-            return Err(CacheValidationError::new(
-                "artifact package version must be an exact Cargo version when present",
-            ));
-        }
-        self.artifact.id.validate()?;
-        validate_dependencies(&self.artifact, &self.dependencies)?;
-        self.facts
-            .validate()
-            .map_err(|error| CacheValidationError::new(error.to_string()))?;
-        for (index, definition) in self.facts.definitions.iter().enumerate() {
-            if definition.definition.stable_crate_id() != self.artifact.id.stable_crate_id {
-                return Err(CacheValidationError::new(format!(
-                    "definition source {index} does not belong to artifact stable crate id \
-                     {:016x}",
-                    self.artifact.id.stable_crate_id
-                )));
-            }
-        }
-        for (index, body) in self.facts.functions.iter().enumerate() {
-            let definition_stable_crate_id = body.function.def_path_hash.stable_crate_id();
-            match body.provenance {
-                FunctionFactProvenance::DefiningArtifact
-                    if definition_stable_crate_id != self.artifact.id.stable_crate_id =>
-                {
-                    return Err(CacheValidationError::new(format!(
-                        "defining function {index} does not belong to artifact stable crate id \
-                         {:016x}",
-                        self.artifact.id.stable_crate_id
-                    )));
-                }
-                FunctionFactProvenance::ConsumerInstantiation {
-                    consumer_stable_crate_id,
-                } if consumer_stable_crate_id != self.artifact.id.stable_crate_id => {
-                    return Err(CacheValidationError::new(format!(
-                        "consumer function {index} names stable crate id \
-                         {consumer_stable_crate_id:016x}, expected {:016x}",
-                        self.artifact.id.stable_crate_id
-                    )));
-                }
-                FunctionFactProvenance::ConsumerInstantiation { .. }
-                    if definition_stable_crate_id == self.artifact.id.stable_crate_id =>
-                {
-                    return Err(CacheValidationError::new(format!(
-                        "consumer function {index} must be defined by another artifact"
-                    )));
-                }
-                FunctionFactProvenance::DefiningArtifact
-                | FunctionFactProvenance::ConsumerInstantiation { .. } => {}
-            }
-        }
-        Ok(())
     }
 }
 
@@ -251,20 +168,6 @@ impl RustcArtifactId {
             stable_crate_id,
             svh: svh.into(),
         }
-    }
-
-    fn validate(&self) -> Result<(), CacheValidationError> {
-        if self.svh.len() != 32
-            || !self
-                .svh
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
-            return Err(CacheValidationError::new(
-                "rustc artifact SVH must be a 32-digit lowercase hexadecimal value",
-            ));
-        }
-        Ok(())
     }
 }
 
@@ -294,56 +197,6 @@ pub enum ArtifactScope {
     Dependency,
 }
 
-fn validate_dependencies(
-    artifact: &ArtifactInfo,
-    dependencies: &[RustcArtifactId],
-) -> Result<(), CacheValidationError> {
-    for pair in dependencies.windows(2) {
-        if pair[0] >= pair[1] {
-            return Err(CacheValidationError::new(
-                "dependencies must be uniquely sorted by rustc artifact identity",
-            ));
-        }
-        if pair[0].stable_crate_id == pair[1].stable_crate_id {
-            return Err(CacheValidationError::new(format!(
-                "dependencies contain two SVHs for stable crate id {:016x}",
-                pair[0].stable_crate_id
-            )));
-        }
-    }
-    for dependency in dependencies {
-        dependency.validate()?;
-        if dependency.stable_crate_id == artifact.id.stable_crate_id {
-            return Err(CacheValidationError::new(format!(
-                "artifact {} cannot depend on another SVH of its own stable crate id",
-                artifact.id,
-            )));
-        }
-    }
-    Ok(())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CacheValidationError {
-    reason: String,
-}
-
-impl CacheValidationError {
-    fn new(reason: impl Into<String>) -> Self {
-        Self {
-            reason: reason.into(),
-        }
-    }
-}
-
-impl Display for CacheValidationError {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        self.reason.fmt(formatter)
-    }
-}
-
-impl std::error::Error for CacheValidationError {}
-
 #[derive(Debug, Clone, Copy)]
 pub struct CacheExpectations<'a> {
     pub tool_version: &'a str,
@@ -370,20 +223,9 @@ pub enum CacheError {
         found: String,
         expected: String,
     },
-    Invalid {
-        path: PathBuf,
-        reason: String,
-    },
 }
 
 impl CacheError {
-    fn invalid(path: &Path, error: CacheValidationError) -> Self {
-        Self::Invalid {
-            path: path.to_owned(),
-            reason: error.reason,
-        }
-    }
-
     #[must_use]
     pub fn is_missing_file(&self) -> bool {
         matches!(
@@ -417,9 +259,6 @@ impl Display for CacheError {
                 "stale cache {}: written by {field} {found}, current is {expected}",
                 path.display()
             ),
-            Self::Invalid { path, reason } => {
-                write!(formatter, "invalid cache {}: {reason}", path.display())
-            }
         }
     }
 }
@@ -429,7 +268,7 @@ impl std::error::Error for CacheError {
         match self {
             Self::Io { source, .. } => Some(source),
             Self::Json { source, .. } => Some(source),
-            Self::Format { .. } | Self::Version { .. } | Self::Invalid { .. } => None,
+            Self::Format { .. } | Self::Version { .. } => None,
         }
     }
 }
@@ -493,16 +332,12 @@ mod tests {
         ArtifactFacts, DefinitionSourceFact, FunctionAttributesFact, FunctionFact,
         FunctionFactProvenance, FunctionId, SourceFileFact, SourceFileId, SourceRangeFact,
     };
-    use crate::namespace::{StableDefPathHash, StableInstanceHash};
+    use crate::namespace::StableDefPathHash;
 
     const LOCAL_STABLE_CRATE_ID: u64 = 1;
 
     fn def_hash(value: &str) -> StableDefPathHash {
         serde_json::from_str(&format!("\"{value}\"")).expect("valid definition hash")
-    }
-
-    fn instance_hash(value: &str) -> StableInstanceHash {
-        serde_json::from_str(&format!("\"{value}\"")).expect("valid instance hash")
     }
 
     fn facts() -> ArtifactFacts {
@@ -546,7 +381,6 @@ mod tests {
                 start_line: 1,
             }],
         )
-        .expect("valid artifact facts")
     }
 
     fn artifact() -> ArtifactInfo {
@@ -566,7 +400,6 @@ mod tests {
             vec![rustc_id(2, "22222222222222222222222222222222")],
             facts(),
         )
-        .expect("valid artifact analysis")
     }
 
     fn expectations() -> CacheExpectations<'static> {
@@ -705,16 +538,14 @@ mod tests {
             rustc_id(2, "22222222222222222222222222222222"),
         ];
         let forward =
-            ArtifactAnalysisCache::new("0.1.0", "rustc", artifact(), dependencies.clone(), facts())
-                .expect("valid analysis");
+            ArtifactAnalysisCache::new("0.1.0", "rustc", artifact(), dependencies.clone(), facts());
         let reverse = ArtifactAnalysisCache::new(
             "0.1.0",
             "rustc",
             artifact(),
             dependencies.into_iter().rev().collect(),
             facts(),
-        )
-        .expect("valid analysis");
+        );
 
         assert_eq!(forward, reverse);
         assert_eq!(forward.dependencies[0].stable_crate_id, 2);
@@ -729,51 +560,9 @@ mod tests {
             artifact(),
             vec![dependency.clone(), dependency.clone()],
             facts(),
-        )
-        .expect("duplicate graph edges are harmless");
+        );
 
         assert_eq!(analysis.dependencies, [dependency]);
-    }
-
-    #[test]
-    fn new_rejects_invalid_cache_data() {
-        let mut invalid_artifact = artifact();
-        invalid_artifact.id.svh = String::from("not-a-valid-svh");
-
-        let error =
-            ArtifactAnalysisCache::new("0.1.0", "rustc", invalid_artifact, Vec::new(), facts())
-                .expect_err("malformed cache data must be rejected");
-
-        assert!(error.to_string().contains("lowercase hexadecimal"));
-    }
-
-    #[test]
-    fn new_rejects_an_empty_package_version_when_present() {
-        for version in ["  ", "latest", "1.2"] {
-            let mut invalid_artifact = artifact();
-            invalid_artifact.package_version = Some(version.to_owned());
-
-            let error =
-                ArtifactAnalysisCache::new("0.1.0", "rustc", invalid_artifact, Vec::new(), facts())
-                    .expect_err("present package provenance must be an exact Cargo version");
-
-            assert!(error.to_string().contains("artifact package version"));
-        }
-    }
-
-    #[test]
-    fn cache_rejects_definition_sources_owned_by_another_stable_crate() {
-        let mut foreign = facts();
-        foreign.definitions[0].definition = def_hash("00000000000000090000000000000002");
-
-        let error = ArtifactAnalysisCache::new("0.1.0", "rustc", artifact(), Vec::new(), foreign)
-            .expect_err("definition provenance must belong to the cached artifact");
-
-        assert!(
-            error
-                .to_string()
-                .contains("definition source 0 does not belong to artifact")
-        );
     }
 
     #[test]
@@ -787,26 +576,6 @@ mod tests {
             artifact_cache_path(Path::new("/cache"), &first.id),
             artifact_cache_path(Path::new("/cache"), &second.id)
         );
-    }
-
-    #[test]
-    fn accepts_exact_foreign_body_owned_as_a_consumer_instantiation() {
-        let mut overlay = facts().functions.remove(0);
-        overlay.function = FunctionId::exact(
-            def_hash("00000000000000090000000000000002"),
-            instance_hash("000000000000000a000000000000000b"),
-        );
-        overlay.provenance = FunctionFactProvenance::ConsumerInstantiation {
-            consumer_stable_crate_id: LOCAL_STABLE_CRATE_ID,
-        };
-        overlay.display_path = String::from("foreign::generic::<sample::Local>");
-        overlay.attributes.namespace_candidates =
-            vec![String::from("foreign::generic"), String::from("foreign")];
-        let overlay_facts =
-            ArtifactFacts::new(vec![overlay], Vec::new()).expect("structurally valid overlay");
-
-        ArtifactAnalysisCache::new("0.1.0", "rustc", artifact(), Vec::new(), overlay_facts)
-            .expect("the consumer artifact should own the exact foreign overlay");
     }
 
     #[test]
