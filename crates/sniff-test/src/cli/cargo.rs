@@ -1,18 +1,20 @@
 //! Cargo command orchestration.
 
+use std::io::IsTerminal as _;
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use sniff_test_core::config::EXAMPLE_MANIFEST;
 
 use super::args::{
-    self, BuildScriptTarget, FrontendAction, FrontendCli, InitCliArgs, SniffTestArgs,
+    self, BuildScriptTarget, ColorChoice, FrontendAction, FrontendCli, InitCliArgs, SniffTestArgs,
 };
+use super::explain_index::{ExplainUnit, render_replay_output};
 use super::plugin::{
-    SNIFF_TEST_ARGS_ENV, SNIFF_TEST_RUN_ID_ENV, frontend_args, modify_cargo, render_error_chain,
-    validate_manifest,
+    SNIFF_TEST_ARGS_ENV, SNIFF_TEST_RUN_ID_ENV, driver_path, frontend_args, modify_cargo,
+    render_error_chain, validate_manifest,
 };
 
 #[must_use]
@@ -62,6 +64,8 @@ fn try_cargo_frontend() -> Result<ExitCode> {
             .into_std_path_buf()
     });
     args.explain_match_marker.clone_from(&explain_marker);
+    let explain_index_dir = target_dir.join("explain-index").into_std_path_buf();
+    args.explain_index_dir = Some(explain_index_dir.clone());
     args.workspace_manifests = metadata
         .packages
         .iter()
@@ -110,6 +114,11 @@ fn try_cargo_frontend() -> Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     };
     config.emit_warnings(&args.manifest_path());
+    if let (Some(trace_id), Some(marker)) = (&args.explain, &explain_marker)
+        && let Some(code) = replay_explanation(&args, trace_id, marker, &explain_index_dir)?
+    {
+        return Ok(code);
+    }
     modify_cargo(&mut cargo, &args, &config)?;
     let status = cargo.status().context("failed to run Cargo")?;
     if let (Some(trace_id), Some(marker)) = (&args.explain, &explain_marker) {
@@ -124,6 +133,51 @@ fn try_cargo_frontend() -> Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     };
     Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)))
+}
+
+/// Explain `trace_id` by replaying only the workspace unit that reported it in
+/// an earlier run. `None` when no recorded unit reproduces the trace, so the
+/// caller analyzes the whole workspace instead.
+fn replay_explanation(
+    args: &SniffTestArgs,
+    trace_id: &str,
+    marker: &Path,
+    index_dir: &Path,
+) -> Result<Option<ExitCode>> {
+    let Some((unit, target)) = ExplainUnit::find(index_dir, trace_id) else {
+        return Ok(None);
+    };
+    let out_dir = index_dir.join("replay");
+    std::fs::create_dir_all(&out_dir)
+        .with_context(|| format!("failed to create {}", out_dir.display()))?;
+    let output = unit
+        .replay_command(&driver_path()?, args, target, &out_dir)?
+        .stdout(Stdio::inherit())
+        .output()
+        .context("failed to run sniff-test-driver")?;
+    let found = marker.exists();
+    let _ = std::fs::remove_file(marker);
+    if !found {
+        eprintln!(
+            "note: the recorded analysis of trace ID `{trace_id}` is stale; analyzing the workspace again"
+        );
+        return Ok(None);
+    }
+    let color = match args.color {
+        ColorChoice::Always => true,
+        ColorChoice::Never => false,
+        ColorChoice::Auto => {
+            std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none()
+        }
+    };
+    render_replay_output(&output.stderr, color, &mut std::io::stderr().lock())
+        .context("failed to write the explanation")?;
+    // Exit as `cargo check` would for this unit.
+    Ok(Some(if output.status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(101)
+    }))
 }
 
 fn workspace_run_id() -> String {

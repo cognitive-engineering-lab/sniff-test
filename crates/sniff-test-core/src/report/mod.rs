@@ -327,8 +327,10 @@ pub fn trace_selected_workspace(
             )
         })
         .collect::<BTreeMap<_, _>>();
+    // Only traced findings carry trace IDs, so an explanation skips the rest.
     let undocumented_calls = effect_traces
         .iter()
+        .filter(|_| explain.is_none())
         .map(|(effect, trace)| {
             let candidates = justified_undocumented_calls(
                 &graph,
@@ -345,7 +347,7 @@ pub fn trace_selected_workspace(
         .filter(|effect| !effect.config().finding_lints().ambiguous_marker.is_allow())
         .map(|effect| effect.key().clone())
         .collect::<BTreeSet<_>>();
-    let marker_claims = if ambiguity_effects.is_empty() {
+    let marker_claims = if ambiguity_effects.is_empty() || explain.is_some() {
         BTreeMap::new()
     } else {
         collect_marker_claims(
@@ -405,18 +407,20 @@ pub fn trace_selected_workspace(
                         }
                         findings.extend(projected.concrete);
                         obligation_findings.extend(projected.obligations);
-                        findings.extend(justified_undocumented_invocation_findings(
-                            artifact,
-                            &graph,
-                            metadata,
-                            tracked.boundaries(),
-                            &undocumented_calls[effect],
-                            root_function,
-                            &mut sites,
-                        ));
+                        if let Some(calls) = undocumented_calls.get(effect) {
+                            findings.extend(justified_undocumented_invocation_findings(
+                                artifact,
+                                &graph,
+                                metadata,
+                                tracked.boundaries(),
+                                calls,
+                                root_function,
+                                &mut sites,
+                            ));
+                        }
                     }
                 }
-                for domain in &effects {
+                for domain in effects.iter().filter(|_| explain.is_none()) {
                     let effect = domain.key();
                     let policy = &boundaries[effect];
                     if domain

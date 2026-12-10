@@ -245,6 +245,7 @@ fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> ExitCode {
         config,
         output_scope,
         is_build_script: false,
+        rustc_args: compiler_args[1..].to_vec(),
     };
     // Fatal compile errors unwind with `FatalErrorMarker`; catching them here
     // turns that into rustc's ordinary exit status, matching the direct-mode
@@ -270,7 +271,7 @@ pub(crate) fn rustc_version() -> String {
     format!("rustc {version}")
 }
 
-fn stable_hash(source: &[u8]) -> u64 {
+pub(crate) fn stable_hash(source: &[u8]) -> u64 {
     // 64-bit FNV-1a: stable, small, and enough for Cargo cache fingerprinting.
     const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
     const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -396,6 +397,8 @@ struct SniffTestCallbacks {
     config: SniffTestConfig,
     output_scope: CrateOutputScope,
     is_build_script: bool,
+    /// The rustc arguments after the program name, recorded for `--explain` replays.
+    rustc_args: Vec<String>,
 }
 
 impl Callbacks for SniffTestCallbacks {
@@ -468,11 +471,16 @@ impl Callbacks for SniffTestCallbacks {
                 &self.config,
                 self.output_scope,
                 &*metadata_loader,
+                &self.rustc_args,
             );
         }
         // An explanation shows one diagnostic, so unmet expectations are noise.
         if self.args.explain.is_none() {
             check_deferred_expectations(tcx);
+        }
+        // A replayed explanation leaves the unit's build outputs to Cargo.
+        if self.args.explain_target.is_some() {
+            return Compilation::Stop;
         }
         Compilation::Continue
     }

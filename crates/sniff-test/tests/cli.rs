@@ -672,6 +672,84 @@ fn explain_selects_one_report_root_and_keeps_its_lint_level() {
     );
 }
 
+/// After a run reports a trace ID, `--explain` replays only the workspace
+/// unit that reported it: no package is checked again. Edits that change the
+/// trace fall back to analyzing the whole workspace.
+#[test]
+fn explain_replays_the_reporting_unit_of_a_previous_run() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("workspace");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/local_justification"),
+        &root,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    let report = run_fixture_copy(&root, &["--message-format", "json"]);
+    assert!(report.status.success(), "{}", report.stderr);
+    let traces = report
+        .stdout
+        .lines()
+        .flat_map(|line| {
+            let report: serde_json::Value = serde_json::from_str(line).unwrap();
+            report["findings"].as_array().unwrap().clone()
+        })
+        .filter_map(|finding| {
+            Some((
+                finding["trace-id"].as_str()?.to_owned(),
+                finding["root"].as_str()?.to_owned(),
+            ))
+        })
+        .collect::<Vec<_>>();
+    for root_path in ["helper::wrapper", "local_sites::direct_macro"] {
+        let (id, _) = traces
+            .iter()
+            .find(|(_, path)| path == root_path)
+            .unwrap_or_else(|| panic!("no trace for {root_path}: {traces:?}"));
+        let explained = run_fixture_copy(&root, &["--explain", id]);
+        assert!(explained.status.success(), "{}", explained.stderr);
+        assert!(
+            !explained.stderr.contains("Checking"),
+            "{}",
+            explained.stderr
+        );
+        assert_eq!(trace_ids(&explained.stderr), std::slice::from_ref(id));
+        assert!(
+            explained.stderr.contains("execution path 1/"),
+            "{}",
+            explained.stderr
+        );
+    }
+
+    let (id, _) = traces
+        .iter()
+        .find(|(_, path)| path == "local_sites::direct_macro")
+        .unwrap();
+    let source = root.join("app/src/lib.rs");
+    let edited = format!(
+        "// shifts every source range\n{}",
+        fs::read_to_string(&source).unwrap()
+    );
+    fs::write(&source, edited).unwrap();
+    let stale = run_fixture_copy(&root, &["--explain", id]);
+    assert!(!stale.status.success());
+    assert!(
+        stale.stderr.contains(&format!(
+            "note: the recorded analysis of trace ID `{id}` is stale"
+        )),
+        "{}",
+        stale.stderr
+    );
+    assert!(stale.stderr.contains("Checking"), "{}", stale.stderr);
+    assert!(
+        stale.stderr.contains(&format!(
+            "error: trace ID `{id}` was not found in this analysis"
+        )),
+        "{}",
+        stale.stderr
+    );
+}
+
 #[test]
 fn converging_obligation_expands_each_diamond_edge_once() {
     let temp = tempfile::tempdir().unwrap();

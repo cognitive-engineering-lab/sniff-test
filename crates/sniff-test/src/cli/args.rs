@@ -221,6 +221,13 @@ pub(crate) enum CrateOutputScope {
     Dependency,
 }
 
+/// The report root and effect a trace ID belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ExplainTarget {
+    pub(crate) root: String,
+    pub(crate) effect: EffectKey,
+}
+
 /// A Cargo `custom-build` target, identified without crate-name heuristics.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct BuildScriptTarget {
@@ -240,6 +247,12 @@ pub struct SniffTestArgs {
     /// File a workspace unit creates after explaining the selected trace ID.
     #[serde(default)]
     pub(crate) explain_match_marker: Option<PathBuf>,
+    /// Root and effect of the explained trace when replaying its recorded unit.
+    #[serde(default)]
+    pub(crate) explain_target: Option<ExplainTarget>,
+    /// Directory where workspace units record their invocations and trace IDs.
+    #[serde(default)]
+    pub(crate) explain_index_dir: Option<PathBuf>,
     /// CLI source-crate selection; an empty list leaves the manifest in force.
     #[serde(default)]
     pub(crate) source_crates: Vec<String>,

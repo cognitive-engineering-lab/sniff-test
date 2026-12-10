@@ -8,12 +8,13 @@ use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
 use rustc_span::symbol::Symbol;
 
-use crate::artifact::ArtifactFacts;
+use crate::artifact::{ArtifactFacts, SourceFileId};
 use crate::artifact_cache::{
     ArtifactAnalysisCache, ArtifactInfo, ArtifactScope, CacheExpectations, RustcArtifactId,
+    artifact_cache_path,
 };
 use crate::compiler::extract::extract_artifact_facts;
-use crate::compiler::source::verify_cached_marker_sources;
+use crate::compiler::source::{stable_source_file_id, verify_cached_marker_sources};
 use crate::effects::Effect;
 use crate::report_roots::ReportRoot;
 use crate::workspace::{ArtifactAnalysisGraph, ExternArtifactInput};
@@ -33,6 +34,12 @@ pub struct AnalyzedArtifact {
 }
 
 /// Extract and cache one rustc unit. Dependency units produce facts but no report.
+/// A `replay` reuses the unit's own cached facts when its sources are unchanged
+/// and never writes the cache, since it may extract for a narrowed selection.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the unit's compiler inputs and analysis mode remain explicit"
+)]
 pub fn analyze_artifact<'tcx>(
     tcx: TyCtxt<'tcx>,
     cache_dir: &Path,
@@ -41,16 +48,16 @@ pub fn analyze_artifact<'tcx>(
     effects: &[Box<dyn Effect + '_>],
     report_roots: &[ReportRoot<'tcx>],
     package: &PackageProvenance,
+    replay: bool,
 ) -> Result<Option<AnalyzedArtifact>, String> {
+    // Taken before dependency verification loads other crates' sources.
+    let local_sources = replay.then(|| local_source_ids(tcx));
     let externs = dependency_inputs(tcx)?;
-    let dependencies = ArtifactAnalysisGraph::load(
-        cache_dir,
-        &externs,
-        &CacheExpectations {
-            tool_version: env!("CARGO_PKG_VERSION"),
-            rustc_version,
-        },
-    );
+    let expectations = CacheExpectations {
+        tool_version: env!("CARGO_PKG_VERSION"),
+        rustc_version,
+    };
+    let dependencies = ArtifactAnalysisGraph::load(cache_dir, &externs, &expectations);
     if !dependencies.is_complete() {
         let failures = dependencies
             .failures()
@@ -62,37 +69,45 @@ pub fn analyze_artifact<'tcx>(
         ));
     }
     verify_dependency_marker_sources(tcx, &dependencies)?;
-    let roots_for_extraction = (output_scope == ArtifactScope::Workspace
-        && !has_loadable_crate_output(tcx.crate_types()))
-    .then_some(report_roots);
-    let facts = extract_artifact_facts(
-        tcx,
-        package.manifest_dir.as_deref(),
-        effects,
-        roots_for_extraction,
-    )
-    .map_err(|error| format!("failed to extract artifact facts: {error}"))?;
-    let facts = if let Some(artifact) =
-        local_cache_artifact_info(tcx, output_scope, package.version.as_deref())
-    {
-        let cache = ArtifactAnalysisCache::new(
-            env!("CARGO_PKG_VERSION"),
-            rustc_version.to_owned(),
-            artifact,
-            dependencies.direct_dependency_ids().collect(),
-            facts,
-        )
-        .map_err(|error| format!("failed to create analysis cache: {error}"))?;
-        cache
-            .write(cache_dir)
-            .map_err(|error| format!("failed to write analysis cache: {error}"))?;
-        cache.facts
-    } else if output_scope == ArtifactScope::Dependency {
-        return Err(String::from(
-            "cannot persist required dependency artifact facts because rustc did not produce an SVH",
-        ));
-    } else {
+    let cached = local_sources
+        .and_then(|sources| cached_local_facts(tcx, cache_dir, &expectations, &sources));
+    let facts = if let Some(facts) = cached {
         facts
+    } else {
+        let roots_for_extraction = (output_scope == ArtifactScope::Workspace
+            && !has_loadable_crate_output(tcx.crate_types()))
+        .then_some(report_roots);
+        let facts = extract_artifact_facts(
+            tcx,
+            package.manifest_dir.as_deref(),
+            effects,
+            roots_for_extraction,
+        )
+        .map_err(|error| format!("failed to extract artifact facts: {error}"))?;
+        if replay {
+            facts
+        } else if let Some(artifact) =
+            local_cache_artifact_info(tcx, output_scope, package.version.as_deref())
+        {
+            let cache = ArtifactAnalysisCache::new(
+                env!("CARGO_PKG_VERSION"),
+                rustc_version.to_owned(),
+                artifact,
+                dependencies.direct_dependency_ids().collect(),
+                facts,
+            )
+            .map_err(|error| format!("failed to create analysis cache: {error}"))?;
+            cache
+                .write(cache_dir)
+                .map_err(|error| format!("failed to write analysis cache: {error}"))?;
+            cache.facts
+        } else if output_scope == ArtifactScope::Dependency {
+            return Err(String::from(
+                "cannot persist required dependency artifact facts because rustc did not produce an SVH",
+            ));
+        } else {
+            facts
+        }
     };
     if output_scope == ArtifactScope::Dependency {
         return Ok(None);
@@ -119,6 +134,45 @@ fn verify_dependency_marker_sources(
         })?;
     }
     Ok(())
+}
+
+/// Every real source file this compilation read for the local crate.
+fn local_source_ids(tcx: TyCtxt<'_>) -> Vec<SourceFileId> {
+    tcx.sess
+        .source_map()
+        .files()
+        .iter()
+        .filter(|file| file.cnum == LOCAL_CRATE && file.is_real_file())
+        .map(|file| stable_source_file_id(file))
+        .collect()
+}
+
+/// This unit's facts from an earlier run, if all `local_sources` are
+/// unchanged; the SVH ignores comments, so source markers alone could differ.
+/// A library extracts without report roots in either scope, and its cached
+/// effects cover every effect that run selected.
+fn cached_local_facts(
+    tcx: TyCtxt<'_>,
+    cache_dir: &Path,
+    expectations: &CacheExpectations<'_>,
+    local_sources: &[SourceFileId],
+) -> Option<ArtifactFacts> {
+    if !has_loadable_crate_output(tcx.crate_types()) {
+        return None;
+    }
+    let id = rustc_artifact_id(tcx, LOCAL_CRATE);
+    let cache =
+        ArtifactAnalysisCache::read(&artifact_cache_path(cache_dir, &id), expectations).ok()?;
+    let cached = cache
+        .facts
+        .source_files
+        .iter()
+        .map(|source| &source.id)
+        .collect::<BTreeSet<_>>();
+    local_sources
+        .iter()
+        .all(|source| cached.contains(source))
+        .then_some(cache.facts)
 }
 
 fn local_cache_artifact_info(
