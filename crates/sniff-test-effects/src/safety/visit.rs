@@ -61,6 +61,7 @@ impl MirEffectPass for SafetyInvocationPass {
                 requires_documented_obligation: true,
             },
             suppress_in_compiler_context: true,
+            origin_span: None,
         })
     }
 }

@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:3:9: 3:45",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "trait_default_method::TraitDefaultMethod::default_panic",
     "justification-span": "src/lib.rs:3:9: 3:45",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "trait_default_method",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "trait_default_method::TraitDefaultMethod::default_panic",
     "root-kind": "generic",
     "root-span": "src/lib.rs:2:5: 2:28",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:3:9: 3:45",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   }
 ]

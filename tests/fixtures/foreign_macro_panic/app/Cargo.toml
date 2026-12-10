@@ -1,0 +1,9 @@
+[package]
+name = "foreign-macro-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+foreign-macro-user = { path = "../user" }
+
+[workspace]

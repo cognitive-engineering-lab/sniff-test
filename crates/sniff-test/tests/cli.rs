@@ -478,6 +478,41 @@ fn trace_ids(stderr: &str) -> Vec<String> {
         .collect()
 }
 
+/// An `assert!` inside a macro from another crate is the panic source itself:
+/// each generated function's assertion is reported at its own line in the
+/// macro definition, not at the expanding `impl_wrap!` call.
+#[test]
+fn foreign_macro_assertions_point_into_the_macro_definition() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("foreign_macro_panic");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/foreign_macro_panic"),
+        &workspace,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+
+    let output = run_fixture_copy(&workspace.join("app"), &["-e", "panic"]);
+    assert!(output.status.success(), "{}", output.stderr);
+    let warnings = output
+        .stderr
+        .split("warning: [")
+        .skip(1)
+        .filter(|warning| warning.contains("function `root` may have panic effect"))
+        .collect::<Vec<_>>();
+    assert_eq!(warnings.len(), 2, "{}", output.stderr);
+    for line in [6, 11] {
+        assert!(
+            warnings.iter().any(|warning| {
+                warning.contains("note: `impl_wrap!` reaches panic effect operation here")
+                    && warning.contains(&format!("mac/src/lib.rs:{line}:17\n"))
+            }),
+            "missing assertion at mac/src/lib.rs:{line}: {}",
+            output.stderr
+        );
+    }
+}
+
 /// Expansions of one dependency macro in different functions are reported at
 /// the same macro definition, so they share one diagnostic and trace ID, and
 /// explaining it lists the path through each expansion.
@@ -837,14 +872,14 @@ macro_rules! cli_cases {
 
 cli_cases! {
     "direct_panic" => {
-        panic_invocation_can_be_allowed => Case::new()
-            .config_replace("invocation = \"deny\"", "invocation = \"allow\"");
+        panic_macro_can_be_allowed => Case::new()
+            .config_replace("explicit-panic = \"deny\"", "explicit-panic = \"allow\"");
     }
     "source_aggregation" => {
         source_aggregation_emits_one_diagnostic_per_root => Case::new()
             .denied();
         source_aggregation_emits_one_warning_per_root => Case::new()
-            .config_replace("invocation = \"deny\"", "invocation = \"warn\"");
+            .config_replace("operation = \"deny\"", "operation = \"warn\"");
     }
     "dependency_obligation" => {
         dependency_warning_footer => Case::new().in_app();
@@ -2836,10 +2871,8 @@ fn unknown_manifest_entries_suggest_regeneration_once() {
             "unknown field `old-option`",
         ),
         ("\n[obsolete]", "unknown effect section `obsolete`"),
-        (
-            "\nold-option = true\n[panic.lints.operations]\nold-op = 'warn'",
-            "panic.lints.operations.old-op",
-        ),
+        // `direct_panic`'s config already ends in `[panic.lints.operations]`.
+        ("\nold-op = 'warn'", "panic.lints.operations.old-op"),
     ] {
         let (output, _, _temp) = run_case(
             &repo,

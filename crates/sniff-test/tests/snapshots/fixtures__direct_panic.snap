@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:2:5: 2:29",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "direct_panic::direct_panic",
     "justification-span": "src/lib.rs:2:5: 2:29",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "direct_panic",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "direct_panic::direct_panic",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:1:1: 1:22",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:29",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   }
 ]

@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:12:5: 12:29",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "effect_marker_paths::converging_panic_effect",
     "justification-span": "src/lib.rs:2:5: 2:19",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "effect_marker_paths",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "effect_marker_paths::converging_panic_paths_preserve_uncovered_route",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:9:1: 9:57",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:19",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
@@ -131,17 +130,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:43:5: 43:28",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "effect_marker_paths::uncovered_panic_inner",
     "justification-span": "src/lib.rs:39:5: 39:56",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "effect_marker_paths",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "effect_marker_paths::transitive_panic_path_exposes_uncovered_effect",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:42:1: 42:56",
@@ -149,7 +148,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:39:5: 39:56",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {

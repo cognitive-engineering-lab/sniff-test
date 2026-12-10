@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:12:5: 12:57",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "<dependency_generic_local_impl_app::Local as dependency_generic_local_impl::Action>::apply",
     "justification-span": "src/lib.rs:7:9: 7:70",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "dependency_generic_local_impl_app",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "assertion has no recorded `// PANIC:` justification",
     "root": "dependency_generic_local_impl_app::caller",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:11:1: 11:26",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:7:9: 7:70",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   }
 ]

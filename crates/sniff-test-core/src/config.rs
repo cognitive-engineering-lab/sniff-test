@@ -1436,7 +1436,7 @@ mod tests {
         let lints = crate::config::test_config().effect("panic").lints.clone();
 
         assert_eq!(lints.operation, LintLevel::Warn);
-        assert_eq!(lints.operations.len(), 8);
+        assert_eq!(lints.operations.len(), 13);
         assert_eq!(lints.invocation, LintLevel::Warn);
         assert_eq!(
             crate::config::test_config().effect("panic").coverage,
@@ -1662,7 +1662,7 @@ mod tests {
 
         assert_eq!(parsed.effect("panic").lints.operation, LintLevel::Warn);
         let overrides = &parsed.effect("panic").lints.operations;
-        assert_eq!(overrides.len(), 8);
+        assert_eq!(overrides.len(), 13);
         for (kind, level) in [
             ("bounds-check", LintLevel::Allow),
             ("overflow", LintLevel::Warn),
@@ -1672,6 +1672,9 @@ mod tests {
             ("misaligned-pointer-dereference", LintLevel::Deny),
             ("null-pointer-dereference", LintLevel::Allow),
             ("invalid-enum-construction", LintLevel::Warn),
+            // Unlisted operations keep their default.
+            ("assertion", LintLevel::Warn),
+            ("explicit-panic", LintLevel::Warn),
         ] {
             assert_eq!(overrides.get(kind), Some(&level));
         }
@@ -1786,7 +1789,8 @@ mod tests {
             .operations
             .insert(String::from("bounds-check"), LintLevel::Warn);
         let serialized = toml::to_string(&panic_lints).expect("panic lint config should serialize");
-        assert!(serialized.contains("[operations]\nbounds-check = \"warn\""));
+        assert!(serialized.contains("[operations]\n"));
+        assert!(serialized.contains("\nbounds-check = \"warn\""));
         assert!(serialized.contains("overflow = \"warn\""));
 
         let mut safety_lints = crate::config::test_config().effect("safety").lints.clone();

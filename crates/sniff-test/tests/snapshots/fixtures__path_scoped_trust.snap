@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:14:5: 14:67",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "path_scoped_app::app_callback_through_b_is_untrusted::{closure#0}",
     "justification-span": "src/lib.rs:14:36: 14:66",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "path_scoped_app",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "path_scoped_app::app_callback_through_b_is_untrusted",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:13:1: 13:45",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:14:36: 14:66",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
@@ -53,16 +52,16 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:18:5: 18:58",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "dep_c::panic_effect",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "dep_c",
       "scope": "dependency"
     },
-    "reason": "dependency crate `dep_c` has no recorded `// PANIC:` justification for panic invocation to `core::panicking::panic_fmt`",
+    "reason": "dependency crate `dep_c` has no recorded `// PANIC:` justification for explicit panic",
     "root": "path_scoped_app::callback_reentering_dependency_is_untrusted",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:17:1: 17:53",
@@ -70,22 +69,21 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep_c/src/lib.rs:2:5: 2:42",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:10:5: 10:31",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "dep_c::panic_effect",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "dep_c",
       "scope": "dependency"
     },
-    "reason": "dependency crate `dep_c` has no recorded `// PANIC:` justification for panic invocation to `core::panicking::panic_fmt`",
+    "reason": "dependency crate `dep_c` has no recorded `// PANIC:` justification for explicit panic",
     "root": "path_scoped_app::direct_dependency_effect_is_untrusted",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:9:1: 9:47",
@@ -93,7 +91,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep_c/src/lib.rs:2:5: 2:42",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {

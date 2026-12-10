@@ -35,17 +35,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:11:5: 11:25",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "source_contract_overrides::adjacent_panic",
     "justification-span": "src/lib.rs:6:5: 6:36",
     "kind": "effect",
     "level": "warn",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "source_contract_overrides",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "assertion has no recorded `// PANIC:` justification",
     "root": "source_contract_overrides::caller",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:9:1: 9:26",
@@ -53,7 +53,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:6:5: 6:36",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {

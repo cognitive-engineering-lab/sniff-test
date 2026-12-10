@@ -31,6 +31,7 @@ impl MirEffectPass for AllocationInvocationPass {
                 requires_documented_obligation: false,
             },
             suppress_in_compiler_context: false,
+            origin_span: None,
         })
     }
 }

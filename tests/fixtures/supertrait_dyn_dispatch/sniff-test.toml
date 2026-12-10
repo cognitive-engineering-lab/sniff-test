@@ -2,6 +2,9 @@
 [panic.lints]
 invocation = "deny"
 
+[panic.lints.operations]
+assertion = "deny"
+
 [panic.coverage]
 unresolved-call-target = "warn"
 

@@ -8,6 +8,9 @@ report-roots = [
 [panic.lints]
 invocation = "deny"
 
+[panic.lints.operations]
+explicit-panic = "deny"
+
 [panic.coverage]
 unresolved-call-target = "warn"
 

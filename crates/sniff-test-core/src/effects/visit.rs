@@ -89,6 +89,10 @@ pub struct MirEffectSeed {
     pub kind: EffectKind,
     pub source: MirEffectSource,
     pub suppress_in_compiler_context: bool,
+    /// Where the effect originates when it is not the MIR site itself, such as
+    /// the invocation of a macro whose expansion produces it. `None` reports
+    /// the MIR site.
+    pub origin_span: Option<Span>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +109,7 @@ pub struct RegisteredMirEffectSeed {
     pub kind: EffectKind,
     pub source: MirEffectSource,
     pub suppress_in_compiler_context: bool,
+    pub origin_span: Option<Span>,
 }
 
 #[derive(Default)]
@@ -433,6 +438,7 @@ fn register_mir_seeds<'tcx>(
                 kind: seed.kind,
                 source: seed.source,
                 suppress_in_compiler_context: seed.suppress_in_compiler_context,
+                origin_span: seed.origin_span,
             });
     }
 }

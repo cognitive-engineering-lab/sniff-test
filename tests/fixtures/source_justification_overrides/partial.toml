@@ -7,3 +7,6 @@ override-files = ["partial-override.toml"]
 
 [panic.lints]
 invocation = "deny"
+
+[panic.lints.operations]
+assertion = "deny"

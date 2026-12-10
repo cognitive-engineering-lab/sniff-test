@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:3:5: 3:18",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "feature_gated::feature_root",
     "justification-span": "src/lib.rs:3:5: 3:18",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "feature_gated",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic` has no recorded `// PANIC:` justification",
+    "reason": "assertion has no recorded `// PANIC:` justification",
     "root": "feature_gated::feature_root",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:2:1: 2:32",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:3:5: 3:18",
-    "target": "core::panicking::panic",
     "trace-id": "[TRACE-ID]"
   }
 ]

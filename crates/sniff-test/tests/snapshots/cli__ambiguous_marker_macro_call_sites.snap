@@ -35,12 +35,12 @@ error: [TRACE-ID] function `unmarked_panic_branches` may have panic effect
 93 |     panic_in_either_branch(first);
    |     ----------------------------- this may have panic effect
    |
-note: `unmarked_panic_branches` reaches `panic_fmt` here
+note: `panic_in_either_branch` reaches panic effect operation here
   --> src/lib.rs:82:9
    |
 82 |         panic!("panic2");
    |         ^^^^^^^^^^^^^^^^
-   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_panic_branches` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `unmarked_panic_branches` may have panic effect
@@ -51,12 +51,12 @@ error: [TRACE-ID] function `unmarked_panic_branches` may have panic effect
 93 |     panic_in_either_branch(first);
    |     ----------------------------- this may have panic effect
    |
-note: `unmarked_panic_branches` reaches `panic_fmt` here
+note: `panic_in_either_branch` reaches panic effect operation here
   --> src/lib.rs:84:5
    |
 84 |     panic!("boom");
    |     ^^^^^^^^^^^^^^
-   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_panic_branches` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path

@@ -176,6 +176,9 @@ fixture_cases! {
     "dependency_macro_expansions" => {
         dependency_macro_expansions => Case::new().in_app();
     }
+    "foreign_macro_panic" => {
+        foreign_macro_panic => Case::new().in_app();
+    }
     "dependency_safety" => {
         dependency_safety => Case::new()
             .in_app()
@@ -687,7 +690,8 @@ fn destructor_effects_propagate_through_drop_edges() {
         findings.iter().any(|finding| {
             finding["root"] == "drop_edges::implicit_drop"
                 && finding["effect"] == "panic"
-                && finding["finding"] == "concrete-invocation"
+                && finding["finding"] == "concrete-operation"
+                && finding["operation"] == "explicit-panic"
                 && finding["anchor-span"]
                     .as_str()
                     .is_some_and(|span| span.starts_with("src/lib.rs:"))
@@ -1035,20 +1039,22 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
             "unexpected coroutine resume assertion: {finding}"
         );
     }
-    for (root, target_fragment) in [
-        ("tokio_protocol", "::unwrap"),
-        ("tokio_protocol", "panicking::panic"),
-        ("smol_protocol", "panicking::panic"),
+    // Payload panics are reported at their `assert!`/`panic!`; `unwrap` stays
+    // a documented call.
+    for (root, field, fragment) in [
+        ("tokio_protocol", "target", "::unwrap"),
+        ("tokio_protocol", "operation", "assertion"),
+        ("smol_protocol", "operation", "explicit-panic"),
     ] {
         assert!(
             at(root).iter().any(|finding| {
                 finding["effect"] == "panic"
-                    && finding["target"]
+                    && finding[field]
                         .as_str()
-                        .is_some_and(|target| target.contains(target_fragment))
+                        .is_some_and(|value| value.contains(fragment))
                     && finding["anchor-span"].is_string()
             }),
-            "missing payload effect {target_fragment} for {root}: {:?}",
+            "missing payload effect {fragment} for {root}: {:?}",
             at(root)
         );
     }
@@ -1088,11 +1094,9 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
         "generic_wrapper",
     ] {
         assert!(
-            at(root)
-                .iter()
-                .any(|f| f["finding"] == "concrete-invocation"
-                    && f["effect"] == "panic"
-                    && f["anchor-span"].is_string()),
+            at(root).iter().any(|f| f["operation"] == "explicit-panic"
+                && f["effect"] == "panic"
+                && f["anchor-span"].is_string()),
             "missing payload panic for {root}: {:?}",
             at(root)
         );
@@ -1139,7 +1143,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
             let matching = at(root)
                 .into_iter()
                 .filter(|f| {
-                    f["finding"] == "concrete-invocation"
+                    f["operation"] == "explicit-panic"
                         && f["effect"] == "panic"
                         && f["function"]
                             == format!("runtime_spawn_models::{payload}::{{closure#0}}")
@@ -1174,11 +1178,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
             "missing payload contract for {root}: {:?}",
             at(root)
         );
-        assert!(
-            !at(root)
-                .iter()
-                .any(|f| f["finding"] == "concrete-invocation")
-        );
+        assert!(!at(root).iter().any(|f| f["operation"] == "explicit-panic"));
     }
     assert!(
         at("thread_free")
@@ -1214,7 +1214,7 @@ fn runtime_spawn_models_preserve_payloads_contracts_and_receiver_coverage() {
         let matching = at("two_threads")
             .into_iter()
             .filter(|f| {
-                f["finding"] == "concrete-invocation"
+                f["operation"] == "explicit-panic"
                     && f["function"] == format!("runtime_spawn_models::{payload}")
             })
             .collect::<Vec<_>>();

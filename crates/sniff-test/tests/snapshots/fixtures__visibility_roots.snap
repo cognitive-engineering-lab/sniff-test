@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:7:9: 7:53",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "visibility_roots::imp::exported",
     "justification-span": "src/lib.rs:7:9: 7:53",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "visibility_roots",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "assertion has no recorded `// PANIC:` justification",
     "root": "visibility_roots::imp::exported",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:6:5: 6:32",
@@ -24,23 +24,22 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:7:9: 7:53",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:14:5: 14:22",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "visibility_roots::imp::hidden",
     "justification-span": "src/lib.rs:3:9: 3:51",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "visibility_roots",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "assertion has no recorded `// PANIC:` justification",
     "root": "visibility_roots::public_entry",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:13:1: 13:32",
@@ -48,7 +47,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:3:9: 3:51",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   }
 ]

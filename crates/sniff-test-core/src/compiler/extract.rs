@@ -713,15 +713,34 @@ fn collect_edge<'tcx>(
         }
         match seed.source {
             MirEffectSource::Operation => {
+                let origin = seed
+                    .origin_span
+                    .map(|span| OriginRanges::new(tcx, origin_def_id.as_local(), span, sources))
+                    .transpose()?;
+                let (source_range, expanded_range, macro_expansions, marker_anchor_ranges) =
+                    match &origin {
+                        Some(origin) => (
+                            origin.source_range.as_ref(),
+                            origin.expanded_range.as_ref(),
+                            origin.macro_expansions.as_slice(),
+                            origin.marker_anchor_ranges.as_slice(),
+                        ),
+                        None => (
+                            source_range.as_ref(),
+                            expanded_range.as_ref(),
+                            macro_expansions.as_slice(),
+                            marker_anchor_ranges.as_slice(),
+                        ),
+                    };
                 if let Some(effect_key) = collect_mir_effect(
                     seed.effect.clone(),
                     seed.kind,
                     body,
                     &key,
-                    source_range.as_ref(),
-                    expanded_range.as_ref(),
-                    &macro_expansions,
-                    &marker_anchor_ranges,
+                    source_range,
+                    expanded_range,
+                    macro_expansions,
+                    marker_anchor_ranges,
                 ) {
                     detected_effects.push((effect_key, seed.effect));
                 }
@@ -857,6 +876,34 @@ fn collect_mir_effect(
         });
     }
     Some(effect_key)
+}
+
+/// Source ranges of an effect relocated by its pass to `origin_span`, such
+/// as the invocation of a macro that expands to it.
+struct OriginRanges {
+    source_range: Option<SourceRangeFact>,
+    expanded_range: Option<SourceRangeFact>,
+    macro_expansions: Vec<MacroExpansionFact>,
+    marker_anchor_ranges: Vec<SourceRangeFact>,
+}
+
+impl OriginRanges {
+    fn new(
+        tcx: TyCtxt<'_>,
+        owner: Option<LocalDefId>,
+        span: Span,
+        sources: &mut SourceTable,
+    ) -> Result<Self, ExtractError> {
+        let expanded_range = sources.range(tcx, span)?;
+        Ok(Self {
+            source_range: sources
+                .range(tcx, span.source_callsite())?
+                .or_else(|| expanded_range.clone()),
+            macro_expansions: span_macro_expansions(tcx, span, sources)?,
+            marker_anchor_ranges: source_override_anchor_ranges(tcx, owner, span, None, sources)?,
+            expanded_range,
+        })
+    }
 }
 
 fn source_override_anchor_ranges(

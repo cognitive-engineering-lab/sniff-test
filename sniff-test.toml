@@ -76,6 +76,11 @@ invocation = "warn"
 # misaligned-pointer-dereference = "deny"
 # null-pointer-dereference = "deny"
 # invalid-enum-construction = "deny"
+# assertion = "deny"
+# explicit-panic = "deny"
+# unreachable = "deny"
+# todo = "deny"
+# unimplemented = "deny"
 
 [panic.coverage]
 # Report when sniff-test cannot identify possible calles,

@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:17:5: 17:17",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "safe_markers::helper",
     "justification-span": "src/lib.rs:21:5: 21:18",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "safe_markers",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic` has no recorded `// PANIC:` justification",
+    "reason": "assertion has no recorded `// PANIC:` justification",
     "root": "safe_markers::unsafe_call",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:16:1: 16:31",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:21:5: 21:18",
-    "target": "core::panicking::panic",
     "trace-id": "[TRACE-ID]"
   },
   {

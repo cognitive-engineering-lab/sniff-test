@@ -6,17 +6,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:2:5: 2:46",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "async_runtime_bodies::async_root::{closure#0}",
     "justification-span": "src/lib.rs:2:5: 2:46",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "async_runtime_bodies",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "async_runtime_bodies::async_root",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:1:27: 3:2",
@@ -24,7 +24,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
@@ -53,17 +52,17 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:52:18: 52:23",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "async_runtime_bodies::async_root::{closure#0}",
     "justification-span": "src/lib.rs:2:5: 2:46",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "async_runtime_bodies",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "async_runtime_bodies::generic_root",
     "root-kind": "generic",
     "root-span": "src/lib.rs:50:32: 53:2",
@@ -71,23 +70,22 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:11:15: 11:20",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "async_runtime_bodies::invoked_async_closure::{closure#0}::{closure#0}::{closure#0}",
     "justification-span": "src/lib.rs:9:9: 9:52",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "async_runtime_bodies",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "async_runtime_bodies::invoked_async_closure",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:5:38: 12:2",
@@ -95,23 +93,22 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:9:9: 9:52",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:33:13: 33:28",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "async_runtime_bodies::async_root::{closure#0}",
     "justification-span": "src/lib.rs:2:5: 2:46",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "async_runtime_bodies",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "async_runtime_bodies::poll_erased",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:30:1: 30:52",
@@ -119,23 +116,22 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {
     "anchor-span": "src/lib.rs:27:5: 27:31",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "async_runtime_bodies::async_root::{closure#0}",
     "justification-span": "src/lib.rs:2:5: 2:46",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "explicit-panic",
     "owner": {
       "crate": "async_runtime_bodies",
       "scope": "workspace"
     },
-    "reason": "panic invocation to `core::panicking::panic_fmt` has no recorded `// PANIC:` justification",
+    "reason": "explicit panic has no recorded `// PANIC:` justification",
     "root": "async_runtime_bodies::poll_generic",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:22:1: 22:53",
@@ -143,7 +139,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "src/lib.rs:2:5: 2:46",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {

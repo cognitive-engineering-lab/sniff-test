@@ -26,11 +26,18 @@ pub enum PanicOperation {
     MisalignedPointerDereference,
     NullPointerDereference,
     InvalidEnumConstruction,
+    /// `assert!`, `assert_eq!`, `assert_ne!` and their `debug_` forms.
+    Assertion,
+    /// `panic!`.
+    ExplicitPanic,
+    Unreachable,
+    Todo,
+    Unimplemented,
     ConfiguredInvocation,
 }
 
 impl PanicOperation {
-    const OPERATIONS: [Self; 8] = [
+    const OPERATIONS: [Self; 13] = [
         Self::BoundsCheck,
         Self::Overflow,
         Self::OverflowNegation,
@@ -39,6 +46,11 @@ impl PanicOperation {
         Self::MisalignedPointerDereference,
         Self::NullPointerDereference,
         Self::InvalidEnumConstruction,
+        Self::Assertion,
+        Self::ExplicitPanic,
+        Self::Unreachable,
+        Self::Todo,
+        Self::Unimplemented,
     ];
 
     #[must_use]

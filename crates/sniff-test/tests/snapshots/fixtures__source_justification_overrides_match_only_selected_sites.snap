@@ -6,16 +6,16 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:22:5: 22:40",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "justification_dependency::control",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "justification_dependency",
       "scope": "dependency"
     },
-    "reason": "dependency crate `justification_dependency` has no recorded `// PANIC:` justification for panic invocation to `core::panicking::panic_fmt`",
+    "reason": "dependency crate `justification_dependency` has no recorded `// PANIC:` justification for assertion",
     "root": "source_justification_overrides::dependency_control",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:21:1: 21:28",
@@ -23,7 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "dependency/src/lib.rs:6:5: 6:68",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   },
   {

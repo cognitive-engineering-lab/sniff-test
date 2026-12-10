@@ -15,12 +15,12 @@ error: [TRACE-ID] function `first_api` may have panic effect
 6 |     shared_panic_source();
   |     --------------------- this may have panic effect
   |
-note: `first_api` reaches `panic_fmt` here
+note: `shared_panic_source` reaches panic effect operation here
  --> src/lib.rs:2:5
   |
 2 |     panic!("shared source");
   |     ^^^^^^^^^^^^^^^^^^^^^^^
-  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `first_api` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `second_api` may have panic effect
@@ -31,12 +31,12 @@ error: [TRACE-ID] function `second_api` may have panic effect
 10 |     shared_panic_source();
    |     --------------------- this may have panic effect
    |
-note: `second_api` reaches `panic_fmt` here
+note: `shared_panic_source` reaches panic effect operation here
   --> src/lib.rs:2:5
    |
  2 |     panic!("shared source");
    |     ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `second_api` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path

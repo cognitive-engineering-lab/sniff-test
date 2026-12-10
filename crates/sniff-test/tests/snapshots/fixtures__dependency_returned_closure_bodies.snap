@@ -6,16 +6,16 @@ expression: "report[\"findings\"]"
   {
     "anchor-span": "src/lib.rs:19:5: 19:14",
     "effect": "panic",
-    "finding": "concrete-invocation",
+    "finding": "concrete-operation",
     "function": "dependency_closure_dep::make_consumer::{closure#0}",
     "kind": "effect",
     "level": "deny",
-    "operation": "configured-invocation",
+    "operation": "assertion",
     "owner": {
       "crate": "dependency_closure_dep",
       "scope": "dependency"
     },
-    "reason": "dependency crate `dependency_closure_dep` has no recorded `// PANIC:` justification for panic invocation to `core::panicking::panic_fmt`",
+    "reason": "dependency crate `dependency_closure_dep` has no recorded `// PANIC:` justification for assertion",
     "root": "dependency_closure_app::returned",
     "root-kind": "concrete",
     "root-span": "src/lib.rs:17:1: 17:49",
@@ -23,7 +23,6 @@ expression: "report[\"findings\"]"
       "status": "verified-absent"
     },
     "span": "[FIXTURE]/dep/src/lib.rs:42:9: 42:64",
-    "target": "core::panicking::panic_fmt",
     "trace-id": "[TRACE-ID]"
   }
 ]

@@ -97,6 +97,7 @@ invocation = "warn"
 # Calls with a remaining unresolved target. Known targets are still traced.
 
 [panic.lints.operations]
+todo = "warn"
 # bounds-check = "deny"
 # overflow = "deny"
 # overflow-negation = "deny"
@@ -105,6 +106,11 @@ invocation = "warn"
 # misaligned-pointer-dereference = "deny"
 # null-pointer-dereference = "deny"
 # invalid-enum-construction = "deny"
+# assertion = "deny"
+# explicit-panic = "deny"
+# unreachable = "deny"
+# todo = "deny"
+# unimplemented = "deny"
 
 [panic.coverage]
 unresolved-call-target = "allow"

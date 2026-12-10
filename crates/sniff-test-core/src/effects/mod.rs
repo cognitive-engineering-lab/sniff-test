@@ -48,6 +48,11 @@ pub mod panic {
                         "misaligned-pointer-dereference",
                         "null-pointer-dereference",
                         "invalid-enum-construction",
+                        "assertion",
+                        "explicit-panic",
+                        "unreachable",
+                        "todo",
+                        "unimplemented",
                     ],
                 )
                 .build()

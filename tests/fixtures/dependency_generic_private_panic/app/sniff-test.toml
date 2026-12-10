@@ -2,5 +2,8 @@
 [panic.lints]
 invocation = "deny"
 
+[panic.lints.operations]
+assertion = "deny"
+
 [safety]
 ignored-namespaces = ["dependency_generic_private_panic::**"]

@@ -21,5 +21,8 @@ report-roots = [
 operation = "allow"
 invocation = "deny"
 
+[panic.lints.operations]
+explicit-panic = "deny"
+
 [safety.lints]
 invocation = "deny"

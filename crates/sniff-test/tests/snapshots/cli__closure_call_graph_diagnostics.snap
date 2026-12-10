@@ -16,12 +16,12 @@ error: [TRACE-ID] function `basic_closure_panics` may have panic effect
 3 |     calls_fn(panic);
   |     --------------- this may have panic effect
   |
-note: `basic_closure_panics` reaches `panic_fmt` here
+note: `{closure#0}` reaches panic effect operation here
  --> src/lib.rs:2:20
   |
 2 |     let panic = || panic!("called closure");
   |                    ^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `basic_closure_panics` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path

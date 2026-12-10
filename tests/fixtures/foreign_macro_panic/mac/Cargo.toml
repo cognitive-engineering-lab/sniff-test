@@ -1,0 +1,6 @@
+[package]
+name = "foreign-macro-mac"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
