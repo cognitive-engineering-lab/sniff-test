@@ -173,6 +173,9 @@ fixture_cases! {
     "dependency_obligation" => {
         dependency_obligation => Case::new().in_app();
     }
+    "dependency_macro_expansions" => {
+        dependency_macro_expansions => Case::new().in_app();
+    }
     "dependency_safety" => {
         dependency_safety => Case::new()
             .in_app()

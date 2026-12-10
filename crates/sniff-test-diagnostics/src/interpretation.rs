@@ -193,24 +193,10 @@ fn adapt_finding(
     finding: &InterpretedFinding,
     effect_doc_matching: EffectDocMatching,
 ) -> Finding {
-    let target = match (&finding.kind, finding.callee.as_ref()) {
-        (InterpretedFindingKind::UnresolvedCallTarget { .. }, Some(callee))
-            if callee.function.is_none() =>
-        {
-            None
-        }
-        (_, Some(callee)) => Some(callee.path.clone()),
-        (_, None) => None,
-    };
+    let target = displayed_target(finding);
     let missing_requirements =
-        displayed_requirements(&finding.missing_requirements, effect_doc_matching)
-            .iter()
-            .map(render_requirement)
-            .collect::<Vec<_>>();
-    let requirements = displayed_requirements(&finding.requirements, effect_doc_matching)
-        .iter()
-        .map(render_requirement)
-        .collect::<Vec<_>>();
+        rendered_requirements(&finding.missing_requirements, effect_doc_matching);
+    let requirements = rendered_requirements(&finding.requirements, effect_doc_matching);
     let owner = sources.owner(finding.function);
     let source_evidence = finding.marker_evidence.map(SourceEvidence::from);
     let (kind, reason, message) =
@@ -298,13 +284,35 @@ fn adapt_finding(
     )
 }
 
+/// The callee path to report; an unresolved call has no target to name.
+fn displayed_target(finding: &InterpretedFinding) -> Option<String> {
+    match (&finding.kind, finding.callee.as_ref()) {
+        (InterpretedFindingKind::UnresolvedCallTarget { .. }, Some(callee))
+            if callee.function.is_none() =>
+        {
+            None
+        }
+        (_, callee) => callee.map(|callee| callee.path.clone()),
+    }
+}
+
+fn rendered_requirements(
+    requirements: &[ContractRequirementFact],
+    effect_doc_matching: EffectDocMatching,
+) -> Vec<String> {
+    displayed_requirements(requirements, effect_doc_matching)
+        .iter()
+        .map(render_requirement)
+        .collect()
+}
+
 /// The macro that contains the operation and its definition-site range.
 fn expanded_operation(finding: &InterpretedFinding) -> Option<(&str, &SourceRangeFact)> {
     if !matches!(finding.kind, InterpretedFindingKind::Operation { .. }) {
         return None;
     }
     let site = finding.sites.source.as_ref()?;
-    let path = site.caller_path.strip_prefix("macro ")?;
+    let path = site.presenting_macro()?;
     let range = site.source_range.as_ref()?;
     (Some(range) != finding.source_range.as_ref()).then_some((path, range))
 }

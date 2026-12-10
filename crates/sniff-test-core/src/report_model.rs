@@ -146,6 +146,15 @@ pub struct InterpretedSite {
     pub target_path: Option<String>,
 }
 
+impl InterpretedSite {
+    /// Name of the macro whose definition presents this site, when the call
+    /// or operation comes from a macro expansion.
+    #[must_use]
+    pub fn presenting_macro(&self) -> Option<&str> {
+        self.caller_path.strip_prefix("macro ")
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum InterpretedSiteKind {
     Reachability(CallKindFact),

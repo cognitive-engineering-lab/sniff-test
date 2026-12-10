@@ -478,6 +478,53 @@ fn trace_ids(stderr: &str) -> Vec<String> {
         .collect()
 }
 
+/// Expansions of one dependency macro in different functions are reported at
+/// the same macro definition, so they share one diagnostic and trace ID, and
+/// explaining it lists the path through each expansion.
+#[test]
+fn dependency_macro_expansions_share_one_trace_id() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("macro_expansions");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/dependency_macro_expansions"),
+        &workspace,
+    )
+    .unwrap();
+    let app = workspace.join("app");
+    let _guard = lock_nested_cargo();
+
+    let first = run_fixture_copy(&app, &["-e", "panic"]);
+    assert!(first.status.success(), "{}", first.stderr);
+    let ids = trace_ids(&first.stderr);
+    assert_eq!(ids.len(), 1, "{}", first.stderr);
+
+    let explained = run_fixture_copy(&app, &["-e", "panic", "--explain", &ids[0]]);
+    assert!(explained.status.success(), "{}", explained.stderr);
+    assert_eq!(trace_ids(&explained.stderr), ids);
+    let steps = explained
+        .stderr
+        .lines()
+        .filter(|line| line.starts_with("note: execution path "))
+        .collect::<Vec<_>>();
+    assert_eq!(steps.len(), 6, "{}", explained.stderr);
+    assert!(
+        steps
+            .iter()
+            .all(|step| step.contains(" path 1/2, ") || step.contains(" path 2/2, ")),
+        "{}",
+        explained.stderr
+    );
+    for expansion in ["left", "right"] {
+        assert!(
+            steps
+                .iter()
+                .any(|step| step.ends_with(&format!("`both` --direct-call-> `{expansion}`"))),
+            "{}",
+            explained.stderr
+        );
+    }
+}
+
 #[test]
 fn explain_lists_every_execution_path_of_one_diagnostic() {
     const HINT: &str =

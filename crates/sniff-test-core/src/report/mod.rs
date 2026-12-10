@@ -24,7 +24,7 @@ use crate::annotations::{AnnotationIndex, AnnotationWorkspaceIndex};
 use crate::artifact::{
     AnnotationFactKind, AnnotationProbingFact, AnnotationRole, AnnotationTargetFact, ArtifactFacts,
     CallFact, CallTargetFact, EffectFact, EffectId, EffectKey, FunctionFact,
-    FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState,
+    FunctionId as StableFunctionId, FunctionTargetFact, MarkerEvidenceState, StableDefPathHash,
     UnverifiedMarkerProbeReason,
 };
 use crate::artifact_cache::ArtifactScope;
@@ -741,7 +741,13 @@ impl Hash for SourceFindingFingerprint<'_> {
         finding.contract_source_range.hash(state);
         for site in [&finding.sites.sink, &finding.sites.source] {
             site.as_ref()
-                .map(|site| (site.caller.def_path_hash, site.kind, &site.source_range))
+                .map(|site| {
+                    let presenter = match site.presenting_macro() {
+                        Some(name) => SitePresenter::Macro(name),
+                        None => SitePresenter::Function(site.caller.def_path_hash),
+                    };
+                    (presenter, site.kind, &site.source_range)
+                })
                 .hash(state);
         }
     }
@@ -763,11 +769,24 @@ fn same_source_finding(left: &InterpretedFinding, right: &InterpretedFinding) ->
         && same_site(left.sites.source.as_deref(), right.sites.source.as_deref())
 }
 
+/// Who a site is presented in: a macro definition shared by every expansion,
+/// or the calling function.
+#[derive(Hash)]
+enum SitePresenter<'a> {
+    Macro(&'a str),
+    Function(StableDefPathHash),
+}
+
+/// A site presented at a macro definition is identified by what is presented,
+/// whichever function holds the expansion. Otherwise distinct calls in one
+/// body stay apart while instance aliases of one call merge.
 fn same_site(left: Option<&InterpretedSite>, right: Option<&InterpretedSite>) -> bool {
     match (left, right) {
         (Some(left), Some(right)) => {
-            left.caller.def_path_hash == right.caller.def_path_hash
-                && (left.caller != right.caller || left.call == right.call)
+            let same_presenter = left.presenting_macro().is_some()
+                || (left.caller.def_path_hash == right.caller.def_path_hash
+                    && (left.caller != right.caller || left.call == right.call));
+            same_presenter
                 && left.caller_path == right.caller_path
                 && left.kind == right.kind
                 && left.source_range == right.source_range

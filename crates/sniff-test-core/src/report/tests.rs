@@ -1454,6 +1454,35 @@ fn source_finding_identity_distinguishes_calls_but_merges_instance_aliases() {
 }
 
 #[test]
+fn macro_presented_sources_merge_across_expanding_functions() {
+    let expansion = |caller, call| {
+        let mut finding = source_finding_with_trace_call(caller, call);
+        let source = finding.sites.source.as_mut().expect("source site");
+        std::sync::Arc::make_mut(source).caller_path = String::from("macro sample::first");
+        finding
+    };
+    let left = expansion(stable_function(91), 1);
+    let right = expansion(stable_function(94), 2);
+    assert!(
+        same_source_finding(&left, &right),
+        "expansions of one macro site in different functions are one finding"
+    );
+    let fingerprint = |finding| {
+        use std::hash::{BuildHasher, BuildHasherDefault};
+        BuildHasherDefault::<rustc_data_structures::fx::FxHasher>::default()
+            .hash_one(super::SourceFindingFingerprint(finding))
+    };
+    assert_eq!(fingerprint(&left), fingerprint(&right));
+    assert!(
+        !same_source_finding(
+            &source_finding_with_trace_call(stable_function(91), 1),
+            &source_finding_with_trace_call(stable_function(94), 2),
+        ),
+        "calls in different functions stay distinct outside macros"
+    );
+}
+
+#[test]
 fn source_deduplication_preserves_non_transitive_first_seen_matching() {
     let caller = stable_function(91);
     let a = source_finding_with_trace_call(caller, 1);
