@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import difflib
 import json
 import os
 from pathlib import Path
@@ -169,20 +170,49 @@ def write_review(output, review):
     os.replace(staged.name, output)
 
 
-def bless(name, case, binary, sysroot):
+def compare_review(output, review):
+    issue = ""
+    try:
+        saved = output.read_bytes()
+    except FileNotFoundError:
+        if review is None:
+            return None
+        issue = f"missing snapshot: {output}\n"
+        saved = b""
+    if review is None:
+        issue = f"unexpected snapshot: {output}\n"
+        review = ""
+    if not issue and saved == review.encode():
+        return None
+    diff = difflib.unified_diff(
+        saved.decode(errors="backslashreplace").splitlines(keepends=True),
+        review.splitlines(keepends=True),
+        fromfile=f"{output} (saved)", tofile=f"{output} (generated)",
+    )
+    return issue + "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+                   for line in diff)
+
+
+def case_reviews(name, case, binary, sysroot):
     fixture = TESTS / "fixtures" / case["fixture"]
     baseline, annotated = review_case(fixture, case, binary, sysroot, apply=False)
     justified = None
     if annotated:
         justified, _ = review_case(fixture, case, binary, sysroot, apply=True)
-    write_review(fixture / f"{name}.stderr", baseline or None)
-    write_review(fixture / f"{name}.justified", justified)
+    return {fixture / f"{name}.stderr": baseline or None,
+            fixture / f"{name}.justified": justified}
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, usage="%(prog)s [test] [case]")
+    parser.add_argument("action_or_case", nargs="?", metavar="test",
+                        help="compare saved diagnostics (default: update snapshots)")
     parser.add_argument("case", nargs="?")
-    name = parser.parse_args().case
+    args = parser.parse_args()
+    check = args.action_or_case == "test"
+    if args.case and not check:
+        parser.error("expected a single fixture case, or test [case]")
+    name = args.case if check else args.action_or_case
     try:
         cases = discover_cases(TESTS / "fixtures")
     except (OSError, ValueError) as error:
@@ -195,13 +225,31 @@ def main():
     binary = next(a["executable"] for a in artifacts if a.get("executable") and a["target"]["name"] == "cargo-sniff-test")
     sysroot = Path(subprocess.check_output(["rustc", "--print", "sysroot"], cwd=ROOT, text=True).strip())
 
+    def status(symbol, color, stream):
+        if stream.isatty() and not os.environ.get("NO_COLOR"):
+            return f"\033[{color}m{symbol}\033[0m"
+        return symbol
+
+    passed = status("✓", 32, sys.stdout)
+    failed = status("✗", 31, sys.stderr)
+
     def generate(key):
         try:
-            bless(key, cases[key], binary, sysroot)
-            print(f"blessed {key}", flush=True)
+            reviews = case_reviews(key, cases[key], binary, sysroot)
+            if check:
+                differences = [compare_review(path, review) for path, review in reviews.items()]
+                if any(differences):
+                    details = "\n".join(d.rstrip("\n") for d in differences if d)
+                    print(f"{failed} {key}\n{details}", file=sys.stderr, flush=True)
+                    return False
+                print(f"{passed} {key}", flush=True)
+            else:
+                for path, review in reviews.items():
+                    write_review(path, review)
+                print(f"blessed {key}", flush=True)
             return True
         except (OSError, ValueError) as error:
-            print(f"{key}: {error}", file=sys.stderr, flush=True)
+            print(f"{failed} {key}\n{error}", file=sys.stderr, flush=True)
             return False
 
     with ThreadPoolExecutor(max_workers=3) as pool:
