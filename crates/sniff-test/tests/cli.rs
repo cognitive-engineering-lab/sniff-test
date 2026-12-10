@@ -14,13 +14,6 @@ use common::{
     rustc_sysroot,
 };
 
-struct Case {
-    working_dir: Option<&'static str>,
-    config_append: &'static str,
-    args: &'static [&'static str],
-    rustflags: Option<&'static str>,
-}
-
 fn run_fixture_copy(root: &Path, args: &[&str]) -> CommandOutput {
     let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     clean_cargo_package_env(&mut command);
@@ -398,53 +391,6 @@ fn converging_obligation_expands_each_diamond_edge_once() {
 }
 
 #[test]
-fn config_found_from_subdirectory() {
-    let repo = repo_root();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let case = Case::new().working_dir("src");
-    let (output, _, _temp) = run_case(
-        &repo,
-        &binary,
-        "config_found_from_subdirectory",
-        "panic_axioms",
-        &case,
-    );
-
-    assert_eq!(
-        output.status.code(),
-        Some(101),
-        "stderr:\n{}",
-        output.stderr
-    );
-    assert!(
-        !output.stderr.contains("no sniff-test.toml found"),
-        "the manifest should be discovered from the fixture root:\n{}",
-        output.stderr
-    );
-}
-
-#[test]
-fn rustflags_env_does_not_disable_analysis() {
-    let repo = repo_root();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let case = Case::new().rustflags("--cfg sniff_test_cli_user_flag");
-    let (output, _, _temp) = run_case(
-        &repo,
-        &binary,
-        "rustflags_env_does_not_disable_analysis",
-        "panic_axioms",
-        &case,
-    );
-
-    assert_eq!(
-        output.status.code(),
-        Some(101),
-        "stderr:\n{}",
-        output.stderr
-    );
-}
-
-#[test]
 fn every_cargo_run_emits_the_workspace_report() {
     let name = "every_cargo_run_emits_the_workspace_report";
     let fixture = repo_root().join("tests/fixtures/panic_requirements");
@@ -456,8 +402,7 @@ fn every_cargo_run_emits_the_workspace_report() {
     copy_fixture_dir(&fixture, &root).expect("copy panic requirements fixture");
 
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let case = Case::new().args(&["--message-format", "json"]);
-    let run = || run_cargo_sniff_test(&binary, &root, name, &case);
+    let run = || run_cargo_sniff_test(&binary, &root, name, &["--message-format", "json"]);
     let _cargo_guard = lock_nested_cargo();
     let first = run();
     let second = run();
@@ -1934,7 +1879,7 @@ fn unknown_manifest_entries_suggest_regeneration_once() {
             &binary,
             "unknown_manifest_entry",
             "direct_panic",
-            &Case::new().config_append(config),
+            config,
         );
         let stderr = output.stderr;
         assert!(stderr.contains(diagnostic), "{stderr}");
@@ -2412,43 +2357,12 @@ fn assert_denied_dependency_bounds_check(report: &serde_json::Value) {
     );
 }
 
-impl Case {
-    fn new() -> Self {
-        Self {
-            working_dir: None,
-            config_append: "",
-            args: &[],
-            rustflags: None,
-        }
-    }
-
-    fn working_dir(mut self, working_dir: &'static str) -> Self {
-        self.working_dir = Some(working_dir);
-        self
-    }
-
-    fn config_append(mut self, config_append: &'static str) -> Self {
-        self.config_append = config_append;
-        self
-    }
-
-    fn args(mut self, args: &'static [&'static str]) -> Self {
-        self.args = args;
-        self
-    }
-
-    fn rustflags(mut self, rustflags: &'static str) -> Self {
-        self.rustflags = Some(rustflags);
-        self
-    }
-}
-
 fn run_case(
     repo: &Path,
     binary: &Path,
     name: &str,
     fixture_name: &str,
-    case: &Case,
+    config_append: &str,
 ) -> (CommandOutput, PathBuf, tempfile::TempDir) {
     let fixture = repo.join("tests/fixtures").join(fixture_name);
     assert!(
@@ -2465,17 +2379,16 @@ fn run_case(
     copy_fixture_dir(&fixture, &root)
         .unwrap_or_else(|error| panic!("{name}: failed to copy fixture: {error}"));
 
-    if !case.config_append.is_empty() {
+    if !config_append.is_empty() {
         let config = root.join("sniff-test.toml");
         let existing = fs::read_to_string(&config)
             .unwrap_or_else(|error| panic!("{name}: failed to read config: {error}"));
-        fs::write(config, existing + case.config_append)
+        fs::write(config, existing + config_append)
             .unwrap_or_else(|error| panic!("{name}: failed to update config: {error}"));
     }
 
-    let working_dir = root.join(case.working_dir.unwrap_or(""));
     let _cargo_guard = lock_nested_cargo();
-    let output = run_cargo_sniff_test(binary, &working_dir, name, case);
+    let output = run_cargo_sniff_test(binary, &root, name, &[]);
     (output, root, temp)
 }
 
@@ -2483,16 +2396,13 @@ fn run_cargo_sniff_test(
     binary: &Path,
     working_dir: &Path,
     name: &str,
-    case: &Case,
+    args: &[&str],
 ) -> CommandOutput {
     let mut command = Command::new(binary);
     clean_cargo_package_env(&mut command);
-    if let Some(rustflags) = case.rustflags {
-        command.env("RUSTFLAGS", rustflags);
-    }
     let output = command
         .args(["--color", "never"])
-        .args(case.args)
+        .args(args)
         .current_dir(working_dir)
         .output()
         .unwrap_or_else(|error| panic!("{name}: failed to run {}: {error}", binary.display()));
@@ -2632,185 +2542,6 @@ fn source_overrides_reject_stale_dependency_source_facts() {
     );
     assert!(stderr.contains("source override"), "stderr:\n{stderr}");
     assert!(stderr.contains("content hash"), "stderr:\n{stderr}");
-}
-
-#[test]
-fn source_justification_overrides_resolve_method_lines_and_statements() {
-    let temp = tempfile::tempdir().expect("override chain fixture");
-    let root = temp.path().join("source_justification_chains");
-    copy_fixture_dir(
-        &repo_root().join("tests/fixtures/source_justification_chains"),
-        &root,
-    )
-    .unwrap();
-    let source = fs::read_to_string(root.join("src/lib.rs")).unwrap();
-    let line = |text: &str| {
-        source
-            .lines()
-            .position(|value| value.trim() == text)
-            .unwrap()
-            + 1
-    };
-    let baseline = vec![
-        "chain:documented-obligation:first",
-        "chain:documented-obligation:second",
-        "statement:documented-obligation:first",
-    ];
-    let cases = [
-        (vec![], baseline),
-        (
-            vec![line(".first()")],
-            vec![
-                "chain:documented-obligation:second",
-                "statement:documented-obligation:first",
-            ],
-        ),
-        (
-            vec![line(".second();")],
-            vec![
-                "chain:documented-obligation:first",
-                "statement:documented-obligation:first",
-            ],
-        ),
-        (
-            vec![line("widget")],
-            vec![
-                "chain:ambiguous-marker:-",
-                "statement:documented-obligation:first",
-            ],
-        ),
-        (
-            vec![line("let _result = (")],
-            vec![
-                "chain:documented-obligation:first",
-                "chain:documented-obligation:second",
-            ],
-        ),
-        (
-            vec![line("widget.first(),")],
-            vec![
-                "chain:documented-obligation:first",
-                "chain:documented-obligation:second",
-            ],
-        ),
-        (
-            vec![line(".first()"), line(".second();")],
-            vec!["statement:documented-obligation:first"],
-        ),
-        (
-            vec![line("widget"), line(".first()")],
-            vec!["statement:documented-obligation:first"],
-        ),
-    ];
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let cache = temp.path().join("cache");
-    let _cargo_guard = lock_nested_cargo();
-    for (selected_lines, expected) in cases {
-        let mut configured =
-            String::from("[overrides.crates.\"source_justification_chains\".\"0.1.0\"]\n");
-        for line in &selected_lines {
-            writeln!(
-                configured,
-                "\"src/lib.rs:{line}:{line}\" = \"PANIC: checked\""
-            )
-            .unwrap();
-        }
-        fs::write(root.join("override.toml"), configured).unwrap();
-        let actual = override_chain_findings(&root, &binary, &cache);
-        let expected = expected
-            .into_iter()
-            .chain([
-                "source_link:documented-obligation:second",
-                "source_statement:ambiguous-marker:-",
-                "operation:concrete-operation:-",
-                "ordinary_block:documented-obligation:first",
-            ])
-            .map(str::to_owned)
-            .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(actual, expected, "selector lines {selected_lines:?}");
-    }
-}
-
-#[test]
-fn source_justification_override_header_counts_follow_anchor_selection() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("source_justification_chains");
-    copy_fixture_dir(
-        &repo_root().join("tests/fixtures/source_justification_chains"),
-        &root,
-    )
-    .unwrap();
-    let source = fs::read_to_string(root.join("src/lib.rs")).unwrap();
-    let line = source
-        .lines()
-        .position(|value| value.trim() == "widget")
-        .unwrap()
-        + 1;
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let cache = temp.path().join("cache");
-    let _cargo_guard = lock_nested_cargo();
-    for count in 1..=3 {
-        let headers = "PANIC: this chain's conditions were checked.\n".repeat(count);
-        fs::write(root.join("override.toml"), format!(
-            "[overrides.crates.\"source_justification_chains\".\"0.1.0\"]\n\"src/lib.rs:{line}:{line}\" = '''\n{headers}'''\n"
-        )).unwrap();
-        let findings = override_chain_findings(&root, &binary, &cache);
-        assert_eq!(
-            findings.contains("chain:ambiguous-marker:-"),
-            count != 2,
-            "header count {count}: {findings:?}"
-        );
-        assert!(
-            !findings.contains("chain:documented-obligation:first"),
-            "{findings:?}"
-        );
-        assert!(
-            !findings.contains("chain:documented-obligation:second"),
-            "{findings:?}"
-        );
-    }
-}
-
-#[test]
-fn source_justification_overrides_support_operations_and_stop_at_statements() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("source_justification_chains");
-    copy_fixture_dir(
-        &repo_root().join("tests/fixtures/source_justification_chains"),
-        &root,
-    )
-    .unwrap();
-    let source = fs::read_to_string(root.join("src/lib.rs")).unwrap();
-    let line = |text| {
-        source
-            .lines()
-            .position(|value| value.trim() == text)
-            .unwrap()
-            + 1
-    };
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let cache = temp.path().join("cache");
-    let _cargo_guard = lock_nested_cargo();
-    for (selected, operation_covered) in [
-        ("let value = (", true),
-        ("12 / denominator,", true),
-        ("{", false),
-    ] {
-        let selected = line(selected);
-        fs::write(root.join("override.toml"), format!(
-            "[overrides.crates.\"source_justification_chains\".\"0.1.0\"]\n\"src/lib.rs:{selected}:{selected}\" = \"PANIC: checked\"\n"
-        )).unwrap();
-        let findings = override_chain_findings(&root, &binary, &cache);
-        assert_eq!(
-            findings.contains("operation:concrete-operation:-"),
-            !operation_covered,
-            "{findings:?}"
-        );
-        assert!(
-            findings.contains("ordinary_block:documented-obligation:first"),
-            "{findings:?}"
-        );
-    }
 }
 
 #[test]

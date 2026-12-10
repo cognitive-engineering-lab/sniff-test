@@ -1,3 +1,28 @@
+//! ```bless
+//! case source_justification_chains
+//!
+//! case source_justification_override_method_lines
+//! args --manifest method-lines.toml
+//!
+//! case source_justification_override_second_link_and_statements
+//! args --manifest second-link-and-statements.toml
+//!
+//! case source_justification_override_shared_receiver_line
+//! args --manifest shared-receiver-line.toml
+//!
+//! case source_justification_override_both_method_lines
+//! args --manifest both-method-lines.toml
+//!
+//! case source_justification_override_method_shadows_receiver
+//! args --manifest method-shadows-receiver.toml
+//!
+//! case source_justification_override_two_headers_cover_shared_receiver
+//! args --manifest two-headers-cover-shared-receiver.toml
+//!
+//! case source_justification_override_three_headers_stay_ambiguous
+//! args --manifest three-headers-stay-ambiguous.toml
+//! ```
+
 pub struct Widget;
 
 impl Widget {

@@ -1,0 +1,6 @@
+[contracts]
+override-files = ["second-link-and-statements.overrides.toml"]
+
+[panic.lints]
+invocation = "warn"
+ambiguous-marker = "warn"

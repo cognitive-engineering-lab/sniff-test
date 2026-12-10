@@ -1,9 +1,9 @@
 error: [TRACE-ID] function `division` may have panic effect
-  --> src/lib.rs:17:1
+  --> src/lib.rs:23:1
    |
-17 | pub fn division(total_size: usize, block_count: usize) -> usize {
+23 | pub fn division(total_size: usize, block_count: usize) -> usize {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-18 |     total_size / block_count
+24 |     total_size / block_count
    |     ------------------------ this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment

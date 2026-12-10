@@ -1,0 +1,5 @@
+[overrides.crates."source_justification_chains"."0.1.0"]
+"src/lib.rs:44:44" = '''
+PANIC: this chain's conditions were checked.
+PANIC: this chain's conditions were checked.
+'''

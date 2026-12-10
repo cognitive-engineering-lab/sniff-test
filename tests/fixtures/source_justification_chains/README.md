@@ -14,7 +14,9 @@ This fixture compares source comments with source-located `PANIC:` overrides.
 - `operation` checks statement fallback for compiler-generated division checks.
   `ordinary_block` verifies lookup does not ascend arbitrary blocks.
 
-The CLI test `source_justification_overrides_resolve_method_lines_and_statements`
-generates selectors from these source lines and checks each case. Related tests
-check operations, block boundaries, and dependency-cache reuse when overrides
-are toggled off and on.
+Each `*.toml` manifest is a bless case whose `*.overrides.toml` selects source
+lines; selectors in one case sit in different functions so they do not
+interact. `two-headers-cover-shared-receiver` and `three-headers-stay-ambiguous`
+check that header counts on the shared `widget` line must match its two calls.
+The CLI test `source_justification_overrides_reuse_dependency_statement_anchors`
+checks dependency-cache reuse when overrides are toggled off and on.

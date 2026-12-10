@@ -1,0 +1,6 @@
+[contracts]
+override-files = ["method-shadows-receiver.overrides.toml"]
+
+[panic.lints]
+invocation = "warn"
+ambiguous-marker = "warn"

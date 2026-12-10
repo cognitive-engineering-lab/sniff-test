@@ -1,20 +1,20 @@
 error: [TRACE-ID] function `indexed` may have panic effect
-  --> src/lib.rs:25:1
+  --> src/lib.rs:31:1
    |
-25 | pub fn indexed(values: &[usize], index: usize) -> usize {
+31 | pub fn indexed(values: &[usize], index: usize) -> usize {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-26 |     values[index]
+32 |     values[index]
    |     ------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `indexed` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `remainder` may have panic effect
-  --> src/lib.rs:21:1
+  --> src/lib.rs:27:1
    |
-21 | pub fn remainder(total_size: usize, block_size: usize) -> usize {
+27 | pub fn remainder(total_size: usize, block_size: usize) -> usize {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-22 |     total_size % block_size
+28 |     total_size % block_size
    |     ----------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
