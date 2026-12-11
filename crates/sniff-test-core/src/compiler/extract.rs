@@ -32,7 +32,7 @@ use crate::artifact::{
     ContractRequirementFact, DefinitionSourceFact, EffectContractFact, EffectFact, EffectGroupId,
     EffectId, EffectKey, EffectKind, FunctionAttributesFact, FunctionContractsFact, FunctionFact,
     FunctionFactProvenance, FunctionId, FunctionTargetFact, IndirectCallKindFact,
-    InvocationEffectFact, MacroExpansionFact, MarkerId, OpaqueTargetFact, SourceFileFact,
+    InvocationEffectFact, MacroExpansionFact, MarkerId, SourceFileFact,
     SourceFileId, SourceRangeFact, StableDefPathHash, StableInstanceHash,
     UnverifiedMarkerProbeFact, UnverifiedMarkerProbeReason, is_portable_source_path,
     same_macro_provenance,
@@ -1167,12 +1167,12 @@ fn call_target<'tcx>(
             if matches!(instance.def, InstanceKind::Virtual(..)) {
                 Ok(CallTargetFact::OpaqueBoundary {
                     description: format!("virtual dispatch {instance:?}"),
-                    target: Some(OpaqueTargetFact::Trait(function_target_for_def(
+                    target: Some(function_target_for_def(
                         tcx,
                         instance.def_id(),
                         sources,
                         effects,
-                    )?)),
+                    )?),
                 })
             } else {
                 Ok(CallTargetFact::Function(function_target_for_instance(
@@ -1195,9 +1195,9 @@ fn call_target<'tcx>(
         }),
         ReachabilityNodeKind::MacroExpansion { def_id } => Ok(CallTargetFact::OpaqueBoundary {
             description: format!("macro expansion {}", canonical_namespace(tcx, *def_id)),
-            target: Some(OpaqueTargetFact::Function(function_target_for_def(
+            target: Some(function_target_for_def(
                 tcx, *def_id, sources, effects,
-            )?)),
+            )?),
         }),
         ReachabilityNodeKind::IndirectCall { callee_ty }
             if edge.kind == ReachabilityEdgeKind::Drop =>
@@ -1208,15 +1208,8 @@ fn call_target<'tcx>(
             })
         }
         ReachabilityNodeKind::IndirectCall { callee_ty } => {
-            let target = indirect_target_def_id(tcx, *callee_ty).map(|(def_id, is_trait)| {
-                function_target_for_def(tcx, def_id, sources, effects).map(|target| {
-                    if is_trait {
-                        OpaqueTargetFact::Trait(target)
-                    } else {
-                        OpaqueTargetFact::Function(target)
-                    }
-                })
-            });
+            let target = indirect_target_def_id(*callee_ty)
+                .map(|def_id| function_target_for_def(tcx, def_id, sources, effects));
             Ok(CallTargetFact::OpaqueBoundary {
                 description: format!("indirect call {callee_ty:?}"),
                 target: target.transpose()?,
@@ -1229,10 +1222,7 @@ fn call_target<'tcx>(
             let target = match target_ty.kind() {
                 TyKind::Dynamic(predicates, _) => predicates
                     .principal_def_id()
-                    .map(|def_id| {
-                        function_target_for_def(tcx, def_id, sources, effects)
-                            .map(OpaqueTargetFact::Trait)
-                    })
+                    .map(|def_id| function_target_for_def(tcx, def_id, sources, effects))
                     .transpose()?,
                 _ => None,
             };
@@ -1244,15 +1234,10 @@ fn call_target<'tcx>(
     }
 }
 
-fn indirect_target_def_id<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    callee_ty: rustc_middle::ty::Ty<'tcx>,
-) -> Option<(DefId, bool)> {
+fn indirect_target_def_id(callee_ty: rustc_middle::ty::Ty<'_>) -> Option<DefId> {
     match *callee_ty.kind() {
-        TyKind::FnDef(def_id, _) => Some((def_id, tcx.trait_of_assoc(def_id).is_some())),
-        TyKind::Dynamic(predicates, _) => {
-            predicates.principal_def_id().map(|def_id| (def_id, true))
-        }
+        TyKind::FnDef(def_id, _) => Some(def_id),
+        TyKind::Dynamic(predicates, _) => predicates.principal_def_id(),
         _ => None,
     }
 }

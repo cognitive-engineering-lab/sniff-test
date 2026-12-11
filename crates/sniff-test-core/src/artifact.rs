@@ -703,7 +703,7 @@ pub enum CallTargetFact {
     Function(FunctionTargetFact),
     OpaqueBoundary {
         description: String,
-        target: Option<OpaqueTargetFact>,
+        target: Option<FunctionTargetFact>,
     },
 }
 
@@ -713,25 +713,7 @@ impl CallTargetFact {
     pub fn function_target(&self) -> Option<&FunctionTargetFact> {
         match self {
             Self::Function(target) => Some(target),
-            Self::OpaqueBoundary { target, .. } => {
-                target.as_ref().map(OpaqueTargetFact::function_target)
-            }
-        }
-    }
-}
-
-/// Optional stable identity retained for an otherwise opaque boundary.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case", tag = "kind", content = "target")]
-pub enum OpaqueTargetFact {
-    Trait(FunctionTargetFact),
-    Function(FunctionTargetFact),
-}
-
-impl OpaqueTargetFact {
-    fn function_target(&self) -> &FunctionTargetFact {
-        match self {
-            Self::Trait(target) | Self::Function(target) => target,
+            Self::OpaqueBoundary { target, .. } => target.as_ref(),
         }
     }
 }
@@ -974,11 +956,7 @@ fn canonicalize_call_target(target: &mut CallTargetFact) {
         CallTargetFact::OpaqueBoundary {
             target: Some(target),
             ..
-        } => match target {
-            OpaqueTargetFact::Trait(target) | OpaqueTargetFact::Function(target) => {
-                canonicalize_function_target(target);
-            }
-        },
+        } => canonicalize_function_target(target),
         CallTargetFact::OpaqueBoundary { target: None, .. } => {}
     }
 }

@@ -835,11 +835,7 @@ fn declaration_target(call: &CallFact) -> Option<StableFunctionId> {
         .map(|target| target.function)
         .or(match &call.target {
             CallTargetFact::OpaqueBoundary {
-                target:
-                    Some(
-                        crate::artifact::OpaqueTargetFact::Trait(target)
-                        | crate::artifact::OpaqueTargetFact::Function(target),
-                    ),
+                target: Some(target),
                 ..
             } => Some(target.function),
             CallTargetFact::Function(_) | CallTargetFact::OpaqueBoundary { target: None, .. } => {
@@ -883,7 +879,7 @@ mod tests {
         EffectGroupId, EffectId, EffectKey, EffectKind, FunctionAttributesFact,
         FunctionContractsFact, FunctionFact, FunctionFactProvenance,
         FunctionId as StableFunctionId, FunctionTargetFact, IndirectCallKindFact,
-        MacroExpansionFact, OpaqueTargetFact, SourceFileFact, SourceFileId, SourceRangeFact,
+        MacroExpansionFact, SourceFileFact, SourceFileId, SourceRangeFact,
         StableInstanceHash,
     };
     use crate::effects::concrete::probe_concrete_effect_for;
@@ -931,12 +927,12 @@ mod tests {
     fn opaque() -> CallTargetFact {
         CallTargetFact::OpaqueBoundary {
             description: String::from("indirect call"),
-            target: Some(OpaqueTargetFact::Function(FunctionTargetFact {
+            target: Some(FunctionTargetFact {
                 function: stable_function(99),
                 display_path: String::from("opaque declaration"),
                 attributes: attributes(),
                 contracts: FunctionContractsFact::default(),
-            })),
+            }),
         }
     }
 
@@ -946,7 +942,7 @@ mod tests {
         };
         CallTargetFact::OpaqueBoundary {
             description: description.to_owned(),
-            target: Some(OpaqueTargetFact::Trait(target)),
+            target: Some(target),
         }
     }
 

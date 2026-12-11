@@ -1445,7 +1445,7 @@ mod tests {
         let mut invocation = call(0, original.clone());
         invocation.target = CallTargetFact::OpaqueBoundary {
             description: "external declaration".to_owned(),
-            target: Some(crate::artifact::OpaqueTargetFact::Function(original)),
+            target: Some(original),
         };
         let artifact = ArtifactFacts {
             functions: vec![body(first, vec![invocation]), body(second, Vec::new())],
