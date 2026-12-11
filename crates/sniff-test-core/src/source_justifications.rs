@@ -1,5 +1,6 @@
 //! Source-local marker injections applied after loading policy-neutral caches.
 
+use crate::error::AnalysisError;
 use std::collections::BTreeMap;
 
 use crate::artifact::{
@@ -9,7 +10,7 @@ use crate::artifact::{
 };
 use crate::contracts::SourceContractSelector;
 use crate::source_markers::OverrideJustifications;
-use crate::source_overrides::{SourceOverrideError, describe_selector};
+use crate::source_overrides::describe_selector;
 
 #[derive(Default)]
 pub(crate) struct SourceJustificationOverrides {
@@ -32,7 +33,7 @@ impl SourceJustificationOverrides {
         selector: &SourceContractSelector,
         range: &SourceRangeFact,
         markers: &OverrideJustifications,
-    ) -> Result<(), SourceOverrideError> {
+    ) -> Result<(), AnalysisError> {
         let entries = self
             .by_crate
             .entry(owner)
@@ -45,7 +46,7 @@ impl SourceJustificationOverrides {
                     && entry.range.byte_start < range.byte_end
                     && range.byte_start < entry.range.byte_end
             }) {
-                return Err(SourceOverrideError::new(format!(
+                return Err(AnalysisError::new(format!(
                     "overlapping justification overrides for {} at {}",
                     effect.as_str(),
                     describe_selector(selector)
@@ -75,7 +76,7 @@ impl SourceJustificationOverrides {
     }
 
     /// Looks up each call/effect in the small per-file override index.
-    pub(crate) fn apply(&self, artifact: &mut ArtifactFacts) -> Result<(), SourceOverrideError> {
+    pub(crate) fn apply(&self, artifact: &mut ArtifactFacts) -> Result<(), AnalysisError> {
         if self.by_crate.is_empty() {
             return Ok(());
         }
@@ -120,7 +121,7 @@ impl SourceJustificationOverrides {
                 let id =
                     u32::try_from(next_id + u64::try_from(offset).expect("marker index fits u64"))
                         .map_err(|_| {
-                            SourceOverrideError::new("too many injected markers in one function")
+                            AnalysisError::new("too many injected markers in one function")
                         })?;
                 let kind =
                     AnnotationFactKind::new(entry.effect.clone(), AnnotationRole::Justification);

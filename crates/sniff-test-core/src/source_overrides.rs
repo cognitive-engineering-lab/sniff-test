@@ -1,5 +1,6 @@
 //! Resolution of source-located synthetic contract documentation.
 
+use crate::error::AnalysisError;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -39,7 +40,7 @@ pub fn resolve_source_overrides(
     local: ContractSourceArtifact<'_>,
     dependencies: &ArtifactAnalysisGraph,
     effects: &[EffectMetadata],
-) -> Result<ResolvedSourceOverrides, SourceOverrideError> {
+) -> Result<ResolvedSourceOverrides, AnalysisError> {
     let mut artifacts = vec![local];
     artifacts.extend(dependencies.artifacts().map(|dependency| {
         ContractSourceArtifact::new(
@@ -65,7 +66,7 @@ pub(crate) fn resolve_source_overrides_for_artifacts<'e>(
     entries: impl IntoIterator<Item = (&'e SourceContractSelector, &'e str)>,
     artifacts: &[ContractSourceArtifact<'_>],
     effects: &[EffectMetadata],
-) -> Result<ResolvedSourceOverrides, SourceOverrideError> {
+) -> Result<ResolvedSourceOverrides, AnalysisError> {
     let sources = CachedSourceMap::new(source_map);
     let mut resolved = ResolvedSourceOverrides::default();
     for (selector, text) in entries {
@@ -133,7 +134,7 @@ type SelectedSource<'a> = (ContractSourceArtifact<'a>, &'a SourceFileFact);
 fn selected_sources<'a>(
     selector: &SourceContractSelector,
     artifacts: &[ContractSourceArtifact<'a>],
-) -> Result<Vec<SelectedSource<'a>>, SourceOverrideError> {
+) -> Result<Vec<SelectedSource<'a>>, AnalysisError> {
     let crates = artifacts
         .iter()
         .filter(|artifact| artifact.crate_name == selector.crate_name())
@@ -142,7 +143,7 @@ fn selected_sources<'a>(
         .iter()
         .any(|artifact| artifact.package_version.is_none())
     {
-        return Err(SourceOverrideError::new(format!(
+        return Err(AnalysisError::new(format!(
             "cannot resolve source override {} because the matching crate's package version is unavailable",
             describe_selector(selector)
         )));
@@ -191,9 +192,9 @@ fn selected_lines(
     sources: &CachedSourceMap<'_>,
     source: &SourceFileFact,
     selector: &SourceContractSelector,
-) -> Result<SourceRangeFact, SourceOverrideError> {
+) -> Result<SourceRangeFact, AnalysisError> {
     let span = source_start(sources, source).map_err(|error| {
-        SourceOverrideError::new(format!(
+        AnalysisError::new(format!(
             "cannot resolve source override {}: {error}",
             describe_selector(selector)
         ))
@@ -219,7 +220,7 @@ fn insert_contract(
     selector: &SourceContractSelector,
     markdown: &str,
     selected: &[SelectedSource<'_>],
-) -> Result<(), SourceOverrideError> {
+) -> Result<(), AnalysisError> {
     if selected.is_empty() {
         return Ok(());
     }
@@ -227,7 +228,7 @@ fn insert_contract(
         if let Err(error) = source_start(sources, source)
             && !error.is_absent_from_disk()
         {
-            return Err(SourceOverrideError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "cannot resolve source override {}: {error}",
                 describe_selector(selector)
             )));
@@ -266,7 +267,7 @@ fn insert_contract(
     }
     for candidate in candidates {
         if let Some(previous) = resolved.get(&candidate.definition.definition) {
-            return Err(SourceOverrideError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "overlapping source overrides {} and {} both match `{}`",
                 describe_selector(&previous.selector),
                 describe_selector(selector),
@@ -331,11 +332,8 @@ struct DefinitionEquivalenceKey<'a> {
     byte_len: u64,
 }
 
-fn selector_error(
-    selector: &SourceContractSelector,
-    detail: impl fmt::Display,
-) -> SourceOverrideError {
-    SourceOverrideError::new(format!(
+fn selector_error(selector: &SourceContractSelector, detail: impl fmt::Display) -> AnalysisError {
+    AnalysisError::new(format!(
         "source override {}{detail}",
         describe_selector(selector)
     ))
@@ -373,27 +371,6 @@ fn describe_candidates(candidates: &[DefinitionCandidate<'_>]) -> String {
     descriptions.join(", ")
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SourceOverrideError {
-    message: String,
-}
-
-impl SourceOverrideError {
-    pub(crate) fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for SourceOverrideError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for SourceOverrideError {}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -401,7 +378,7 @@ mod tests {
     use rustc_span::source_map::{FilePathMapping, SourceMap};
 
     use super::{
-        ContractSourceArtifact, ResolvedSourceContractOverride, SourceOverrideError,
+        ContractSourceArtifact, ResolvedSourceContractOverride,
         resolve_source_overrides_for_artifacts,
     };
     use crate::artifact::{
@@ -409,6 +386,7 @@ mod tests {
         StableDefPathHash,
     };
     use crate::contracts::{ContractDocOverrides, SourceContractSelector};
+    use crate::error::AnalysisError;
 
     fn definition(stable_crate_id: u64, local_hash: u64) -> StableDefPathHash {
         serde_json::from_str(&format!("\"{stable_crate_id:016x}{local_hash:016x}\""))
@@ -471,8 +449,7 @@ mod tests {
     fn resolve(
         overrides: &ContractDocOverrides,
         artifacts: &[ContractSourceArtifact<'_>],
-    ) -> Result<BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>, SourceOverrideError>
-    {
+    ) -> Result<BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>, AnalysisError> {
         let effects = crate::effects::selected_effects(&crate::effects::EffectSelection::default());
         rustc_span::create_default_session_globals_then(|| {
             resolve_source_overrides_for_artifacts(

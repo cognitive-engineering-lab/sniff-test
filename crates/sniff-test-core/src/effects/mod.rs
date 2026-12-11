@@ -6,7 +6,6 @@ pub mod source_filter;
 pub mod visit;
 
 use std::collections::BTreeSet;
-use std::fmt;
 use std::marker::PhantomData;
 
 use crate::artifact::EffectKey;
@@ -242,24 +241,3 @@ impl Default for EffectSelection {
         Self::all()
     }
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProbeError {
-    message: String,
-}
-
-impl ProbeError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for ProbeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for ProbeError {}

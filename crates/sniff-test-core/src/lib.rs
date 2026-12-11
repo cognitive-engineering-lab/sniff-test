@@ -35,6 +35,7 @@ pub mod compiler;
 pub mod config;
 pub mod contracts;
 pub mod effects;
+pub mod error;
 pub mod namespace;
 pub mod path_patterns;
 pub mod report;

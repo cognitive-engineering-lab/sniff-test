@@ -6,8 +6,8 @@
 //! with audited roots; effect propagation itself is exclusively performed by
 //! the shared engine.
 
+use crate::error::AnalysisError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt;
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::sync::Arc;
 
@@ -58,27 +58,6 @@ pub use explain_record::ExplainRecord;
 use explain_record::{ExplainRecordBuilder, RenderContext};
 use markers::{collect_marker_claims, marker_ambiguities};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EffectReportError {
-    message: String,
-}
-
-impl EffectReportError {
-    pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for EffectReportError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for EffectReportError {}
-
 /// Findings per report root, and per effect what `--explain` needs to list
 /// the execution paths of each traced finding.
 pub struct TracedWorkspace {
@@ -104,17 +83,14 @@ pub fn trace_selected_workspace(
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
     usable_span: impl Fn(&crate::artifact::SourceRangeFact) -> bool,
-) -> Result<TracedWorkspace, EffectReportError> {
+) -> Result<TracedWorkspace, AnalysisError> {
     let source_filter = EffectSourceFilter::from_config(&config.analysis);
     let source_context = SourceFilterContext {
         reporting_crate_id: local_stable_crate_id,
         crate_names,
     };
     let mut artifact = compose_workspace_artifact(local, dependencies);
-    source_overrides
-        .justifications
-        .apply(&mut artifact)
-        .map_err(|error| EffectReportError::new(error.to_string()))?;
+    source_overrides.justifications.apply(&mut artifact)?;
     let artifact = &artifact;
     let mut crate_dependencies = dependencies
         .artifacts()
@@ -172,8 +148,7 @@ pub fn trace_selected_workspace(
         &function_lookup,
         &roots.iter().map(|root| root.function).collect::<Vec<_>>(),
         |definition| annotation_index.has_surface_contract(definition),
-    )
-    .map_err(|error| EffectReportError::new(error.to_string()))?;
+    )?;
     graph.index_local_markers(artifact, local_stable_crate_id, usable_span);
     graph.set_dependencies(&crate_dependencies);
     let root_aliases = roots
@@ -181,7 +156,7 @@ pub fn trace_selected_workspace(
         .map(|root| {
             let aliases = graph.function_aliases(root.function).collect::<Vec<_>>();
             if aliases.is_empty() {
-                return Err(EffectReportError::new(format!(
+                return Err(AnalysisError::new(format!(
                     "report root `{}` is absent from the invocation graph",
                     root.path
                 )));
@@ -202,8 +177,7 @@ pub fn trace_selected_workspace(
         &graph,
         &annotation_index,
         &selected_metadata,
-    )
-    .map_err(|error| EffectReportError::new(error.to_string()))?;
+    )?;
     let boundaries: BTreeMap<_, _> = effects
         .iter()
         .map(|effect| {
@@ -223,11 +197,10 @@ pub fn trace_selected_workspace(
                 &boundaries[effect.key()],
                 effect.as_ref(),
                 Some((&source_filter, &source_context)),
-            )
-            .map_err(|error| EffectReportError::new(error.to_string()))?;
+            )?;
             Ok((effect.key().clone(), concrete))
         })
-        .collect::<Result<BTreeMap<_, _>, EffectReportError>>()?;
+        .collect::<Result<BTreeMap<_, _>, AnalysisError>>()?;
     let obligations = ObligationTracker::probe_with_filter(
         &graph,
         &annotations,

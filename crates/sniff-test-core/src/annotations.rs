@@ -5,8 +5,8 @@
 //! suppresses an effect; the concrete effect implementations make those
 //! decisions independently and may reuse the same [`AnnotationId`].
 
+use crate::error::AnalysisError;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::sync::Arc;
 
 use crate::namespace::StableDefPathHash;
@@ -172,7 +172,7 @@ struct ContractStore {
 /// Call-surface contracts are global even when report bodies are root scoped.
 pub(crate) struct AnnotationWorkspaceIndex {
     store: Arc<ContractStore>,
-    body_contracts: Vec<Result<Vec<usize>, AnnotationIndexError>>,
+    body_contracts: Vec<Result<Vec<usize>, AnalysisError>>,
     marker_ids: Vec<Vec<AnnotationId>>,
     bodies_by_definition: BTreeMap<StableDefPathHash, Vec<usize>>,
     overrides: BTreeMap<StableDefPathHash, BTreeMap<EffectKey, usize>>,
@@ -234,7 +234,7 @@ impl AnnotationWorkspaceIndex {
             }
             // Invalid annotations retain their former root-visible error boundary.
             body_contracts.push(if invalid {
-                Err(AnnotationIndexError::new(
+                Err(AnalysisError::new(
                     "function contract annotation has a non-function target",
                 ))
             } else {
@@ -422,7 +422,7 @@ impl AnnotationIndex {
     pub fn from_artifact(
         artifact: &ArtifactFacts,
         graph: &InvocationGraph,
-    ) -> Result<Self, AnnotationIndexError> {
+    ) -> Result<Self, AnalysisError> {
         let namespaces = artifact.definition_namespace_index();
         Self::from_artifact_with_overrides(
             artifact,
@@ -443,7 +443,7 @@ impl AnnotationIndex {
         source_overrides: &BTreeMap<StableDefPathHash, ResolvedSourceContractOverride>,
         marker_probing: MarkerProbing,
         effects: &[EffectMetadata],
-    ) -> Result<Self, AnnotationIndexError> {
+    ) -> Result<Self, AnalysisError> {
         let workspace = AnnotationWorkspaceIndex::new(
             artifact,
             namespaces,
@@ -460,7 +460,7 @@ impl AnnotationIndex {
         graph: &InvocationGraph,
         workspace: &AnnotationWorkspaceIndex,
         effects: &[EffectMetadata],
-    ) -> Result<Self, AnnotationIndexError> {
+    ) -> Result<Self, AnalysisError> {
         let store = &workspace.store;
         let mut body_contracts = ContractSelection::default();
         let mut override_contracts = ContractSelection::default();
@@ -776,24 +776,3 @@ fn push_target_contracts(
         })
         .collect()
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AnnotationIndexError {
-    message: String,
-}
-
-impl AnnotationIndexError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for AnnotationIndexError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for AnnotationIndexError {}

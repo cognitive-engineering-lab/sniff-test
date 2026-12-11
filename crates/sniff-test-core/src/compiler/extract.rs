@@ -6,8 +6,8 @@
 //! Dyn calls use query-local cast evidence. Foreign resolved bodies are stored
 //! as consumer overlays, never as replacements in the dependency artifact.
 
+use crate::error::AnalysisError;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use reachability::{
@@ -51,27 +51,6 @@ use crate::source_markers::{
 };
 
 /// Failure to produce complete, structurally valid artifact facts for a required body.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExtractError {
-    message: String,
-}
-
-impl ExtractError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for ExtractError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for ExtractError {}
-
 /// Extracts every analyzable local function for reusable artifacts, or only
 /// root-reachable bodies for executable-only reporting.
 ///
@@ -84,7 +63,7 @@ pub fn extract_artifact_facts<'tcx>(
     package_manifest_dir: Option<&Path>,
     selected_effects: &[Box<dyn crate::effects::Effect + '_>],
     report_roots: Option<&[ReportRoot<'tcx>]>,
-) -> Result<ArtifactFacts, ExtractError> {
+) -> Result<ArtifactFacts, AnalysisError> {
     let roots = report_roots.map(|roots| {
         roots
             .iter()
@@ -169,7 +148,7 @@ fn reachable_local_fn_defs<'tcx>(
     tcx: TyCtxt<'tcx>,
     reachability: &mut ReachabilityIndex<'tcx>,
     roots: &[Instance<'tcx>],
-) -> Result<Vec<LocalDefId>, ExtractError> {
+) -> Result<Vec<LocalDefId>, AnalysisError> {
     let hooks = super::runtime_models::RuntimeModels;
     let Some(snapshot) = reachability.query_many(
         roots.iter().copied().map(ReachabilityRoot::from),
@@ -180,7 +159,7 @@ fn reachable_local_fn_defs<'tcx>(
     };
     let view = reachability.graph().view(&snapshot);
     if let Some(halt) = view.halt() {
-        return Err(ExtractError::new(reachability_halt_description(halt)));
+        return Err(AnalysisError::new(reachability_halt_description(halt)));
     }
     let reached = view
         .nodes()
@@ -196,7 +175,7 @@ fn reachable_local_fn_defs<'tcx>(
 fn collect_local_definition_sources(
     tcx: TyCtxt<'_>,
     sources: &mut SourceTable,
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     for local in tcx
         .hir_crate_items(())
         .definitions()
@@ -254,16 +233,16 @@ fn defining_closure_args(
 fn ensure_required_thir_is_available(
     tcx: TyCtxt<'_>,
     owners: &[LocalDefId],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     for owner in owners {
         if tcx.hir_maybe_body_owned_by(*owner).is_none() {
-            return Err(ExtractError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "required body `{}` is not available",
                 canonical_namespace(tcx, owner.to_def_id())
             )));
         }
         if tcx.thir_body(*owner).is_err() {
-            return Err(ExtractError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "failed to obtain THIR for required body `{}`",
                 canonical_namespace(tcx, owner.to_def_id())
             )));
@@ -322,7 +301,7 @@ fn collect_reachability_mode<'tcx>(
     effect_groups: &mut RawEffectGroupResolver,
     pass_registry: &mut EffectPassRegistry,
     effects: &[EffectMetadata],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     let hooks = super::runtime_models::RuntimeModels;
     let Some(snapshot) = reachability.query_many(
         roots.iter().copied().map(ReachabilityRoot::from),
@@ -337,14 +316,14 @@ fn collect_reachability_mode<'tcx>(
         if reached_root.expansion() != Some(ReachabilityNodeExpansion::Expanded)
             && hooks.model_call(tcx, *root).is_none()
         {
-            return Err(ExtractError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "required body `{}` could not be expanded",
                 canonical_namespace(tcx, root.def_id())
             )));
         }
     }
     if let Some(halt) = view.halt() {
-        return Err(ExtractError::new(reachability_halt_description(halt)));
+        return Err(AnalysisError::new(reachability_halt_description(halt)));
     }
 
     let expanded_instances = view
@@ -401,7 +380,7 @@ fn collect_reachability_mode<'tcx>(
         )?;
     }
     if !mir_output.is_empty() {
-        return Err(ExtractError::new(
+        return Err(AnalysisError::new(
             "MIR effect pass emitted a seed that did not match a reached operation",
         ));
     }
@@ -601,13 +580,13 @@ fn collect_edge<'tcx>(
     effect_groups: &mut RawEffectGroupResolver,
     mir_output: &mut RegisteredMirEffectPassOutput<'tcx>,
     effects: &[EffectMetadata],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     let edge = reached.edge();
     let Some(call_kind) = call_edge_kind(reached) else {
         return Ok(());
     };
     let Some(origin) = graph.node_instance(edge.origin) else {
-        return Err(ExtractError::new(
+        return Err(AnalysisError::new(
             "reachability edge has no function-instance origin",
         ));
     };
@@ -783,7 +762,7 @@ fn declaration_call_target(
     declaration_callee: Option<DefId>,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
-) -> Result<Option<FunctionTargetFact>, ExtractError> {
+) -> Result<Option<FunctionTargetFact>, AnalysisError> {
     declaration_callee
         .map(|def_id| function_target_for_def(tcx, def_id, sources, effects))
         .transpose()
@@ -818,7 +797,7 @@ fn insert_or_merge_call(
     body: &mut PendingBody,
     key: String,
     call: CallFact,
-) -> Result<usize, ExtractError> {
+) -> Result<usize, AnalysisError> {
     let Some(index) = body.calls.iter().position(|pending| pending.key == key) else {
         body.calls.push(PendingCall { key, call });
         return Ok(body.calls.len() - 1);
@@ -838,7 +817,7 @@ fn insert_or_merge_call(
         || existing.declaration_target != call.declaration_target
         || existing.target != call.target
     {
-        return Err(ExtractError::new(
+        return Err(AnalysisError::new(
             "one call edge resolved to inconsistent raw call facts",
         ));
     }
@@ -894,7 +873,7 @@ impl OriginRanges {
         owner: Option<LocalDefId>,
         span: Span,
         sources: &mut SourceTable,
-    ) -> Result<Self, ExtractError> {
+    ) -> Result<Self, AnalysisError> {
         let expanded_range = sources.range(tcx, span)?;
         Ok(Self {
             source_range: sources
@@ -913,7 +892,7 @@ fn source_override_anchor_ranges(
     target: Span,
     callee: Option<Span>,
     sources: &mut SourceTable,
-) -> Result<Vec<SourceRangeFact>, ExtractError> {
+) -> Result<Vec<SourceRangeFact>, AnalysisError> {
     let mut ranges = Vec::new();
     for span in crate::source_markers::source_override_anchor_spans(tcx, owner, target, callee) {
         if let Some(range) = sources.range(tcx, span)? {
@@ -927,18 +906,18 @@ fn edge_macro_expansions(
     tcx: TyCtxt<'_>,
     reached: ReachedEdge<'_, '_>,
     sources: &mut SourceTable,
-) -> Result<Vec<MacroExpansionFact>, ExtractError> {
+) -> Result<Vec<MacroExpansionFact>, AnalysisError> {
     let provenance_edge = reached.parent_edge().unwrap_or(reached);
     let mut source = provenance_edge.source();
     let mut frames = Vec::new();
     while let ReachabilityNodeKind::MacroExpansion { def_id } = source.kind() {
         let Some(predecessor) = source.predecessor_edge() else {
-            return Err(ExtractError::new(
+            return Err(AnalysisError::new(
                 "macro-expansion node has no reached predecessor edge",
             ));
         };
         if predecessor.kind() != ReachabilityEdgeKind::MacroExpansion {
-            return Err(ExtractError::new(
+            return Err(AnalysisError::new(
                 "macro-expansion node was reached by a non-expansion edge",
             ));
         }
@@ -957,7 +936,7 @@ fn span_macro_expansions(
     tcx: TyCtxt<'_>,
     span: Span,
     sources: &mut SourceTable,
-) -> Result<Vec<MacroExpansionFact>, ExtractError> {
+) -> Result<Vec<MacroExpansionFact>, AnalysisError> {
     let mut raw_frames = span
         .macro_backtrace()
         .filter_map(|expansion| {
@@ -993,7 +972,7 @@ fn collect_edge_markers(
     declaration_target: Option<&FunctionTargetFact>,
     call_target: &CallTargetFact,
     effects: &[EffectMetadata],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     let competing = effects
         .iter()
         .map(|effect| effect.justification)
@@ -1043,14 +1022,14 @@ fn edge_grouping_error(
     tcx: TyCtxt<'_>,
     origin: DefId,
     edge: &ReachabilityEdge,
-    error: &ExtractError,
-) -> ExtractError {
+    error: &AnalysisError,
+) -> AnalysisError {
     let source_map = tcx.sess.source_map();
     let location = source_map.span_to_diagnostic_string(edge.span);
     let callee_location = edge.callee_span.map_or_else(String::new, |span| {
         format!(", callee at {}", source_map.span_to_diagnostic_string(span))
     });
-    ExtractError::new(format!(
+    AnalysisError::new(format!(
         "failed to associate the {} in `{}` at {location}{callee_location} with its source-level effect scope: {error}",
         reachability_edge_description(edge.kind),
         canonical_namespace(tcx, origin),
@@ -1159,7 +1138,7 @@ fn call_target<'tcx>(
     dispatch_bodies: &HashSet<Instance<'tcx>>,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
-) -> Result<CallTargetFact, ExtractError> {
+) -> Result<CallTargetFact, AnalysisError> {
     match &graph.node(edge.target).kind {
         ReachabilityNodeKind::Instance(instance) => {
             if matches!(instance.def, InstanceKind::Virtual(..)) {
@@ -1244,7 +1223,7 @@ fn function_target_for_instance<'tcx>(
     function: FunctionId,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
-) -> Result<FunctionTargetFact, ExtractError> {
+) -> Result<FunctionTargetFact, AnalysisError> {
     let def_id = instance.def_id();
     if let Some(owner) = drop_glue_owner(instance) {
         return Ok(FunctionTargetFact {
@@ -1267,7 +1246,7 @@ fn function_target_for_def(
     def_id: DefId,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
-) -> Result<FunctionTargetFact, ExtractError> {
+) -> Result<FunctionTargetFact, AnalysisError> {
     Ok(FunctionTargetFact {
         function: FunctionId::generic(StableDefPathHash::from_def_id(tcx, def_id)),
         display_path: canonical_namespace(tcx, def_id),
@@ -1281,7 +1260,7 @@ fn contract_declaration_for_def(
     def_id: DefId,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
-) -> Result<Option<FunctionTargetFact>, ExtractError> {
+) -> Result<Option<FunctionTargetFact>, AnalysisError> {
     tcx.trait_item_of(def_id)
         .filter(|declaration| *declaration != def_id)
         // Drop::drop documents what happens if the implementation panics.
@@ -1349,7 +1328,7 @@ fn function_contracts(
     def_id: DefId,
     sources: &mut SourceTable,
     effects: &[EffectMetadata],
-) -> Result<FunctionContractsFact, ExtractError> {
+) -> Result<FunctionContractsFact, AnalysisError> {
     // Async function contracts describe execution of the future, not its
     // construction. Attach them to the generated polling body.
     let def_id = if matches!(tcx.def_kind(def_id), DefKind::Closure)
@@ -1397,7 +1376,7 @@ fn raw_contract(
     def_id: DefId,
     summary: ContractDocSummary,
     sources: &mut SourceTable,
-) -> Result<Option<ContractFact>, ExtractError> {
+) -> Result<Option<ContractFact>, AnalysisError> {
     if !summary.has_docs {
         return Ok(None);
     }
@@ -1411,7 +1390,7 @@ fn contract_requirements(
     tcx: TyCtxt<'_>,
     requirements: Vec<crate::contracts::ContractRequirement>,
     sources: &mut SourceTable,
-) -> Result<Vec<ContractRequirementFact>, ExtractError> {
+) -> Result<Vec<ContractRequirementFact>, AnalysisError> {
     requirements
         .into_iter()
         .map(|requirement| {
@@ -1432,7 +1411,7 @@ fn ensure_instance_body<'tcx>(
     instance: Instance<'tcx>,
     function: FunctionId,
     effects: &[EffectMetadata],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     let def_id = instance.def_id();
     // The documented drop_in_place API and the compiler's generated body
     // share a DefId. The API contract belongs on explicit call targets.
@@ -1473,12 +1452,12 @@ fn ensure_body(
     provenance: FunctionFactProvenance,
     is_fn_ptr_shim: bool,
     effects: &[EffectMetadata],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     if let Some(body) = bodies.get(&function) {
         return if body.provenance == provenance && body.is_fn_ptr_shim == is_fn_ptr_shim {
             Ok(())
         } else {
-            Err(ExtractError::new(format!(
+            Err(AnalysisError::new(format!(
                 "function `{}` was extracted with conflicting provenance",
                 canonical_namespace(tcx, def_id)
             )))
@@ -1657,7 +1636,7 @@ impl RawEffectGroupResolver {
         owner: DefId,
         span: Span,
         callee: Option<DefId>,
-    ) -> Result<ResolvedCallFacts, ExtractError> {
+    ) -> Result<ResolvedCallFacts, AnalysisError> {
         // Preserve macro-instance identity before falling back to
         // source-callsite containment. Multiple expansions may normalize to
         // the same byte range while still representing distinct unsafe
@@ -1701,7 +1680,7 @@ impl RawEffectGroupResolver {
         &mut self,
         owner: DefId,
         span: Span,
-    ) -> Result<ResolvedCallFacts, ExtractError> {
+    ) -> Result<ResolvedCallFacts, AnalysisError> {
         self.group_for_standalone_site(owner, span, StandaloneSiteKind::StructuralEdge)
     }
 
@@ -1710,7 +1689,7 @@ impl RawEffectGroupResolver {
         owner: DefId,
         span: Span,
         kind: StandaloneSiteKind,
-    ) -> Result<ResolvedCallFacts, ExtractError> {
+    ) -> Result<ResolvedCallFacts, AnalysisError> {
         let existing = match kind {
             StandaloneSiteKind::Call => &self.standalone_calls,
             StandaloneSiteKind::StructuralEdge => &self.standalone_structural_edges,
@@ -1730,14 +1709,14 @@ impl RawEffectGroupResolver {
                 group
             } else {
                 let group = self.next_group.ok_or_else(|| {
-                    ExtractError::new("too many raw effect groups in one artifact")
+                    AnalysisError::new("too many raw effect groups in one artifact")
                 })?;
                 self.next_group = group.checked_add(1);
                 group
             };
         let call_site = self
             .next_call_site
-            .ok_or_else(|| ExtractError::new("too many raw call sites in one artifact"))?;
+            .ok_or_else(|| AnalysisError::new("too many raw call sites in one artifact"))?;
         self.next_call_site = call_site.checked_add(1);
         let site = RawStandaloneSite {
             effect_group,
@@ -1884,22 +1863,22 @@ fn resolved_call_facts(
     suppressed_by_compiler_context: bool,
     declaration_callee: Option<DefId>,
     marker_scope_span: Option<Span>,
-) -> Result<ResolvedCallFacts, ExtractError> {
+) -> Result<ResolvedCallFacts, AnalysisError> {
     Ok(ResolvedCallFacts {
         effect_group: raw_effect_group_id(effect_group)?,
         call_site: u32::try_from(call_site)
             .map(CallSiteId::new)
-            .map_err(|_| ExtractError::new("too many raw call sites in one artifact"))?,
+            .map_err(|_| AnalysisError::new("too many raw call sites in one artifact"))?,
         suppressed_by_compiler_context,
         declaration_callee,
         marker_scope_span,
     })
 }
 
-fn raw_effect_group_id(group: usize) -> Result<EffectGroupId, ExtractError> {
+fn raw_effect_group_id(group: usize) -> Result<EffectGroupId, AnalysisError> {
     u32::try_from(group)
         .map(EffectGroupId::new)
-        .map_err(|_| ExtractError::new("too many raw effect groups in one artifact"))
+        .map_err(|_| AnalysisError::new("too many raw effect groups in one artifact"))
 }
 
 fn attach_source_operations(
@@ -1908,11 +1887,11 @@ fn attach_source_operations(
     sources: &mut SourceTable,
     bodies: &mut BTreeMap<FunctionId, PendingBody>,
     effects: &[EffectMetadata],
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     for (ordinal, registered) in facts.into_iter().enumerate() {
         let fact = registered.seed;
         let Some(local) = fact.owner.as_local() else {
-            return Err(ExtractError::new(
+            return Err(AnalysisError::new(
                 "source-level effect operation is not owned by the local artifact",
             ));
         };
@@ -2070,7 +2049,7 @@ fn record_effect_marker_probe(
     probe: MarkerProbe<EffectMarkerBlock>,
     applicable_probing: AnnotationProbingFact,
     requirements: Vec<ContractRequirementFact>,
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     if let Some(unverified) =
         pending_unverified_marker_probe(kind.clone(), target.clone(), applicable_probing, &probe)
     {
@@ -2101,7 +2080,7 @@ fn push_effect_marker(
     marker: EffectMarkerBlock,
     applicable_probing: AnnotationProbingFact,
     requirements: Vec<ContractRequirementFact>,
-) -> Result<(), ExtractError> {
+) -> Result<(), AnalysisError> {
     body.unverified_marker_probes.retain(|probe| {
         probe.kind != kind || probe.target != target || probe.probing != applicable_probing
     });
@@ -2188,7 +2167,7 @@ impl PendingBody {
         });
     }
 
-    fn finish(mut self) -> Result<FunctionFact, ExtractError> {
+    fn finish(mut self) -> Result<FunctionFact, AnalysisError> {
         self.calls.sort_by(|left, right| left.key.cmp(&right.key));
         self.effects.sort_by(|left, right| left.key.cmp(&right.key));
         self.markers.sort_by(|left, right| left.key.cmp(&right.key));
@@ -2204,7 +2183,7 @@ impl PendingBody {
                 call_ids.insert(pending.key, pending.call.id);
                 Ok(pending.call)
             })
-            .collect::<Result<Vec<_>, ExtractError>>()?;
+            .collect::<Result<Vec<_>, AnalysisError>>()?;
         let mut effect_ids = BTreeMap::new();
         let effects = self
             .effects
@@ -2216,7 +2195,7 @@ impl PendingBody {
                 effect_ids.insert(pending.key, pending.effect.id);
                 Ok(pending.effect)
             })
-            .collect::<Result<Vec<_>, ExtractError>>()?;
+            .collect::<Result<Vec<_>, AnalysisError>>()?;
         let markers = self
             .markers
             .into_iter()
@@ -2226,12 +2205,12 @@ impl PendingBody {
                     PendingMarkerTarget::Function => AnnotationTargetFact::Function(self.function),
                     PendingMarkerTarget::Call(key) => {
                         AnnotationTargetFact::Call(*call_ids.get(&key).ok_or_else(|| {
-                            ExtractError::new("marker refers to an unknown extracted call")
+                            AnalysisError::new("marker refers to an unknown extracted call")
                         })?)
                     }
                     PendingMarkerTarget::Effect(key) => {
                         AnnotationTargetFact::Effect(*effect_ids.get(&key).ok_or_else(|| {
-                            ExtractError::new("marker refers to an unknown extracted effect")
+                            AnalysisError::new("marker refers to an unknown extracted effect")
                         })?)
                     }
                 };
@@ -2247,7 +2226,7 @@ impl PendingBody {
                     requirements: pending.requirements,
                 })
             })
-            .collect::<Result<Vec<_>, ExtractError>>()?;
+            .collect::<Result<Vec<_>, AnalysisError>>()?;
         let unverified_marker_probes =
             finish_unverified_marker_probes(self.unverified_marker_probes, &call_ids, &effect_ids)?;
 
@@ -2271,7 +2250,7 @@ fn finish_unverified_marker_probes(
     mut probes: Vec<PendingUnverifiedMarkerProbe>,
     call_ids: &BTreeMap<String, CallId>,
     effect_ids: &BTreeMap<String, EffectId>,
-) -> Result<Vec<UnverifiedMarkerProbeFact>, ExtractError> {
+) -> Result<Vec<UnverifiedMarkerProbeFact>, AnalysisError> {
     probes.sort_by(|left, right| {
         (&left.kind, &left.target, &left.probing).cmp(&(&right.kind, &right.target, &right.probing))
     });
@@ -2280,20 +2259,20 @@ fn finish_unverified_marker_probes(
         .map(|pending| {
             let target = match pending.target {
                 PendingMarkerTarget::Function => {
-                    return Err(ExtractError::new(
+                    return Err(AnalysisError::new(
                         "unverified marker probe has a function target",
                     ));
                 }
                 PendingMarkerTarget::Call(key) => {
                     AnnotationTargetFact::Call(*call_ids.get(&key).ok_or_else(|| {
-                        ExtractError::new(
+                        AnalysisError::new(
                             "unverified marker probe refers to an unknown extracted call",
                         )
                     })?)
                 }
                 PendingMarkerTarget::Effect(key) => {
                     AnnotationTargetFact::Effect(*effect_ids.get(&key).ok_or_else(|| {
-                        ExtractError::new(
+                        AnalysisError::new(
                             "unverified marker probe refers to an unknown extracted effect",
                         )
                     })?)
@@ -2309,9 +2288,9 @@ fn finish_unverified_marker_probes(
         .collect()
 }
 
-fn local_id(index: usize, label: &str) -> Result<u32, ExtractError> {
+fn local_id(index: usize, label: &str) -> Result<u32, AnalysisError> {
     u32::try_from(index)
-        .map_err(|_| ExtractError::new(format!("too many {label} facts in one function body")))
+        .map_err(|_| AnalysisError::new(format!("too many {label} facts in one function body")))
 }
 
 struct PendingCall {
@@ -2375,14 +2354,14 @@ impl SourceTable {
         }
     }
 
-    fn record_definition(&mut self, tcx: TyCtxt<'_>, def_id: DefId) -> Result<(), ExtractError> {
+    fn record_definition(&mut self, tcx: TyCtxt<'_>, def_id: DefId) -> Result<(), AnalysisError> {
         let span = tcx.def_span(def_id);
         let Some(source_range) = self.range(tcx, span)? else {
             return Ok(());
         };
         let start_line = u32::try_from(tcx.sess.source_map().lookup_char_pos(span.lo()).line)
             .map_err(|_| {
-                ExtractError::new(format!(
+                AnalysisError::new(format!(
                     "definition `{}` starts beyond the supported source line range",
                     canonical_namespace(tcx, def_id)
                 ))
@@ -2397,7 +2376,7 @@ impl SourceTable {
         if let Some(previous) = self.definitions.insert(definition, fact.clone())
             && previous != fact
         {
-            return Err(ExtractError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "definition `{}` has conflicting source provenance",
                 fact.display_path
             )));
@@ -2409,13 +2388,13 @@ impl SourceTable {
         &mut self,
         tcx: TyCtxt<'_>,
         span: Span,
-    ) -> Result<Option<SourceRangeFact>, ExtractError> {
+    ) -> Result<Option<SourceRangeFact>, AnalysisError> {
         if span.is_dummy() {
             return Ok(None);
         }
         let file = tcx.sess.source_map().lookup_source_file(span.lo());
         if span.lo() < file.start_pos || span.hi() > file.end_position() {
-            return Err(ExtractError::new(format!(
+            return Err(AnalysisError::new(format!(
                 "span {}..{} crosses source-file boundary `{}`",
                 span.lo().0,
                 span.hi().0,

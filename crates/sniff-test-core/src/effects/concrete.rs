@@ -1,5 +1,6 @@
 //! Shared tracking for compiler-discovered concrete effect seeds.
 
+use crate::error::AnalysisError;
 use std::collections::BTreeSet;
 
 use crate::trace::{EffectSeed, FunctionId, InvocationId};
@@ -14,9 +15,9 @@ use crate::artifact::{
 use crate::compiler::invocations::InvocationGraph;
 use crate::path_patterns::PathPatterns;
 
+use super::Effect;
 use super::obligation::{ObligationTracker, TrackedState};
 use super::provenance::EvidenceContext;
-use super::{Effect, ProbeError};
 #[cfg(test)]
 use crate::artifact::DefinitionNamespaceIndex;
 use crate::config::EffectConfig;
@@ -131,7 +132,7 @@ pub fn probe_concrete_effect<'annotations>(
     annotations: &'annotations AnnotationIndex,
     namespaces: &DefinitionNamespaceIndex,
     domain: &dyn Effect,
-) -> Result<(ConcreteEffect<'annotations>, EffectBoundaries), ProbeError> {
+) -> Result<(ConcreteEffect<'annotations>, EffectBoundaries), AnalysisError> {
     let boundaries = EffectBoundaries::resolve(artifact, graph, namespaces, domain.config());
     let sources =
         probe_concrete_effect_with_filter(artifact, graph, annotations, &boundaries, domain, None)?;
@@ -145,11 +146,11 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
     boundaries: &EffectBoundaries,
     domain: &dyn Effect,
     source_filter: Option<(&EffectSourceFilter<'_>, &SourceFilterContext<'_>)>,
-) -> Result<ConcreteEffect<'annotations>, ProbeError> {
+) -> Result<ConcreteEffect<'annotations>, AnalysisError> {
     let mut seeds = ConcreteSeedCollector::new(graph, domain.config());
     for body in graph.included_body_facts(artifact) {
         let owner = graph.function(body.function).ok_or_else(|| {
-            ProbeError::new(format!(
+            AnalysisError::new(format!(
                 "{} source owner {:?} is missing from the invocation graph",
                 domain.key().as_str(),
                 body.function
@@ -199,7 +200,7 @@ pub fn probe_concrete_effect_for<'annotations, E: super::EffectSpec>(
     annotations: &'annotations AnnotationIndex,
     namespaces: &DefinitionNamespaceIndex,
     config: &EffectConfig,
-) -> Result<(ConcreteEffect<'annotations>, EffectBoundaries), ProbeError> {
+) -> Result<(ConcreteEffect<'annotations>, EffectBoundaries), AnalysisError> {
     let effect = super::effect::<E>(config);
     probe_concrete_effect(artifact, graph, annotations, namespaces, effect.as_ref())
 }

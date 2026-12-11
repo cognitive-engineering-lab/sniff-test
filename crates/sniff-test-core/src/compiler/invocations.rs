@@ -1,5 +1,5 @@
+use crate::error::AnalysisError;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::fmt;
 use std::sync::Arc;
 
 use crate::artifact::SourceRangeFact;
@@ -279,7 +279,7 @@ impl InvocationGraph {
     pub fn from_artifact_roots(
         artifact: &ArtifactFacts,
         roots: &[StableFunctionId],
-    ) -> Result<Self, InvocationGraphError> {
+    ) -> Result<Self, AnalysisError> {
         let function_lookup = Arc::new(FunctionLookup::new(artifact));
         Self::from_function_lookup_roots(artifact, &function_lookup, roots, |_| false)
     }
@@ -289,7 +289,7 @@ impl InvocationGraph {
         function_lookup: &Arc<FunctionLookup>,
         roots: &[StableFunctionId],
         has_contract: impl Fn(StableDefPathHash) -> bool,
-    ) -> Result<Self, InvocationGraphError> {
+    ) -> Result<Self, AnalysisError> {
         let function_count = function_lookup.stable_functions.len();
         let mut graph = Self {
             incoming: vec![Vec::new(); function_count],
@@ -544,14 +544,14 @@ impl InvocationGraph {
         &mut self,
         function: FunctionId,
         declaration: StableFunctionId,
-    ) -> Result<(), InvocationGraphError> {
+    ) -> Result<(), AnalysisError> {
         match self.declaration_fallbacks[function.index()] {
             None => {
                 self.declaration_fallbacks[function.index()] = Some(declaration);
             }
             Some(existing) if existing.def_path_hash == declaration.def_path_hash => {}
             Some(existing) => {
-                return Err(InvocationGraphError::new(format!(
+                return Err(AnalysisError::new(format!(
                     "implementation {:?} has conflicting contract declarations {existing:?} and {declaration:?}",
                     self.stable_function(function),
                 )));
@@ -621,9 +621,9 @@ impl InvocationGraph {
         stable_caller: StableFunctionId,
         calls: &[CallFact],
         forwarders: &BTreeMap<StableFunctionId, (FunctionId, &CallFact)>,
-    ) -> Result<(), InvocationGraphError> {
+    ) -> Result<(), AnalysisError> {
         let caller = self.function(stable_caller).ok_or_else(|| {
-            InvocationGraphError::new(format!("missing caller function {stable_caller:?}"))
+            AnalysisError::new(format!("missing caller function {stable_caller:?}"))
         })?;
         let mut sites = BTreeMap::<CallSiteId, Vec<&CallFact>>::new();
         for call in calls.iter().filter(|call| call.kind.is_invocation()) {
@@ -633,7 +633,7 @@ impl InvocationGraph {
             if edges.iter().any(|edge| {
                 !same_macro_provenance(&edges[0].macro_expansions, &edge.macro_expansions)
             }) {
-                return Err(InvocationGraphError::new(format!(
+                return Err(AnalysisError::new(format!(
                     "source invocation {} in {:?} has inconsistent macro provenance",
                     site.index(),
                     stable_caller
@@ -670,7 +670,7 @@ impl InvocationGraph {
         stable_caller: StableFunctionId,
         call: CallFact,
         macro_provenance: Arc<[MacroExpansionFact]>,
-    ) -> Result<(), InvocationGraphError> {
+    ) -> Result<(), AnalysisError> {
         let mut targets = Vec::new();
         let mut declarations = Vec::new();
         match (
@@ -680,9 +680,7 @@ impl InvocationGraph {
         ) {
             (CallTargetFact::Function(_), Some(target), _) => {
                 let target = self.invocation_target(target).ok_or_else(|| {
-                    InvocationGraphError::new(format!(
-                        "missing invocation target function {target:?}"
-                    ))
+                    AnalysisError::new(format!("missing invocation target function {target:?}"))
                 })?;
                 targets.push(CallTarget::Function(target));
                 if let Some(declaration) = call
@@ -692,7 +690,7 @@ impl InvocationGraph {
                 {
                     if call.kind == CallKindFact::DropInPlace || provenance.shim.is_some() {
                         let api = self.function(declaration).ok_or_else(|| {
-                            InvocationGraphError::new(format!(
+                            AnalysisError::new(format!(
                                 "missing invocation declaration function {declaration:?}"
                             ))
                         })?;
@@ -704,7 +702,7 @@ impl InvocationGraph {
             }
             (CallTargetFact::OpaqueBoundary { .. }, _, Some(target)) => {
                 let target = self.function(target).ok_or_else(|| {
-                    InvocationGraphError::new(format!(
+                    AnalysisError::new(format!(
                         "missing invocation declaration function {target:?}"
                     ))
                 })?;
@@ -847,27 +845,6 @@ fn declaration_target(call: &CallFact) -> Option<StableFunctionId> {
 fn graph_target(call: &CallFact) -> Option<StableFunctionId> {
     concrete_target(call).or_else(|| declaration_target(call))
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InvocationGraphError {
-    message: String,
-}
-
-impl InvocationGraphError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for InvocationGraphError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for InvocationGraphError {}
 
 #[cfg(test)]
 mod tests {
@@ -1049,7 +1026,7 @@ mod tests {
 
     fn graph_for_all_bodies(
         artifact: &ArtifactFacts,
-    ) -> Result<InvocationGraph, super::InvocationGraphError> {
+    ) -> Result<InvocationGraph, super::AnalysisError> {
         let roots = artifact
             .functions
             .iter()

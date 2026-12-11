@@ -1,5 +1,6 @@
 //! Adapts effect-trace results to diagnostics and JSON findings.
 
+use sniff_test_core::error::AnalysisError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -15,7 +16,7 @@ use sniff_test_core::compiler::source::{CachedSourceMap, stable_source_file_id};
 use sniff_test_core::config::{EffectDocMatching, SniffTestConfig};
 use sniff_test_core::effects::{Effect, EffectMetadata};
 use sniff_test_core::namespace::canonical_namespace;
-use sniff_test_core::report::{EffectReportError, ExplainRecord, trace_selected_workspace};
+use sniff_test_core::report::{ExplainRecord, trace_selected_workspace};
 use sniff_test_core::report_model::{
     EffectFindingClass, IncompleteReason, InterpretationRoot, InterpretedCallee,
     InterpretedFinding, InterpretedFindingKind, InterpretedPath, InterpretedSite,
@@ -54,7 +55,7 @@ pub fn interpret_workspace<'tcx>(
     effects: &[Box<dyn Effect + '_>],
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
-) -> Result<WorkspaceInterpretation, EffectReportError> {
+) -> Result<WorkspaceInterpretation, AnalysisError> {
     let roots = report_roots
         .iter()
         .copied()
@@ -66,7 +67,7 @@ pub fn interpret_workspace<'tcx>(
         dependencies,
         metadata_loader,
     )
-    .map_err(EffectReportError::new)?;
+    .map_err(AnalysisError::new)?;
     let mut crate_names = BTreeMap::from([(
         local_stable_crate_id,
         tcx.crate_name(LOCAL_CRATE).to_string(),
@@ -98,8 +99,7 @@ pub fn interpret_workspace<'tcx>(
             .iter()
             .map(|effect| effect.metadata().clone())
             .collect::<Vec<_>>(),
-    )
-    .map_err(|error| EffectReportError::new(error.to_string()))?;
+    )?;
     let sources = SourceResolver::new(tcx, local, local_stable_crate_id, dependencies);
 
     // Ask rustc which real files belong to this compilation. A #[path] module
