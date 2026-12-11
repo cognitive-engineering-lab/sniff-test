@@ -878,11 +878,22 @@ mod tests {
     use rustc_hir::def_id::CRATE_DEF_ID;
     use rustc_span::{BytePos, Span};
 
-    use super::{SafetyOperation, SafetySeedSink, SafetyThirPass};
+    use super::{
+        SafetyOperation, SafetySeedSink, SafetyThirPass, compiler_call_requires_explicit_context,
+    };
     use sniff_test_core::effects::visit::{HirEffectPassOutput, ThirEffectPass};
 
     fn span(start: u32, end: u32) -> Span {
         Span::with_root_ctxt(BytePos(start), BytePos(end))
+    }
+
+    #[test]
+    fn target_feature_safety_is_caller_relative() {
+        assert!(compiler_call_requires_explicit_context(false, false, false));
+        assert!(!compiler_call_requires_explicit_context(false, false, true));
+        assert!(compiler_call_requires_explicit_context(true, false, true));
+        assert!(!compiler_call_requires_explicit_context(true, true, true));
+        assert!(compiler_call_requires_explicit_context(true, true, false));
     }
 
     #[test]

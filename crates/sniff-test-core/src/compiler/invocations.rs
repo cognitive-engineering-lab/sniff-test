@@ -881,8 +881,9 @@ mod tests {
         IndirectCallKindFact, MacroExpansionFact, SourceFileFact, SourceFileId, SourceRangeFact,
         StableInstanceHash,
     };
+    use crate::effects::concrete::ConcreteTermination;
     use crate::effects::concrete::probe_concrete_effect_for;
-    use crate::effects::panic::{Panic, PanicTermination};
+    use crate::effects::panic::Panic;
     use crate::namespace::StableDefPathHash;
 
     use super::{
@@ -1530,7 +1531,7 @@ mod tests {
         );
     }
 
-    fn grouped_macro_panic_termination(exact_macro_call: u32) -> Option<PanicTermination> {
+    fn grouped_macro_panic_termination(exact_macro_call: u32) -> Option<ConcreteTermination> {
         let caller = stable_function(0);
         let panicking = stable_function(1);
         let sibling = stable_function(2);
@@ -1573,12 +1574,20 @@ mod tests {
         let graph = graph_for_all_bodies(&facts).expect("invocation graph");
         let annotations = AnnotationIndex::from_artifact(&facts, &graph).expect("annotation index");
         let namespaces = facts.definition_namespace_index();
+        let panic_config = crate::config::EffectConfig::builder()
+            .ignored_namespaces(
+                crate::path_patterns::PathPatterns::new(vec![String::from(
+                    "core::ub_checks::assert_unsafe_precondition",
+                )])
+                .expect("valid ignored namespace"),
+            )
+            .build();
         let (panic, panic_boundaries) = probe_concrete_effect_for::<Panic>(
             &facts,
             &graph,
             &annotations,
             &namespaces,
-            crate::config::test_config().effect("panic"),
+            &panic_config,
         )
         .expect("panic effect");
         let config = crate::config::test_config();
@@ -1604,11 +1613,11 @@ mod tests {
     fn grouped_macro_panic_termination_is_independent_of_raw_call_id() {
         assert_eq!(
             grouped_macro_panic_termination(0),
-            Some(PanicTermination::IgnoredBoundary)
+            Some(ConcreteTermination::IgnoredBoundary)
         );
         assert_eq!(
             grouped_macro_panic_termination(1),
-            Some(PanicTermination::IgnoredBoundary)
+            Some(ConcreteTermination::IgnoredBoundary)
         );
     }
 

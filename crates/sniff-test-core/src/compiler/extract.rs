@@ -2524,7 +2524,6 @@ mod tests {
     };
     use crate::artifact::UnverifiedMarkerProbeReason;
     use crate::artifact::{AnnotationProbingFact, CallSiteId, EffectGroupId, EffectKind};
-    use crate::effects::safety::visit::compiler_call_requires_explicit_context;
     use crate::effects::visit::{
         HirCallSeed, HirEffectGroup, HirEffectGroupSeed, HirEffectPassAuxiliary,
         HirEffectPassOutput, HirEffectSeed,
@@ -2993,15 +2992,6 @@ mod tests {
         }
         assert!(!edge_groups.suppressed_by_compiler_context);
         assert_eq!(edge_groups.declaration_callee, None);
-    }
-
-    #[test]
-    fn target_feature_safety_is_caller_relative() {
-        assert!(compiler_call_requires_explicit_context(false, false, false));
-        assert!(!compiler_call_requires_explicit_context(false, false, true));
-        assert!(compiler_call_requires_explicit_context(true, false, true));
-        assert!(!compiler_call_requires_explicit_context(true, true, true));
-        assert!(compiler_call_requires_explicit_context(true, true, false));
     }
 
     #[test]

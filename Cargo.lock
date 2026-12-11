@@ -459,6 +459,7 @@ dependencies = [
  "serde",
  "sniff-test-core",
  "strum",
+ "toml",
 ]
 
 [[package]]

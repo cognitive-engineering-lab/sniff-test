@@ -11,6 +11,8 @@ extern crate rustc_middle;
 extern crate rustc_span;
 
 pub mod allocation;
+#[cfg(test)]
+mod config_tests;
 pub mod file;
 pub mod panic;
 pub mod safety;

@@ -18,113 +18,33 @@ use crate::config::EffectConfig;
 
 use self::visit::EffectPassRegistry;
 
+/// Minimal stand-ins for the built-in effects, so core's own tests can name
+/// an effect without depending on `sniff-test-effects`.
 #[cfg(test)]
-pub mod panic {
-    use crate::config::{EffectConfig, LintLevel};
-    use crate::path_patterns::PathPatterns;
+macro_rules! test_effect {
+    ($module:ident, $ty:ident, $name:literal, $obligation:literal, $justification:literal, $enclosing:literal) => {
+        pub mod $module {
+            pub struct $ty;
+            impl super::EffectSpec for $ty {
+                const EFFECT_NAME: &'static str = $name;
+                const OBLIGATION: &'static str = $obligation;
+                const JUSTIFICATION: &'static str = $justification;
+                const USES_ENCLOSING_SCOPE_MARKER: bool = $enclosing;
 
-    pub struct Panic;
-    impl super::EffectSpec for Panic {
-        const EFFECT_NAME: &'static str = "panic";
-        const OBLIGATION: &'static str = "Panics";
-        const JUSTIFICATION: &'static str = "PANIC";
+                fn default_config() -> crate::config::EffectConfig {
+                    crate::config::EffectConfig::default()
+                }
 
-        fn default_config() -> EffectConfig {
-            EffectConfig::builder()
-                .ignored_namespaces(
-                    PathPatterns::new(vec![String::from(
-                        "core::ub_checks::assert_unsafe_precondition",
-                    )])
-                    .expect("built-in panic ignore is valid"),
-                )
-                .operations(
-                    LintLevel::Warn,
-                    [
-                        "bounds-check",
-                        "overflow",
-                        "overflow-negation",
-                        "division-by-zero",
-                        "remainder-by-zero",
-                        "misaligned-pointer-dereference",
-                        "null-pointer-dereference",
-                        "invalid-enum-construction",
-                        "assertion",
-                        "explicit-panic",
-                        "unreachable",
-                        "todo",
-                        "unimplemented",
-                    ],
-                )
-                .build()
+                fn register_passes(_: &mut super::visit::EffectPassRegistry) {}
+            }
         }
-
-        fn register_passes(_: &mut super::visit::EffectPassRegistry) {}
-    }
-    pub type PanicTermination = super::concrete::ConcreteTermination;
+    };
 }
 
 #[cfg(test)]
-pub mod safety {
-    use crate::config::{EffectConfig, LintLevel};
-
-    pub struct Safety;
-    struct TestSafetyThirPass;
-
-    impl super::visit::ThirEffectPass for TestSafetyThirPass {
-        fn check_body<'tcx>(
-            &mut self,
-            _: rustc_middle::ty::TyCtxt<'tcx>,
-            _: rustc_hir::def_id::LocalDefId,
-            _: &rustc_middle::thir::Thir<'tcx>,
-            _: rustc_middle::thir::ExprId,
-        ) {
-        }
-    }
-    impl super::EffectSpec for Safety {
-        const EFFECT_NAME: &'static str = "safety";
-        const OBLIGATION: &'static str = "Safety";
-        const JUSTIFICATION: &'static str = "SAFETY";
-        const USES_ENCLOSING_SCOPE_MARKER: bool = true;
-
-        fn default_config() -> EffectConfig {
-            EffectConfig::builder()
-                .operations(
-                    LintLevel::Warn,
-                    [
-                        "raw-pointer-dereference",
-                        "mutable-static-access",
-                        "extern-static-access",
-                        "union-field-access",
-                        "unsafe-field-access",
-                        "layout-constrained-type-initialization",
-                        "unsafe-field-initialization",
-                        "layout-constrained-field-mutation",
-                        "layout-constrained-field-borrow",
-                        "inline-assembly",
-                        "unsafe-binder-cast",
-                    ],
-                )
-                .build()
-        }
-
-        fn register_passes(registry: &mut super::visit::EffectPassRegistry) {
-            registry.register_thir_pass::<Self>(Box::new(TestSafetyThirPass));
-        }
-    }
-    pub type SafetyTermination = super::concrete::ConcreteTermination;
-
-    pub mod visit {
-        #[must_use]
-        pub const fn compiler_call_requires_explicit_context(
-            signature_requires_explicit_context: bool,
-            safe_target_features: bool,
-            target_features_are_safe: bool,
-        ) -> bool {
-            (signature_requires_explicit_context && !safe_target_features)
-                || !target_features_are_safe
-        }
-    }
-}
+test_effect!(panic, Panic, "panic", "Panics", "PANIC", false);
+#[cfg(test)]
+test_effect!(safety, Safety, "safety", "Safety", "SAFETY", true);
 
 #[cfg(test)]
 #[must_use]
@@ -145,13 +65,6 @@ pub fn selected_effect_objects<'config>(
 #[must_use]
 pub fn registered_effect_configs() -> std::collections::BTreeMap<String, EffectConfig> {
     [
-        (
-            "allocation",
-            EffectConfig::builder()
-                .operation("heap-allocation", crate::config::LintLevel::Warn)
-                .build(),
-        ),
-        ("file", EffectConfig::default()),
         ("panic", panic::Panic::default_config()),
         ("safety", safety::Safety::default_config()),
     ]

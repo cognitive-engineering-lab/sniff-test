@@ -1009,8 +1009,8 @@ mod tests {
 
     use super::{
         AnalysisConfig, CompilerConfig, ConfigError, ContractDocOverrideFile, ContractDocOverrides,
-        CoverageConfig, EXAMPLE_MANIFEST, EffectConfig, EffectDocMatching, LintLevel,
-        MarkerProbing, MirInlining, OverflowChecks, PathPatterns, ReportRootSet, SniffTestConfig,
+        EffectConfig, EffectDocMatching, LintLevel, MarkerProbing, MirInlining, OverflowChecks,
+        PathPatterns, ReportRootSet, SniffTestConfig,
     };
 
     fn path_patterns(patterns: &[&str]) -> PathPatterns {
@@ -1251,28 +1251,6 @@ mod tests {
     }
 
     #[test]
-    fn overflow_checks_and_overflow_lint_parse_independently() {
-        for (overflow, expected_overflow) in [
-            ("profile", OverflowChecks::Profile),
-            ("on", OverflowChecks::On),
-            ("off", OverflowChecks::Off),
-        ] {
-            let config = format!(
-                "[compiler]\noverflow-checks = \"{overflow}\"\n\
-                 [panic.lints.operations]\noverflow = \"deny\"\n"
-            );
-            let parsed = crate::config::test_from_manifest_str(&config)
-                .expect("compiler behavior and lint policy should be independent");
-
-            assert_eq!(parsed.compiler.overflow_checks, expected_overflow);
-            assert_eq!(
-                parsed.effect("panic").lints.operations.get("overflow"),
-                Some(&LintLevel::Deny)
-            );
-        }
-    }
-
-    #[test]
     fn parses_effect_specific_lints_and_coverage() {
         let config = r#"
             [panic.lints]
@@ -1432,107 +1410,6 @@ mod tests {
     }
 
     #[test]
-    fn default_panic_lints_warn_on_unjustified_invocations_and_operations() {
-        let lints = crate::config::test_config().effect("panic").lints.clone();
-
-        assert_eq!(lints.operation, LintLevel::Warn);
-        assert_eq!(lints.operations.len(), 13);
-        assert_eq!(lints.invocation, LintLevel::Warn);
-        assert_eq!(
-            crate::config::test_config().effect("panic").coverage,
-            CoverageConfig::default()
-        );
-        assert_eq!(
-            crate::config::test_config()
-                .effect("panic")
-                .effective_coverage()
-                .unresolved_call_target,
-            LintLevel::Allow
-        );
-    }
-
-    #[test]
-    fn unsafe_precondition_macro_is_a_user_overridable_default_ignore() {
-        let defaults = crate::config::test_config().effect("panic").clone();
-        assert!(
-            defaults
-                .ignored_namespaces
-                .best_match("core::ub_checks::assert_unsafe_precondition")
-                .is_some()
-        );
-
-        let disabled = crate::config::test_from_manifest_str("[panic]\nignored-namespaces = []\n")
-            .expect("an empty ignore list should be accepted");
-        assert!(
-            disabled
-                .effect("panic")
-                .ignored_namespaces
-                .best_match("core::ub_checks::assert_unsafe_precondition")
-                .is_none()
-        );
-        assert!(
-            defaults
-                .ignored_namespaces
-                .best_match("sample::assert_unsafe_precondition")
-                .is_none()
-        );
-
-        let replacement = crate::config::test_from_manifest_str(
-            "[panic]\nignored-namespaces = [\"sample::generated::**\"]\n",
-        )
-        .expect("a custom ignore list should replace the default");
-        assert!(
-            replacement
-                .effect("panic")
-                .ignored_namespaces
-                .best_match("sample::generated::assert_invariant")
-                .is_some()
-        );
-        assert!(
-            replacement
-                .effect("panic")
-                .ignored_namespaces
-                .best_match("core::ub_checks::assert_unsafe_precondition")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn example_manifest_trusts_standard_library_crates_while_empty_config_does_not() {
-        let initialized = crate::config::test_from_manifest_str(EXAMPLE_MANIFEST)
-            .expect("the example manifest should parse");
-        for candidates in [
-            candidates(&["core", "core::slice::raw::from_raw_parts"]),
-            candidates(&["alloc", "alloc::vec::Vec::<T>::new"]),
-            candidates(&["std", "std::collections::hash::map::HashMap::<K, V>::new"]),
-        ] {
-            assert!(trusts_boundary(initialized.effect("panic"), &candidates));
-            assert!(trusts_boundary(initialized.effect("safety"), &candidates));
-        }
-
-        let empty = crate::config::test_config();
-        let std_candidates = candidates(&["std", "std::collections::HashMap::new"]);
-        assert!(!trusts_boundary(empty.effect("panic"), &std_candidates));
-        assert!(!trusts_boundary(empty.effect("safety"), &std_candidates));
-    }
-
-    #[test]
-    fn default_safety_lints_keep_findings_visible_without_failing() {
-        let lints = crate::config::test_config().effect("safety").lints.clone();
-
-        assert_eq!(
-            crate::config::test_config()
-                .effect("safety")
-                .effective_coverage()
-                .unresolved_call_target,
-            LintLevel::Allow
-        );
-        assert_eq!(lints.invocation, LintLevel::Warn);
-        assert_eq!(lints.operation, LintLevel::Warn);
-        assert_eq!(lints.operations.len(), 11);
-    }
-
-    #[test]
     fn operation_lint_tables_warn_on_unknown_and_flat_keys() {
         for source in [
             "[panic.lints.operations]\nunknown-assert = \"warn\"",
@@ -1544,66 +1421,6 @@ mod tests {
                 .expect("unknown fields produce warnings");
             assert_eq!(config.warnings.len(), 1, "{source}");
         }
-    }
-
-    #[test]
-    fn operation_overrides_merge_with_writer_defaults_and_warn_on_typos() {
-        let config = crate::config::test_from_manifest_str(
-            r#"
-            [safety.lints]
-            operation = "deny"
-            [safety.lints.operations]
-            raw-pointer-dereference = "allow"
-            raw-pointer-derefernece = "allow"
-            "#,
-        )
-        .expect("valid fields should still load");
-
-        assert_eq!(
-            config
-                .effect("safety")
-                .operation_lint(Some("raw-pointer-dereference")),
-            LintLevel::Allow
-        );
-        assert_eq!(
-            config
-                .effect("safety")
-                .operation_lint(Some("inline-assembly")),
-            LintLevel::Deny
-        );
-        assert_eq!(config.warnings.len(), 1);
-        assert_eq!(
-            config.warnings[0].field,
-            "safety.lints.operations.raw-pointer-derefernece"
-        );
-        assert!(
-            !config
-                .effect("safety")
-                .lints
-                .operations
-                .contains_key("raw-pointer-derefernece")
-        );
-    }
-
-    #[test]
-    fn effect_sections_are_keyed_by_registered_effect_name() {
-        let config = crate::config::test_from_manifest_str(
-            "[panic.lints.operations]\nbounds-check = \"deny\"\n[safety.lints.operations]\ninline-assembly = \"allow\"",
-        )
-        .expect("registered effect sections should parse");
-        assert_eq!(config.effects.len(), 4);
-        assert_eq!(
-            config.effect("panic").operation_lint(Some("bounds-check")),
-            LintLevel::Deny
-        );
-        assert_eq!(
-            config
-                .effect("safety")
-                .operation_lint(Some("inline-assembly")),
-            LintLevel::Allow
-        );
-        assert!(crate::config::test_from_manifest_str("[panics]").is_err());
-        assert!(crate::config::test_from_manifest_str("[allocation]").is_ok());
     }
 
     #[test]
@@ -1635,59 +1452,6 @@ mod tests {
         let safety = config.effect("safety").effective_coverage();
         assert_eq!(safety.unresolved_call_target, LintLevel::Allow);
         assert_eq!(safety.analysis_incomplete, LintLevel::Allow);
-    }
-
-    #[test]
-    fn parses_panic_lint_levels() {
-        let config = r#"
-            [panic.lints]
-            operation = "warn"
-            invocation = "allow"
-
-            [panic.coverage]
-            unresolved-call-target = "deny"
-
-            [panic.lints.operations]
-            bounds-check = "allow"
-            overflow = "warn"
-            overflow-negation = "deny"
-            division-by-zero = "allow"
-            remainder-by-zero = "warn"
-            misaligned-pointer-dereference = "deny"
-            null-pointer-dereference = "allow"
-            invalid-enum-construction = "warn"
-        "#;
-
-        let parsed = crate::config::test_from_manifest_str(config).expect("manifest should parse");
-
-        assert_eq!(parsed.effect("panic").lints.operation, LintLevel::Warn);
-        let overrides = &parsed.effect("panic").lints.operations;
-        assert_eq!(overrides.len(), 13);
-        for (kind, level) in [
-            ("bounds-check", LintLevel::Allow),
-            ("overflow", LintLevel::Warn),
-            ("overflow-negation", LintLevel::Deny),
-            ("division-by-zero", LintLevel::Allow),
-            ("remainder-by-zero", LintLevel::Warn),
-            ("misaligned-pointer-dereference", LintLevel::Deny),
-            ("null-pointer-dereference", LintLevel::Allow),
-            ("invalid-enum-construction", LintLevel::Warn),
-            // Unlisted operations keep their default.
-            ("assertion", LintLevel::Warn),
-            ("explicit-panic", LintLevel::Warn),
-        ] {
-            assert_eq!(overrides.get(kind), Some(&level));
-        }
-        assert_eq!(parsed.effect("panic").lints.invocation, LintLevel::Allow);
-        assert_eq!(
-            parsed.effect("panic").operation_lint(Some("bounds-check")),
-            LintLevel::Allow
-        );
-        assert_eq!(parsed.effect("panic").operation_lint(None), LintLevel::Warn);
-        assert_eq!(
-            parsed.effect("panic").coverage.unresolved_call_target,
-            LintLevel::Deny
-        );
     }
 
     #[test]
@@ -1733,83 +1497,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_safety_operation_lint_overrides() {
-        let config = r#"
-            [safety.lints]
-            operation = "deny"
-
-            [safety.lints.operations]
-            raw-pointer-dereference = "allow"
-            mutable-static-access = "warn"
-            extern-static-access = "deny"
-            union-field-access = "allow"
-            unsafe-field-access = "warn"
-            layout-constrained-type-initialization = "deny"
-            unsafe-field-initialization = "allow"
-            layout-constrained-field-mutation = "warn"
-            layout-constrained-field-borrow = "deny"
-            inline-assembly = "allow"
-            unsafe-binder-cast = "warn"
-        "#;
-
-        let parsed = crate::config::test_from_manifest_str(config).expect("manifest should parse");
-        let overrides = &parsed.effect("safety").lints.operations;
-        assert_eq!(overrides.len(), 11);
-        for (kind, level) in [
-            ("raw-pointer-dereference", LintLevel::Allow),
-            ("mutable-static-access", LintLevel::Warn),
-            ("extern-static-access", LintLevel::Deny),
-            ("union-field-access", LintLevel::Allow),
-            ("unsafe-field-access", LintLevel::Warn),
-            ("layout-constrained-type-initialization", LintLevel::Deny),
-            ("unsafe-field-initialization", LintLevel::Allow),
-            ("layout-constrained-field-mutation", LintLevel::Warn),
-            ("layout-constrained-field-borrow", LintLevel::Deny),
-            ("inline-assembly", LintLevel::Allow),
-            ("unsafe-binder-cast", LintLevel::Warn),
-        ] {
-            assert_eq!(overrides.get(kind), Some(&level));
-        }
-        assert_eq!(
-            parsed
-                .effect("safety")
-                .operation_lint(Some("raw-pointer-dereference")),
-            LintLevel::Allow
-        );
-        assert_eq!(
-            parsed.effect("safety").operation_lint(None),
-            LintLevel::Deny
-        );
-    }
-
-    #[test]
-    fn operation_defaults_serialize_with_overrides() {
-        let mut panic_lints = crate::config::test_config().effect("panic").lints.clone();
-        panic_lints
-            .operations
-            .insert(String::from("bounds-check"), LintLevel::Warn);
-        let serialized = toml::to_string(&panic_lints).expect("panic lint config should serialize");
-        assert!(serialized.contains("[operations]\n"));
-        assert!(serialized.contains("\nbounds-check = \"warn\""));
-        assert!(serialized.contains("overflow = \"warn\""));
-
-        let mut safety_lints = crate::config::test_config().effect("safety").lints.clone();
-        safety_lints
-            .operations
-            .insert(String::from("inline-assembly"), LintLevel::Deny);
-        let serialized =
-            toml::to_string(&safety_lints).expect("safety lint config should serialize");
-        assert!(serialized.contains("inline-assembly = \"deny\""));
-        assert!(serialized.contains("raw-pointer-dereference = \"warn\""));
-
-        assert!(
-            toml::to_string(&crate::config::test_config().effect("panic").lints)
-                .expect("default panic lints serialize")
-                .contains("[operations]")
-        );
-    }
-
-    #[test]
     fn mir_inlining_off_disables_mir_inline_passes() {
         assert_eq!(
             MirInlining::Off.rustc_flags(),
@@ -1842,20 +1529,6 @@ mod tests {
             &candidates(&["compat::panic", "canonical::panic"])
         ));
         assert!(!trusts_boundary(&config, &candidates(&["app::run"])));
-    }
-
-    #[test]
-    fn example_manifest_preserves_ignored_macro_paths() {
-        let config = crate::config::test_from_manifest_str(EXAMPLE_MANIFEST)
-            .expect("example manifest should parse");
-
-        assert!(
-            config
-                .effect("panic")
-                .ignored_namespaces
-                .best_match("core::ub_checks::assert_unsafe_precondition")
-                .is_some()
-        );
     }
 
     #[test]
