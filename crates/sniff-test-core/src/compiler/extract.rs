@@ -749,15 +749,16 @@ fn collect_edge<'tcx>(
             MirEffectSource::Invocation {
                 requires_documented_obligation,
             } => {
-                body.calls[call_index]
-                    .call
-                    .invocation_effects
-                    .push(InvocationEffectFact {
-                        effect: seed.effect,
-                        kind: seed.kind,
-                        effect_group: groups.effect_group,
-                        requires_documented_obligation,
-                    });
+                let fact = InvocationEffectFact {
+                    effect: seed.effect,
+                    kind: seed.kind,
+                    effect_group: groups.effect_group,
+                    requires_documented_obligation,
+                };
+                let effects = &mut body.calls[call_index].call.invocation_effects;
+                if let Err(position) = effects.binary_search(&fact) {
+                    effects.insert(position, fact);
+                }
             }
         }
     }
@@ -1305,7 +1306,6 @@ fn drop_glue_attributes(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionAttributesFac
 }
 
 fn function_attributes(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionAttributesFact {
-    let candidates = namespace_candidates(tcx, def_id);
     let is_foreign = tcx.is_foreign_item(def_id);
     let def_kind = tcx.def_kind(def_id);
     let has_rust_body = !is_foreign
@@ -1330,7 +1330,7 @@ fn function_attributes(tcx: TyCtxt<'_>, def_id: DefId) -> FunctionAttributesFact
         is_exported,
         has_rust_body,
         is_foreign,
-        namespace_candidates: candidates.iter().map(str::to_owned).collect(),
+        namespace_candidates: namespace_candidates(tcx, def_id),
     }
 }
 

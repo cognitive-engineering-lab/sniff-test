@@ -18,7 +18,9 @@ pub struct ArtifactFacts {
 }
 
 impl ArtifactFacts {
-    /// Builds facts in their deterministic serialized order.
+    /// Builds facts from collections already in their serialized order:
+    /// functions, source files and definitions sorted by identity, and each
+    /// body's calls, effects and markers by id.
     #[must_use]
     pub fn new(functions: Vec<FunctionFact>, source_files: Vec<SourceFileFact>) -> Self {
         Self::with_definitions(functions, source_files, Vec::new())
@@ -31,43 +33,10 @@ impl ArtifactFacts {
         source_files: Vec<SourceFileFact>,
         definitions: Vec<DefinitionSourceFact>,
     ) -> Self {
-        let mut artifact = Self {
+        Self {
             functions,
             source_files,
             definitions,
-        };
-        artifact.canonicalize();
-        artifact
-    }
-
-    /// Sorts set-like collections and removes duplicates where identity is not
-    /// itself a fact.
-    pub fn canonicalize(&mut self) {
-        self.source_files
-            .sort_by(|left, right| left.id.cmp(&right.id));
-        self.definitions
-            .sort_by_key(|definition| definition.definition);
-        self.functions.sort_by_key(|body| body.function);
-        for body in &mut self.functions {
-            canonicalize_attributes(&mut body.attributes);
-            if let Some(declaration) = &mut body.contract_declaration {
-                canonicalize_function_target(declaration);
-            }
-            body.calls.sort_by_key(|call| call.id);
-            body.effects.sort_by_key(|effect| effect.id);
-            body.markers.sort_by_key(|marker| marker.id);
-            body.unverified_marker_probes.sort();
-
-            for call in &mut body.calls {
-                sort_and_deduplicate(&mut call.invocation_effects);
-                if let Some(target) = &mut call.declaration_target {
-                    canonicalize_function_target(target);
-                }
-                canonicalize_call_target(&mut call.target);
-            }
-            for marker in &mut body.markers {
-                sort_and_deduplicate(&mut marker.applicable_probing);
-            }
         }
     }
 
@@ -943,30 +912,6 @@ pub struct AnnotationSatisfactionFact {
     pub requirement: Option<String>,
     pub reason: String,
     pub structural_path: Option<Vec<usize>>,
-}
-
-fn canonicalize_attributes(attributes: &mut FunctionAttributesFact) {
-    sort_and_deduplicate(&mut attributes.namespace_candidates);
-}
-
-fn canonicalize_call_target(target: &mut CallTargetFact) {
-    match target {
-        CallTargetFact::Function(target)
-        | CallTargetFact::OpaqueBoundary {
-            target: Some(target),
-            ..
-        } => canonicalize_function_target(target),
-        CallTargetFact::OpaqueBoundary { target: None, .. } => {}
-    }
-}
-
-fn canonicalize_function_target(target: &mut FunctionTargetFact) {
-    canonicalize_attributes(&mut target.attributes);
-}
-
-fn sort_and_deduplicate<T: Ord>(values: &mut Vec<T>) {
-    values.sort();
-    values.dedup();
 }
 
 #[must_use]
@@ -1880,6 +1825,16 @@ mod tests {
             effects: vec![
                 EffectFact {
                     marker_anchor_ranges: Vec::new(),
+                    id: EffectId::new(2),
+                    effect: EffectKey::new("panic"),
+                    effect_group: None,
+                    source_range: Some(range(108, 118)),
+                    expanded_range: Some(range(108, 118)),
+                    macro_expansions: Vec::new(),
+                    kind: EffectKind::new("bounds-check"),
+                },
+                EffectFact {
+                    marker_anchor_ranges: Vec::new(),
                     id: EffectId::new(9),
                     effect: EffectKey::new("safety"),
                     effect_group: Some(EffectGroupId::new(6)),
@@ -1892,38 +1847,8 @@ mod tests {
                     }],
                     kind: EffectKind::new("raw-pointer-dereference"),
                 },
-                EffectFact {
-                    marker_anchor_ranges: Vec::new(),
-                    id: EffectId::new(2),
-                    effect: EffectKey::new("panic"),
-                    effect_group: None,
-                    source_range: Some(range(108, 118)),
-                    expanded_range: Some(range(108, 118)),
-                    macro_expansions: Vec::new(),
-                    kind: EffectKind::new("bounds-check"),
-                },
             ],
             markers: vec![
-                AnnotationFact {
-                    justification_count: 1,
-                    id: MarkerId::new(8),
-                    identity: String::from("safety-marker"),
-                    kind: crate::effects::annotation_kind::<crate::effects::safety::Safety>(
-                        crate::artifact::AnnotationRole::Justification,
-                    ),
-                    source_range: Some(range(106, 108)),
-                    target: AnnotationTargetFact::Effect(EffectId::new(9)),
-                    applicable_probing: vec![
-                        AnnotationProbingFact::SourceCallsite,
-                        AnnotationProbingFact::MacroDefinitionFirst,
-                    ],
-                    satisfactions: vec![AnnotationSatisfactionFact {
-                        requirement: None,
-                        reason: String::from("the pointer was validated"),
-                        structural_path: None,
-                    }],
-                    requirements: Vec::new(),
-                },
                 AnnotationFact {
                     justification_count: 1,
                     id: MarkerId::new(1),
@@ -1934,7 +1859,6 @@ mod tests {
                     source_range: Some(range(0, 30)),
                     target: AnnotationTargetFact::Function(root),
                     applicable_probing: vec![
-                        AnnotationProbingFact::MacroDefinitionFirst,
                         AnnotationProbingFact::SourceCallsite,
                         AnnotationProbingFact::MacroDefinitionFirst,
                     ],
@@ -1958,6 +1882,26 @@ mod tests {
                     }],
                     requirements: Vec::new(),
                 },
+                AnnotationFact {
+                    justification_count: 1,
+                    id: MarkerId::new(8),
+                    identity: String::from("safety-marker"),
+                    kind: crate::effects::annotation_kind::<crate::effects::safety::Safety>(
+                        crate::artifact::AnnotationRole::Justification,
+                    ),
+                    source_range: Some(range(106, 108)),
+                    target: AnnotationTargetFact::Effect(EffectId::new(9)),
+                    applicable_probing: vec![
+                        AnnotationProbingFact::SourceCallsite,
+                        AnnotationProbingFact::MacroDefinitionFirst,
+                    ],
+                    satisfactions: vec![AnnotationSatisfactionFact {
+                        requirement: None,
+                        reason: String::from("the pointer was validated"),
+                        structural_path: None,
+                    }],
+                    requirements: Vec::new(),
+                },
             ],
             unverified_marker_probes: Vec::new(),
         };
@@ -1968,10 +1912,6 @@ mod tests {
             serde_json::from_str(&encoded).expect("deserialize artifact facts");
 
         assert_eq!(decoded, artifact);
-        assert_eq!(
-            decoded.functions[0].attributes.namespace_candidates,
-            ["sample", "sample::root"]
-        );
         assert!(decoded.functions[0].calls[0].suppressed_by_compiler_context);
         let declaration_target = decoded.functions[0].calls[0]
             .declaration_target
@@ -1980,10 +1920,6 @@ mod tests {
         assert_eq!(
             declaration_target.function,
             FunctionId::generic(def_hash("00000000000000110000000000000012"))
-        );
-        assert_eq!(
-            declaration_target.attributes.namespace_candidates,
-            ["dependency", "dependency::Action::call"]
         );
         assert_eq!(
             declaration_target
@@ -2049,7 +1985,7 @@ mod tests {
     }
 
     #[test]
-    fn definition_sources_are_canonicalized_and_round_trip() {
+    fn definition_sources_round_trip() {
         let first = def_hash("00000000000000010000000000000002");
         let second = def_hash("00000000000000010000000000000003");
         let artifact = ArtifactFacts::with_definitions(
@@ -2057,28 +1993,20 @@ mod tests {
             vec![source_file()],
             vec![
                 DefinitionSourceFact {
-                    definition: second,
-                    display_path: String::from("sample::second"),
-                    source_range: range(80, 120),
-                    start_line: 8,
-                },
-                DefinitionSourceFact {
                     definition: first,
                     display_path: String::from("sample::first"),
                     source_range: range(10, 30),
                     start_line: 2,
                 },
+                DefinitionSourceFact {
+                    definition: second,
+                    display_path: String::from("sample::second"),
+                    source_range: range(80, 120),
+                    start_line: 8,
+                },
             ],
         );
 
-        assert_eq!(
-            artifact
-                .definitions
-                .iter()
-                .map(|source| source.definition)
-                .collect::<Vec<_>>(),
-            [first, second]
-        );
         let encoded = serde_json::to_string(&artifact).expect("serialize definition sources");
         let decoded: ArtifactFacts =
             serde_json::from_str(&encoded).expect("deserialize definition sources");

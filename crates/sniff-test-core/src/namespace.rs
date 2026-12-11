@@ -1,7 +1,7 @@
 //! Canonical Rust namespace rendering for config and cache matching.
 //!
-//! Configuration patterns are matched against stable [`NamespaceCandidates`]
-//! forms of a definition: the crate root, such as `serde`, the definition-site
+//! Configuration patterns are matched against stable [`namespace_candidates`]
+//! of a definition: the crate root, such as `serde`, the definition-site
 //! path, such as `serde::de::from_str`, and for impl items the self-type path,
 //! such as `alloc::vec::Vec::index`. A human-oriented definition-backed form
 //! is also a match candidate. Rust crate names use underscores, not
@@ -36,7 +36,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 // every per-root traversal, and `def_path_str` re-pretty-prints each time.
 thread_local! {
     static NAMESPACE_CACHE: RefCell<HashMap<DefId, String>> = RefCell::new(HashMap::new());
-    static CANDIDATES_CACHE: RefCell<HashMap<DefId, NamespaceCandidates>> =
+    static CANDIDATES_CACHE: RefCell<HashMap<DefId, Vec<String>>> =
         RefCell::new(HashMap::new());
 }
 
@@ -184,41 +184,18 @@ impl<'de> Deserialize<'de> for StableHash {
     }
 }
 
-/// Namespace forms a definition can be matched against.
+/// Namespace forms a definition can be matched against, sorted and deduplicated:
 ///
-/// The primary forms are definition-backed and stable against
-/// consumer-session re-exports. `display` retains rustc's human-oriented
-/// impl/type rendering.
-#[derive(Debug, Clone)]
-pub struct NamespaceCandidates {
-    /// The defining crate root, such as `alloc`.
-    pub crate_name: String,
-    /// The definition-site path, such as `alloc::vec::{impl#5}::index`.
-    pub def_site: String,
-    /// The self-type path for impl items, such as `alloc::vec::Vec::index`.
-    ///
-    /// Only present when the self type is an ADT of the defining crate, so an
-    /// `impl MyTrait for Vec<u8>` in a user crate never matches `alloc::**`.
-    pub self_type: Option<String>,
-    /// rustc's definition-backed, pretty-printed form.
-    pub display: String,
-}
-
-impl NamespaceCandidates {
-    pub fn iter(&self) -> impl Iterator<Item = &str> {
-        [
-            Some(self.crate_name.as_str()),
-            Some(self.def_site.as_str()),
-            self.self_type.as_deref(),
-            Some(self.display.as_str()),
-        ]
-        .into_iter()
-        .flatten()
-    }
-}
-
+/// - the defining crate root, such as `alloc`;
+/// - the definition-site path, such as `alloc::vec::{impl#5}::index`;
+/// - for impl items whose self type is an ADT of the defining crate, the
+///   self-type path, such as `alloc::vec::Vec::index`, so an
+///   `impl MyTrait for Vec<u8>` in a user crate never matches `alloc::**`;
+/// - rustc's definition-backed, pretty-printed form.
+///
+/// All but the last are stable against consumer-session re-exports.
 #[must_use]
-pub fn namespace_candidates(tcx: TyCtxt<'_>, def_id: DefId) -> NamespaceCandidates {
+pub fn namespace_candidates(tcx: TyCtxt<'_>, def_id: DefId) -> Vec<String> {
     CANDIDATES_CACHE.with_borrow_mut(|cache| {
         cache
             .entry(def_id)
@@ -228,13 +205,19 @@ pub fn namespace_candidates(tcx: TyCtxt<'_>, def_id: DefId) -> NamespaceCandidat
                     "{crate_name}{}",
                     tcx.def_path(def_id).to_string_no_crate_verbose()
                 );
-                let display = canonical_namespace(tcx, def_id);
-                NamespaceCandidates {
-                    self_type: impl_self_type_path(tcx, def_id, &crate_name),
-                    display,
-                    crate_name,
-                    def_site,
-                }
+                let self_type = impl_self_type_path(tcx, def_id, &crate_name);
+                let mut candidates = [
+                    Some(crate_name),
+                    Some(def_site),
+                    self_type,
+                    Some(canonical_namespace(tcx, def_id)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+                candidates.sort();
+                candidates.dedup();
+                candidates
             })
             .clone()
     })

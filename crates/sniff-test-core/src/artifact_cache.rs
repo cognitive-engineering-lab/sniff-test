@@ -69,18 +69,15 @@ fn cache_format_version(source: &str) -> Result<u32, serde_json::Error> {
 }
 
 impl ArtifactAnalysisCache {
-    /// Builds a cache value in deterministic serialized order.
+    /// Builds a cache value from dependencies and facts already in serialized order.
     #[must_use]
     pub fn new(
         tool_version: impl Into<String>,
         rustc_version: impl Into<String>,
         artifact: ArtifactInfo,
-        mut dependencies: Vec<RustcArtifactId>,
-        mut facts: ArtifactFacts,
+        dependencies: Vec<RustcArtifactId>,
+        facts: ArtifactFacts,
     ) -> Self {
-        dependencies.sort_unstable();
-        dependencies.dedup();
-        facts.canonicalize();
         Self {
             format_version: CACHE_FORMAT_VERSION,
             tool_version: tool_version.into(),
@@ -529,40 +526,6 @@ mod tests {
             ArtifactAnalysisCache::read(&path, &expectations()).expect("read refreshed cache");
 
         assert_eq!(decoded, second);
-    }
-
-    #[test]
-    fn canonicalization_makes_dependency_order_irrelevant() {
-        let dependencies = vec![
-            rustc_id(3, "33333333333333333333333333333333"),
-            rustc_id(2, "22222222222222222222222222222222"),
-        ];
-        let forward =
-            ArtifactAnalysisCache::new("0.1.0", "rustc", artifact(), dependencies.clone(), facts());
-        let reverse = ArtifactAnalysisCache::new(
-            "0.1.0",
-            "rustc",
-            artifact(),
-            dependencies.into_iter().rev().collect(),
-            facts(),
-        );
-
-        assert_eq!(forward, reverse);
-        assert_eq!(forward.dependencies[0].stable_crate_id, 2);
-    }
-
-    #[test]
-    fn exact_duplicate_dependencies_are_deduplicated() {
-        let dependency = rustc_id(2, "22222222222222222222222222222222");
-        let analysis = ArtifactAnalysisCache::new(
-            "0.1.0",
-            "rustc",
-            artifact(),
-            vec![dependency.clone(), dependency.clone()],
-            facts(),
-        );
-
-        assert_eq!(analysis.dependencies, [dependency]);
     }
 
     #[test]
