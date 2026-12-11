@@ -30,7 +30,7 @@ impl SourceJustificationOverrides {
         &mut self,
         owner: u64,
         selector: &SourceContractSelector,
-        range: SourceRangeFact,
+        range: &SourceRangeFact,
         markers: &OverrideJustifications,
     ) -> Result<(), SourceOverrideError> {
         let entries = self
@@ -179,16 +179,14 @@ impl SourceJustificationOverrides {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::artifact::SourceFileFact;
     use crate::artifact::{
         EffectFact, EffectId, EffectKind, FunctionAttributesFact, FunctionFact,
         FunctionFactProvenance, FunctionId, StableDefPathHash, UnverifiedMarkerProbeFact,
         UnverifiedMarkerProbeReason,
     };
-    use crate::artifact::SourceFileFact;
     use crate::compiler::source::stable_source_file_id;
-    use crate::source_overrides::{
-        ContractSourceArtifact, resolve_source_overrides_for_artifacts,
-    };
+    use crate::source_overrides::{ContractSourceArtifact, resolve_source_overrides_for_artifacts};
     use rustc_span::source_map::{FilePathMapping, SourceMap};
 
     fn with_source(check: impl FnOnce(&SourceMap, &SourceFileFact)) {
@@ -218,7 +216,7 @@ mod tests {
 
     fn resolve(
         map: &SourceMap,
-        entries: Vec<(SourceContractSelector, String)>,
+        entries: &[(SourceContractSelector, String)],
         artifacts: &[ContractSourceArtifact<'_>],
     ) -> Result<SourceJustificationOverrides, SourceOverrideError> {
         let effects = crate::effects::selected_effects(&crate::effects::EffectSelection::default());
@@ -287,7 +285,7 @@ mod tests {
             let mut facts: ArtifactFacts = serde_json::from_str(&serialized).unwrap();
             let index = resolve(
                 map,
-                vec![
+                &[
                     configured("src/lib.rs:2:2", "PANIC: broad"),
                     configured("src/lib.rs:3:3", "PANIC: specific"),
                 ],
@@ -324,7 +322,7 @@ mod tests {
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let index = resolve(
                 map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .unwrap();
@@ -349,12 +347,11 @@ mod tests {
             consumer.provenance = FunctionFactProvenance::ConsumerInstantiation {
                 consumer_stable_crate_id: 2,
             };
-            let selected_facts =
-                ArtifactFacts::new(vec![selected.clone()], vec![source.clone()]);
+            let selected_facts = ArtifactFacts::new(vec![selected.clone()], vec![source.clone()]);
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &selected_facts);
             let index = resolve(
                 map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .unwrap();
@@ -381,7 +378,7 @@ mod tests {
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let index = resolve(
                 map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .unwrap();
@@ -410,7 +407,7 @@ mod tests {
                 let artifact = ContractSourceArtifact::new(1, name, version, &facts);
                 let index = resolve(
                     map,
-                    vec![configured(&format!("{path}:2:2"), "PANIC: inspected")],
+                    &[configured(&format!("{path}:2:2"), "PANIC: inspected")],
                     &[artifact],
                 )
                 .unwrap();
@@ -419,7 +416,7 @@ mod tests {
             let artifact = ContractSourceArtifact::new(1, "sample", None, &facts);
             let error = resolve(
                 map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .err()
@@ -435,7 +432,7 @@ mod tests {
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let error = resolve(
                 map,
-                vec![configured("src/lib.rs:2:99", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:99", "PANIC: inspected")],
                 &[artifact],
             )
             .err()
@@ -443,7 +440,7 @@ mod tests {
             assert!(error.to_string().contains("outside the source file"));
             let error = resolve(
                 map,
-                vec![
+                &[
                     configured("src/lib.rs:1:2", "PANIC: inspected"),
                     configured("src/lib.rs:2:3", "PANIC: second"),
                 ],
@@ -458,7 +455,7 @@ mod tests {
             );
             let index = resolve(
                 map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .unwrap();
@@ -477,7 +474,7 @@ mod tests {
             let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
             let error = resolve(
                 map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .err()
@@ -489,7 +486,7 @@ mod tests {
             let fresh_map = SourceMap::new(FilePathMapping::empty());
             let error = resolve(
                 &fresh_map,
-                vec![configured("src/lib.rs:2:2", "PANIC: inspected")],
+                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
                 &[artifact],
             )
             .err()

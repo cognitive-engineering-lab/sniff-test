@@ -78,7 +78,7 @@ pub(crate) fn resolve_source_overrides_for_artifacts<'e>(
                 resolved.justifications.insert(
                     artifact.stable_crate_id,
                     selector,
-                    range,
+                    &range,
                     &justifications,
                 )?;
             }
@@ -138,7 +138,10 @@ fn selected_sources<'a>(
         .iter()
         .filter(|artifact| artifact.crate_name == selector.crate_name())
         .collect::<Vec<_>>();
-    if crates.iter().any(|artifact| artifact.package_version.is_none()) {
+    if crates
+        .iter()
+        .any(|artifact| artifact.package_version.is_none())
+    {
         return Err(SourceOverrideError::new(format!(
             "cannot resolve source override {} because the matching crate's package version is unavailable",
             describe_selector(selector)
@@ -161,7 +164,10 @@ fn selected_sources<'a>(
             source.content_hash != first.content_hash || source.byte_len != first.byte_len
         })
     {
-        return Err(selector_error(selector, " matched different source contents"));
+        return Err(selector_error(
+            selector,
+            " matched different source contents",
+        ));
     }
     Ok(selected)
 }
@@ -325,7 +331,10 @@ struct DefinitionEquivalenceKey<'a> {
     byte_len: u64,
 }
 
-fn selector_error(selector: &SourceContractSelector, detail: impl fmt::Display) -> SourceOverrideError {
+fn selector_error(
+    selector: &SourceContractSelector,
+    detail: impl fmt::Display,
+) -> SourceOverrideError {
     SourceOverrideError::new(format!(
         "source override {}{detail}",
         describe_selector(selector)
@@ -499,8 +508,8 @@ mod tests {
             ContractSourceArtifact::new(2, "sample", Some("2.0.0"), &other_version),
         ];
 
-        let resolved = resolve(&configured, &artifacts)
-            .expect("one exact source definition should resolve");
+        let resolved =
+            resolve(&configured, &artifacts).expect("one exact source definition should resolve");
 
         assert_eq!(resolved.len(), 1);
         assert_eq!(
@@ -545,8 +554,8 @@ mod tests {
             ContractSourceArtifact::new(2, "sample", Some("1.0.0"), &second),
         ];
 
-        let resolved = resolve(&configured, &artifacts)
-            .expect("byte-identical mirrors should be equivalent");
+        let resolved =
+            resolve(&configured, &artifacts).expect("byte-identical mirrors should be equivalent");
 
         assert_eq!(resolved.len(), 2);
         assert!(resolved.contains_key(&definition(1, 10)));
@@ -635,14 +644,13 @@ mod tests {
         )];
 
         let missing = overrides(&[("sample", "1.0.0", "src/lib.rs:20:21", "# Panics")]);
-        let missing_error = resolve(&missing, &artifacts)
-            .expect_err("stale line selection must fail closed");
+        let missing_error =
+            resolve(&missing, &artifacts).expect_err("stale line selection must fail closed");
         assert!(missing_error.to_string().contains("matched no definition"));
 
         let ambiguous = overrides(&[("sample", "1.0.0", "src/lib.rs:12:13", "# Panics")]);
-        let ambiguous_error =
-            resolve(&ambiguous, &artifacts)
-                .expect_err("two definitions in one line window must fail closed");
+        let ambiguous_error = resolve(&ambiguous, &artifacts)
+            .expect_err("two definitions in one line window must fail closed");
         assert!(ambiguous_error.to_string().contains("multiple definitions"));
         assert!(ambiguous_error.to_string().contains("sample::first"));
         assert!(ambiguous_error.to_string().contains("sample::second"));
@@ -653,9 +661,8 @@ mod tests {
         shared_source.definitions[1] = second;
         let shared_artifact =
             ContractSourceArtifact::new(1, "sample", Some("1.0.0"), &shared_source);
-        let shared_error =
-            resolve(&ambiguous, &[shared_artifact])
-                .expect_err("distinct definitions sharing a source location are still ambiguous");
+        let shared_error = resolve(&ambiguous, &[shared_artifact])
+            .expect_err("distinct definitions sharing a source location are still ambiguous");
         assert!(shared_error.to_string().contains("multiple definitions"));
     }
 

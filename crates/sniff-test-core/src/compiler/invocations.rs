@@ -876,10 +876,9 @@ mod tests {
     use crate::annotations::AnnotationIndex;
     use crate::artifact::{
         ArtifactFacts, CallFact, CallId, CallKindFact, CallSiteId, CallTargetFact, EffectFact,
-        EffectId, EffectKey, EffectKind, FunctionAttributesFact,
-        FunctionContractsFact, FunctionFact, FunctionFactProvenance,
-        FunctionId as StableFunctionId, FunctionTargetFact, IndirectCallKindFact,
-        MacroExpansionFact, SourceFileFact, SourceFileId, SourceRangeFact,
+        EffectId, EffectKey, EffectKind, FunctionAttributesFact, FunctionContractsFact,
+        FunctionFact, FunctionFactProvenance, FunctionId as StableFunctionId, FunctionTargetFact,
+        IndirectCallKindFact, MacroExpansionFact, SourceFileFact, SourceFileId, SourceRangeFact,
         StableInstanceHash,
     };
     use crate::effects::concrete::probe_concrete_effect_for;

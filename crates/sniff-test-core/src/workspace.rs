@@ -278,9 +278,7 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use super::{
-        ArtifactAnalysisGraph, GraphLoadFailure, artifact_cache_path,
-    };
+    use super::{ArtifactAnalysisGraph, GraphLoadFailure, artifact_cache_path};
     use crate::artifact::{
         ArtifactFacts, FunctionAttributesFact, FunctionFact, FunctionFactProvenance, FunctionId,
         SourceFileFact, SourceFileId,
@@ -314,8 +312,7 @@ mod tests {
         write(directory.path(), &child);
         write(directory.path(), &root);
 
-        let graph =
-            ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &EXPECTED);
+        let graph = ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &EXPECTED);
 
         assert!(graph.is_complete());
         assert_eq!(
@@ -364,8 +361,7 @@ mod tests {
         write(directory.path(), &workspace);
         write(directory.path(), &root);
 
-        let graph =
-            ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &EXPECTED);
+        let graph = ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &EXPECTED);
 
         let workspace_owner = graph
             .artifact_info_by_stable_crate_id(2)
@@ -387,13 +383,13 @@ mod tests {
         let artifact_id = artifact.artifact.id.clone();
         write(directory.path(), &artifact);
 
-        let graph = ArtifactAnalysisGraph::load(
-            directory.path(),
-            &[external(1), external(1)],
-            &EXPECTED,
-        );
+        let graph =
+            ArtifactAnalysisGraph::load(directory.path(), &[external(1), external(1)], &EXPECTED);
 
-        assert_eq!(graph.direct_dependency_ids().collect::<Vec<_>>(), [artifact_id]);
+        assert_eq!(
+            graph.direct_dependency_ids().collect::<Vec<_>>(),
+            [artifact_id]
+        );
     }
 
     #[test]
@@ -407,10 +403,7 @@ mod tests {
 
         let graph = ArtifactAnalysisGraph::load(
             directory.path(),
-            &[
-                corrupt_id.clone(),
-                missing_id.clone(),
-            ],
+            &[corrupt_id.clone(), missing_id.clone()],
             &EXPECTED,
         );
 
@@ -436,11 +429,8 @@ mod tests {
             ..EXPECTED
         };
 
-        let graph = ArtifactAnalysisGraph::load(
-            directory.path(),
-            &[external(1)],
-            &stale_environment,
-        );
+        let graph =
+            ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &stale_environment);
 
         assert!(matches!(
             graph.failures().next(),
@@ -477,11 +467,8 @@ mod tests {
         write(directory.path(), &first);
         write(directory.path(), &second);
 
-        let graph = ArtifactAnalysisGraph::load(
-            directory.path(),
-            &[external(1), external(2)],
-            &EXPECTED,
-        );
+        let graph =
+            ArtifactAnalysisGraph::load(directory.path(), &[external(1), external(2)], &EXPECTED);
 
         assert!(matches!(
             graph.failures().next(),

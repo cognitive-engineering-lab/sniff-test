@@ -951,8 +951,8 @@ fn canonicalize_attributes(attributes: &mut FunctionAttributesFact) {
 
 fn canonicalize_call_target(target: &mut CallTargetFact) {
     match target {
-        CallTargetFact::Function(target) => canonicalize_function_target(target),
-        CallTargetFact::OpaqueBoundary {
+        CallTargetFact::Function(target)
+        | CallTargetFact::OpaqueBoundary {
             target: Some(target),
             ..
         } => canonicalize_function_target(target),
@@ -1382,8 +1382,7 @@ mod tests {
                 probing: AnnotationProbingFact::SourceCallsite,
                 reason: UnverifiedMarkerProbeReason::SourceUnavailable,
             });
-        let artifact =
-            ArtifactFacts::new(vec![defining, overlay], Vec::new());
+        let artifact = ArtifactFacts::new(vec![defining, overlay], Vec::new());
 
         assert_eq!(
             artifact.source_marker_evidence_state(
@@ -1963,8 +1962,7 @@ mod tests {
             unverified_marker_probes: Vec::new(),
         };
 
-        let artifact =
-            ArtifactFacts::new(vec![body], vec![source_file()]);
+        let artifact = ArtifactFacts::new(vec![body], vec![source_file()]);
         let encoded = serde_json::to_string_pretty(&artifact).expect("serialize artifact facts");
         let decoded: ArtifactFacts =
             serde_json::from_str(&encoded).expect("deserialize artifact facts");

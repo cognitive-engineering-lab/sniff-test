@@ -32,10 +32,9 @@ use crate::artifact::{
     ContractRequirementFact, DefinitionSourceFact, EffectContractFact, EffectFact, EffectGroupId,
     EffectId, EffectKey, EffectKind, FunctionAttributesFact, FunctionContractsFact, FunctionFact,
     FunctionFactProvenance, FunctionId, FunctionTargetFact, IndirectCallKindFact,
-    InvocationEffectFact, MacroExpansionFact, MarkerId, SourceFileFact,
-    SourceFileId, SourceRangeFact, StableDefPathHash, StableInstanceHash,
-    UnverifiedMarkerProbeFact, UnverifiedMarkerProbeReason, is_portable_source_path,
-    same_macro_provenance,
+    InvocationEffectFact, MacroExpansionFact, MarkerId, SourceFileFact, SourceFileId,
+    SourceRangeFact, StableDefPathHash, StableInstanceHash, UnverifiedMarkerProbeFact,
+    UnverifiedMarkerProbeReason, is_portable_source_path, same_macro_provenance,
 };
 use crate::config::MarkerProbing;
 use crate::contracts::{ContractDocSummary, contract_doc_summary_from_attrs};
@@ -1193,9 +1192,7 @@ fn call_target<'tcx>(
         }),
         ReachabilityNodeKind::MacroExpansion { def_id } => Ok(CallTargetFact::OpaqueBoundary {
             description: format!("macro expansion {}", canonical_namespace(tcx, *def_id)),
-            target: Some(function_target_for_def(
-                tcx, *def_id, sources, effects,
-            )?),
+            target: Some(function_target_for_def(tcx, *def_id, sources, effects)?),
         }),
         ReachabilityNodeKind::IndirectCall { callee_ty }
             if edge.kind == ReachabilityEdgeKind::Drop =>

@@ -110,7 +110,7 @@ pub fn trace_selected_workspace(
         reporting_crate_id: local_stable_crate_id,
         crate_names,
     };
-    let mut artifact = compose_workspace_artifact(local, dependencies)?;
+    let mut artifact = compose_workspace_artifact(local, dependencies);
     source_overrides
         .justifications
         .apply(&mut artifact)
@@ -778,7 +778,7 @@ fn insert_context_body(
 fn compose_workspace_artifact(
     local: &ArtifactFacts,
     dependencies: &ArtifactAnalysisGraph,
-) -> Result<ArtifactFacts, EffectReportError> {
+) -> ArtifactFacts {
     let mut functions = std::collections::BTreeMap::new();
     let mut definitions = BTreeMap::new();
     let mut sources = std::collections::BTreeMap::new();
@@ -806,11 +806,11 @@ fn compose_workspace_artifact(
     for source in &local.source_files {
         sources.insert(source.id.clone(), source.clone());
     }
-    Ok(ArtifactFacts::with_definitions(
+    ArtifactFacts::with_definitions(
         functions.into_values().collect(),
         sources.into_values().collect(),
         definitions.into_values().collect(),
-    ))
+    )
 }
 
 const fn annotation_probing_fact(probing: MarkerProbing) -> AnnotationProbingFact {

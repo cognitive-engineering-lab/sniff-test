@@ -195,13 +195,7 @@ pub(crate) fn analyze_crate(
     if args.under_cargo
         && output_scope == CrateOutputScope::Workspace
         && let Some(dir) = &args.explain_index_dir
-        && let Err(error) = record_explain_unit(
-            tcx,
-            args,
-            rustc_args,
-            &findings,
-            dir,
-        )
+        && let Err(error) = record_explain_unit(tcx, args, rustc_args, &findings, dir)
     {
         emit_tool_error(
             tcx,
