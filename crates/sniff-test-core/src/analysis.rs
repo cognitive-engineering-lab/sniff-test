@@ -70,17 +70,8 @@ pub fn analyze_artifact<'tcx>(
         tool_version: env!("CARGO_PKG_VERSION"),
         rustc_version,
     };
-    let dependencies = ArtifactAnalysisGraph::load(cache_dir, &externs, &expectations);
-    if !dependencies.is_complete() {
-        let failures = dependencies
-            .failures()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("; ");
-        return Err(format!(
-            "failed to load required dependency artifact facts: {failures}"
-        ));
-    }
+    let dependencies = ArtifactAnalysisGraph::load(cache_dir, &externs, &expectations)
+        .map_err(|error| format!("failed to load required dependency artifact facts: {error}"))?;
     verify_dependency_marker_sources(tcx, &dependencies)?;
     let cached = replay
         .then(|| cached_local_facts(tcx, cache_dir, &expectations, &local_sources))
