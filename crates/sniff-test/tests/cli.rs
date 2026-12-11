@@ -2760,3 +2760,34 @@ fn source_justification_overrides_isolate_crates_and_versions_sharing_source_fil
     assert!(mismatched.contains("source_justification_overrides::mirrored_control"));
     assert!(!mismatched.contains("source_justification_overrides::local_selected"));
 }
+
+#[test]
+fn invalid_source_justification_overrides_fail_closed() {
+    let temp = tempfile::tempdir().expect("temporary fixture directory");
+    let root = temp.path().join("source_justification_overrides");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/source_justification_overrides"),
+        &root,
+    )
+    .expect("copy source justification fixture");
+    let _cargo_guard = lock_nested_cargo();
+    for (entries, expected) in [
+        (
+            "\"src/lib.rs:18:99\" = \"PANIC: checked.\"\n",
+            "is outside the source file",
+        ),
+        (
+            "\"src/lib.rs:17:18\" = \"PANIC: checked.\"\n\"src/lib.rs:18:19\" = \"PANIC: again.\"\n",
+            "overlapping justification overrides for panic",
+        ),
+    ] {
+        fs::write(
+            root.join("override.toml"),
+            format!("[overrides.crates.\"source_justification_overrides\".\"0.1.0\"]\n{entries}"),
+        )
+        .expect("write invalid override");
+        let output = run_fixture_copy(&root, &[]);
+        assert!(!output.status.success(), "{}", output.stderr);
+        assert!(output.stderr.contains(expected), "{}", output.stderr);
+    }
+}

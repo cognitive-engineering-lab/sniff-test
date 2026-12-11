@@ -3,6 +3,8 @@ effect-doc-matching = "exact"
 report-roots = [
     "contract_overrides::panic_override_missing_marker",
     "contract_overrides::safety_override_missing_requirement",
+    "contract_overrides::replaced_contract_caller",
+    "contract_overrides::erased_contract_caller",
 ]
 
 [analysis.lints]

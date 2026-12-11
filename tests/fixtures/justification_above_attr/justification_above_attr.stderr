@@ -1,0 +1,23 @@
+warning: [TRACE-ID] function `attributed_statement_between_marker_and_call` may have safety effect
+  --> src/lib.rs:32:1
+   |
+32 | pub fn attributed_statement_between_marker_and_call() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+39 |         let a = unsafe_slice_producer(v.as_ptr(), v.len());
+   |                 ------------------------------------------ this may have safety effect
+   |
+note: `unsafe_slice_producer` has documented `# Safety` obligation
+  --> src/lib.rs:43:5
+   |
+43 |   /// # Safety
+   |  _____^
+44 | | ///
+45 | | /// the caller must ensure that the pointer and length are valid for the lifetime of the returned slice.
+46 | | unsafe fn unsafe_slice_producer<'a>(ptr: *const i32, len: usize) -> &'a [i32] {
+   | |_____________________________________________________________________________^
+   = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `attributed_statement_between_marker_and_call` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `justification-above-attr` (lib) generated 1 warning

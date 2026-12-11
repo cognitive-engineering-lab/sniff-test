@@ -1,3 +1,28 @@
+warning: [TRACE-ID] function `erased_contract_caller` may have panic effect
+  --> src/lib.rs:59:1
+   |
+59 | pub fn erased_contract_caller(flag: bool) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+62 |     unsafe { erased_contract(flag, &byte) }
+   |              ---------------------------- this may have panic effect
+   |
+note: `erased_contract` reaches panic effect operation here
+  --> src/lib.rs:54:5
+   |
+54 |     assert!(flag, "flag must be true");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `erased_contract_caller` can have panic effect, add a `# Panics` section
+
+error: [sniff-test::safety::undocumented-invocation] call to `erased_contract` may produce the safety effect, but `erased_contract` has no documented `# Safety` obligation
+  --> src/lib.rs:62:14
+   |
+62 |     unsafe { erased_contract(flag, &byte) }
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: document the callee's caller obligations under a `# Safety` section
+
 warning: [TRACE-ID] function `panic_override_missing_marker` may have panic effect
  --> src/lib.rs:7:1
   |
@@ -14,6 +39,49 @@ note: `panic_contract` has documented `# Panics` obligation
   = note: missing panic requirement `flag: flag must be true.`
   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `panic_override_missing_marker` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `replaced_contract_caller` may have panic effect
+  --> src/lib.rs:40:1
+   |
+40 | pub fn replaced_contract_caller(flag: bool) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+43 |     unsafe { replaced_contract(flag, &byte) }
+   |              ------------------------------ this may have panic effect
+   |
+note: `replaced_contract` reaches panic effect operation here
+  --> src/lib.rs:35:5
+   |
+35 |     assert!(flag, "flag must be true");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `replaced_contract_caller` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `replaced_contract_caller` may have safety effect
+  --> src/lib.rs:40:1
+   |
+40 | pub fn replaced_contract_caller(flag: bool) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+43 |     unsafe { replaced_contract(flag, &byte) }
+   |              ------------------------------ this may have safety effect
+   |
+note: `replaced_contract` has documented `# Safety` obligation
+  --> src/lib.rs:31:5
+   |
+31 |   /// # Safety
+   |  _____^
+32 | | ///
+33 | | /// - original: `ptr` must be valid for reads.
+34 | | pub unsafe fn replaced_contract(flag: bool, ptr: *const u8) -> u8 {
+   | |_________________________________________________________________^
+   = note: remaining unsatisfied safety requirement `replaced: ptr must point to a live byte.`
+   = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+  --> src/lib.rs:40:1
+   |
+40 | pub fn replaced_contract_caller(flag: bool) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: [TRACE-ID] function `safety_override_missing_requirement` may have safety effect
   --> src/lib.rs:18:1
@@ -38,4 +106,5 @@ help: [option 2] document this function's obligations with `/// # Safety` here
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `contract-overrides` (lib) generated 2 warnings
+warning: `contract-overrides` (lib) generated 5 warnings
+error: could not compile `contract-overrides` (lib) due to 1 previous error; 5 warnings emitted

@@ -11,3 +11,12 @@
 - valid_ptr: pointer must be non-null.
 - initialized: pointer must reference initialized memory.
 """
+
+# A replacement masks every documented effect, not only the ones it names.
+"contract_overrides::replaced_contract" = """
+# Safety
+
+- replaced: `ptr` must point to a live byte.
+"""
+
+"contract_overrides::erased_contract" = "No contract sections"

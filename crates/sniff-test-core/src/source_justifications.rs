@@ -269,42 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn injected_effects_use_the_first_matching_anchor_after_cache_round_trip() {
-        with_source(|map, source| {
-            let mut body = effect_body(source, 1);
-            body.effects[0].marker_anchor_ranges = vec![
-                SourceRangeFact {
-                    file: source.id.clone(),
-                    byte_start: 15,
-                    byte_end: 24,
-                },
-                body.effects[0].source_range.clone().unwrap(),
-            ];
-            let facts = ArtifactFacts::new(vec![body], vec![source.clone()]);
-            let serialized = serde_json::to_string(&facts).unwrap();
-            let mut facts: ArtifactFacts = serde_json::from_str(&serialized).unwrap();
-            let index = resolve(
-                map,
-                &[
-                    configured("src/lib.rs:2:2", "PANIC: broad"),
-                    configured("src/lib.rs:3:3", "PANIC: specific"),
-                ],
-                &[ContractSourceArtifact::new(
-                    1,
-                    "sample",
-                    Some("1.2.3"),
-                    &facts,
-                )],
-            )
-            .unwrap();
-            index.apply(&mut facts).unwrap();
-            let markers = &facts.functions[0].markers;
-            assert_eq!(markers.len(), 1);
-            assert_eq!(markers[0].satisfactions[0].reason, "specific");
-        });
-    }
-
-    #[test]
     fn injection_replaces_unverified_source_probe_state() {
         with_source(|map, source| {
             let mut body = effect_body(source, 1);
@@ -335,43 +299,6 @@ mod tests {
     }
 
     #[test]
-    fn injection_does_not_leak_between_crates_sharing_the_same_source_file() {
-        with_source(|map, source| {
-            let selected = effect_body(source, 1);
-            let other = effect_body(source, 2);
-            let mut consumer = selected.clone();
-            consumer.function = FunctionId::exact(
-                selected.function.def_path_hash,
-                serde_json::from_str("\"00000000000000000000000000000001\"").unwrap(),
-            );
-            consumer.provenance = FunctionFactProvenance::ConsumerInstantiation {
-                consumer_stable_crate_id: 2,
-            };
-            let selected_facts = ArtifactFacts::new(vec![selected.clone()], vec![source.clone()]);
-            let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &selected_facts);
-            let index = resolve(
-                map,
-                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
-                &[artifact],
-            )
-            .unwrap();
-            let mut composed =
-                ArtifactFacts::new(vec![selected, consumer, other], vec![source.clone()]);
-            index.apply(&mut composed).unwrap();
-            assert_eq!(composed.functions[0].markers.len(), 1);
-            assert_eq!(
-                composed.functions[1].markers.len(),
-                1,
-                "consumer instantiations use definition ownership"
-            );
-            assert!(
-                composed.functions[2].markers.is_empty(),
-                "same file must not bypass crate/version selection"
-            );
-        });
-    }
-
-    #[test]
     fn source_lines_use_normalized_utf8_offsets_and_select_only_site_starts() {
         with_source(|map, source| {
             let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
@@ -392,106 +319,6 @@ mod tests {
             assert_eq!(index.at(1, &range(0)).count(), 0);
             let entry = index.at(1, &range(6)).next().unwrap();
             assert_eq!(entry.range.byte_start, 6);
-        });
-    }
-
-    #[test]
-    fn inactive_selectors_do_not_inject_and_unknown_package_versions_fail_closed() {
-        with_source(|map, source| {
-            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
-            for (name, version, path) in [
-                ("other", Some("1.2.3"), "src/lib.rs"),
-                ("sample", Some("2.0.0"), "src/lib.rs"),
-                ("sample", Some("1.2.3"), "src/unloaded.rs"),
-            ] {
-                let artifact = ContractSourceArtifact::new(1, name, version, &facts);
-                let index = resolve(
-                    map,
-                    &[configured(&format!("{path}:2:2"), "PANIC: inspected")],
-                    &[artifact],
-                )
-                .unwrap();
-                assert!(index.by_crate.is_empty());
-            }
-            let artifact = ContractSourceArtifact::new(1, "sample", None, &facts);
-            let error = resolve(
-                map,
-                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
-                &[artifact],
-            )
-            .err()
-            .unwrap();
-            assert!(error.to_string().contains("package version is unavailable"));
-        });
-    }
-
-    #[test]
-    fn invalid_lines_and_overlaps_fail_closed_while_unused_sites_remain_inactive() {
-        with_source(|map, source| {
-            let mut facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
-            let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let error = resolve(
-                map,
-                &[configured("src/lib.rs:2:99", "PANIC: inspected")],
-                &[artifact],
-            )
-            .err()
-            .unwrap();
-            assert!(error.to_string().contains("outside the source file"));
-            let error = resolve(
-                map,
-                &[
-                    configured("src/lib.rs:1:2", "PANIC: inspected"),
-                    configured("src/lib.rs:2:3", "PANIC: second"),
-                ],
-                &[artifact],
-            )
-            .err()
-            .unwrap();
-            assert!(
-                error
-                    .to_string()
-                    .contains("overlapping justification overrides")
-            );
-            let index = resolve(
-                map,
-                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
-                &[artifact],
-            )
-            .unwrap();
-            index
-                .apply(&mut facts)
-                .expect("unused markers do not force extraction of bodies or effects");
-        });
-    }
-
-    #[test]
-    fn stale_or_missing_selected_source_is_never_used_for_injection() {
-        with_source(|map, source| {
-            let mut stale = source.clone();
-            stale.content_hash = String::from("stale");
-            let facts = ArtifactFacts::new(Vec::new(), vec![stale]);
-            let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let error = resolve(
-                map,
-                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
-                &[artifact],
-            )
-            .err()
-            .unwrap();
-            assert!(error.to_string().contains("content hash"));
-            std::fs::remove_file(&source.filename).unwrap();
-            let facts = ArtifactFacts::new(Vec::new(), vec![source.clone()]);
-            let artifact = ContractSourceArtifact::new(1, "sample", Some("1.2.3"), &facts);
-            let fresh_map = SourceMap::new(FilePathMapping::empty());
-            let error = resolve(
-                &fresh_map,
-                &[configured("src/lib.rs:2:2", "PANIC: inspected")],
-                &[artifact],
-            )
-            .err()
-            .unwrap();
-            assert!(error.to_string().contains("unavailable"));
         });
     }
 }

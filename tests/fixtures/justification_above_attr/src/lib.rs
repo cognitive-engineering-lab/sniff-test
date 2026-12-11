@@ -19,6 +19,27 @@ pub fn attributed_panic() {
     panic!("marker lookup fixture");
 }
 
+pub fn multiline_attributed_panic() {
+    // PANIC: markers apply across several outer attributes.
+    #[cfg_attr(
+        all(),
+        cfg(not(any()))
+    )]
+    #[cfg(not(any()))]
+    panic!("marker lookup fixture");
+}
+
+pub fn attributed_statement_between_marker_and_call() {
+    let v = [1, 2, 3];
+    // SAFETY: belongs to the attributed statement, not the unsafe block.
+    #[allow(unused_variables)]
+    let unused = 0;
+    #[allow(unused_variables)]
+    unsafe {
+        let a = unsafe_slice_producer(v.as_ptr(), v.len());
+    }
+}
+
 /// # Safety
 ///
 /// the caller must ensure that the pointer and length are valid for the lifetime of the returned slice.

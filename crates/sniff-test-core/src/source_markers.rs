@@ -984,8 +984,6 @@ fn parse_satisfaction_bullet(
 #[cfg(test)]
 mod tests {
     use rustc_span::DUMMY_SP;
-    use rustc_span::FileName;
-    use rustc_span::source_map::{FilePathMapping, SourceMap};
 
     use super::{MarkerProbe, MarkerSatisfaction, MarkerSyntax, normalize_requirement_name};
     use crate::artifact::UnverifiedMarkerProbeReason;
@@ -997,25 +995,6 @@ mod tests {
 
     fn safety_syntax() -> MarkerSyntax<'static> {
         MarkerSyntax::new("SAFETY", &["PANIC", "SAFETY"])
-    }
-
-    fn with_source_file(source: &str, check: impl FnOnce(&rustc_span::SourceFile)) {
-        rustc_span::create_default_session_globals_then(|| {
-            let source_map = SourceMap::new(FilePathMapping::empty());
-            let file = source_map.new_source_file(
-                FileName::Custom(String::from("markers.rs")),
-                source.to_owned(),
-            );
-            check(&file);
-        });
-    }
-
-    fn line_has_panic_marker(line: &str) -> bool {
-        super::line_satisfaction(line, panic_syntax()).is_some()
-    }
-
-    fn line_has_safety_marker(line: &str) -> bool {
-        super::line_satisfaction(line, safety_syntax()).is_some()
     }
 
     #[test]
@@ -1095,22 +1074,6 @@ mod tests {
                     .is_none()
             );
         }
-    }
-
-    #[test]
-    fn line_satisfaction_parses_plain_and_named_markers() {
-        assert!(line_has_panic_marker("    // PANIC: inspected"));
-        assert_eq!(
-            super::line_satisfaction(
-                "// PANIC: index in bounds: checked by caller",
-                panic_syntax(),
-            ),
-            Some(MarkerSatisfaction {
-                requirement: Some(String::from("index in bounds")),
-                reason: String::from("checked by caller"),
-                path: None,
-            })
-        );
     }
 
     #[test]
@@ -1223,7 +1186,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_panic_marker_without_bullets_remains_an_unnamed_marker() {
+    fn empty_panic_marker_takes_its_reason_from_following_lines() {
         let lines = [
             String::from("    // PANIC:"),
             String::from("    // caller checked the local invariant."),
@@ -1237,86 +1200,23 @@ mod tests {
                 path: None,
             }]
         );
-    }
-
-    #[test]
-    fn comment_blocks_without_a_justified_marker_produce_no_satisfactions() {
-        let lines = [String::from("    // PANIC:")];
-
-        assert_eq!(panic_satisfactions(&lines), []);
-    }
-
-    #[test]
-    fn safety_marker_uses_same_comment_syntax() {
-        assert!(line_has_safety_marker(
-            "// SAFETY: pointer came from NonNull"
-        ));
-        assert_eq!(
-            super::line_satisfaction("// SAFETY: initialized: written above", safety_syntax(),),
-            Some(MarkerSatisfaction {
-                requirement: Some(String::from("initialized")),
-                reason: String::from("written above"),
-                path: None,
-            })
-        );
-        assert!(!line_has_safety_marker("// PANIC: not safety"));
-    }
-
-    #[test]
-    fn safety_marker_applies_across_an_outer_attribute() {
-        with_source_file(
-            "// SAFETY: pointer is valid.\n#[allow(unused_variables)]\nunsafe { read(ptr) }\n",
-            |file| {
-                let marker = super::marker_block_at(file, 2, safety_syntax())
-                    .expect("marker above the attribute should apply");
-
-                assert_eq!(marker.key.start_line, 0);
-                assert_eq!(marker.key.end_line, 0);
-                assert_eq!(marker.satisfactions[0].reason, "pointer is valid.");
-            },
-        );
-    }
-
-    #[test]
-    fn panic_marker_applies_across_multiple_and_multiline_outer_attributes() {
-        with_source_file(
-            "// PANIC: invariant checked by caller.\n\
-             #[cfg_attr(\n\
-                 all(),\n\
-                 allow(dead_code)\n\
-             )]\n\
-             #[allow(unused_variables)]\n\
-             panic!(\"boom\");\n",
-            |file| {
-                let marker = super::marker_block_at(file, 6, panic_syntax())
-                    .expect("marker above the attributes should apply");
-
-                assert_eq!(marker.key.start_line, 0);
-                assert_eq!(marker.key.end_line, 0);
-                assert_eq!(
-                    marker.satisfactions[0].reason,
-                    "invariant checked by caller."
-                );
-            },
-        );
-    }
-
-    #[test]
-    fn marker_does_not_cross_an_attributed_intervening_statement() {
-        with_source_file(
-            "// SAFETY: belongs to the assignment.\n\
-             #[allow(unused_variables)]\n\
-             let unused = 0;\n\
-             unsafe { read(ptr) }\n",
-            |file| {
-                assert!(super::marker_block_at(file, 3, safety_syntax()).is_none());
-            },
-        );
+        // A header with no reason at all justifies nothing.
+        assert_eq!(panic_satisfactions(&lines[..1]), []);
     }
 
     #[test]
     fn marker_bodies_distinguish_named_requirements_from_prose() {
         for (body, expected_requirement, expected_reason) in [
+            (
+                "pointer came from NonNull",
+                None,
+                "pointer came from NonNull",
+            ),
+            (
+                "index in bounds: checked by caller",
+                Some("index in bounds"),
+                "checked by caller",
+            ),
             (
                 "`KnownLayout::size_of_val_raw` guarantees: the size fits.",
                 None,
@@ -1354,6 +1254,7 @@ mod tests {
             assert_eq!(parsed.requirement.as_deref(), expected_requirement);
             assert_eq!(parsed.reason, expected_reason);
         }
+        assert!(super::line_satisfaction("// PANIC: not safety", safety_syntax()).is_none());
     }
 
     #[test]
