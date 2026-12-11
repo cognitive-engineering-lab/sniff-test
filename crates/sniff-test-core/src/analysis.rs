@@ -18,7 +18,7 @@ use crate::compiler::extract::extract_artifact_facts;
 use crate::compiler::source::{stable_source_file_id, verify_cached_marker_sources};
 use crate::effects::Effect;
 use crate::report_roots::ReportRoot;
-use crate::workspace::{ArtifactAnalysisGraph, ExternArtifactInput};
+use crate::workspace::ArtifactAnalysisGraph;
 
 #[derive(Debug, Default)]
 pub struct PackageProvenance {
@@ -277,7 +277,7 @@ fn rustc_artifact_id(tcx: TyCtxt<'_>, crate_num: CrateNum) -> RustcArtifactId {
     )
 }
 
-fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<ExternArtifactInput>, String> {
+fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<RustcArtifactId>, String> {
     let loaded = tcx
         .crates(())
         .iter()
@@ -300,7 +300,7 @@ fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<ExternArtifactInput>, String
             if is_compile_time_only_dependency(tcx, crate_num) {
                 continue;
             }
-            inputs.push(extern_artifact_input(tcx, name.clone(), crate_num));
+            inputs.push(rustc_artifact_id(tcx, crate_num));
             continue;
         };
         let files = files.collect::<Vec<_>>();
@@ -340,7 +340,7 @@ fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<ExternArtifactInput>, String
                 ));
             }
         };
-        inputs.push(extern_artifact_input(tcx, name.clone(), crate_num));
+        inputs.push(rustc_artifact_id(tcx, crate_num));
     }
     Ok(inputs)
 }
@@ -369,17 +369,6 @@ fn resolved_extern_crate(tcx: TyCtxt<'_>, name: &str) -> Option<CrateNum> {
         .as_any()
         .downcast_ref::<rustc_metadata::creader::CStore>()?
         .resolved_extern_crate(Symbol::intern(name))
-}
-
-fn extern_artifact_input(
-    tcx: TyCtxt<'_>,
-    name: String,
-    crate_num: CrateNum,
-) -> ExternArtifactInput {
-    ExternArtifactInput {
-        name,
-        artifact_id: rustc_artifact_id(tcx, crate_num),
-    }
 }
 
 fn same_artifact_path(left: &Path, right: &Path) -> bool {

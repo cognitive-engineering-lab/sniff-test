@@ -4,18 +4,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt::{self, Display, Formatter};
 use std::path::{Path, PathBuf};
 
-use crate::artifact::{FunctionFactProvenance, SourceFileFact, SourceFileId};
+use crate::artifact::{SourceFileFact, SourceFileId};
 use crate::artifact_cache::{
     ArtifactAnalysisCache, ArtifactInfo, CacheError, CacheExpectations, RustcArtifactId,
     artifact_cache_path,
 };
-
-/// One path-bearing rustc `--extern` input.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExternArtifactInput {
-    pub name: String,
-    pub artifact_id: RustcArtifactId,
-}
 
 /// A structured reason why an artifact could not join the composed graph.
 #[derive(Debug)]
@@ -28,22 +21,9 @@ pub enum GraphLoadFailure {
         artifact_id: RustcArtifactId,
         error: CacheError,
     },
-    ArtifactIdentityMismatch {
-        expected: RustcArtifactId,
-        found: RustcArtifactId,
-    },
     StableCrateIdConflict {
         stable_crate_id: u64,
         artifacts: Vec<RustcArtifactId>,
-    },
-    ConflictingFunctionDefinition {
-        display_path: String,
-        first_artifact: RustcArtifactId,
-        second_artifact: RustcArtifactId,
-    },
-    Cycle {
-        artifacts: Vec<RustcArtifactId>,
-        direct_aliases: Vec<String>,
     },
 }
 
@@ -62,12 +42,6 @@ impl Display for GraphLoadFailure {
                     "invalid artifact facts for {artifact_id}: {error}"
                 )
             }
-            Self::ArtifactIdentityMismatch { expected, found } => {
-                write!(
-                    formatter,
-                    "artifact facts for {expected} identifies itself as {found}"
-                )
-            }
             Self::StableCrateIdConflict {
                 stable_crate_id,
                 artifacts,
@@ -81,46 +55,11 @@ impl Display for GraphLoadFailure {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            Self::ConflictingFunctionDefinition {
-                display_path,
-                first_artifact,
-                second_artifact,
-            } => write!(
-                formatter,
-                "function `{display_path}` is defined by both artifact {first_artifact} and artifact {second_artifact}",
-            ),
-            Self::Cycle {
-                artifacts,
-                direct_aliases,
-            } => {
-                write!(
-                    formatter,
-                    "artifact analysis dependency cycle: {}",
-                    artifacts
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(" -> ")
-                )?;
-                if !direct_aliases.is_empty() {
-                    write!(
-                        formatter,
-                        " (reachable from direct extern aliases {})",
-                        direct_aliases.join(", ")
-                    )?;
-                }
-                Ok(())
-            }
         }
     }
 }
 
 impl std::error::Error for GraphLoadFailure {}
-
-#[derive(Debug, Clone, Copy)]
-struct FunctionLocation {
-    artifact: usize,
-}
 
 #[derive(Debug, Clone, Copy)]
 struct SourceLocation {
@@ -134,7 +73,7 @@ pub struct ArtifactAnalysisGraph {
     artifacts: Vec<ArtifactAnalysisCache>,
     artifact_indices: BTreeMap<RustcArtifactId, usize>,
     stable_crate_indices: HashMap<u64, usize>,
-    direct_aliases: BTreeMap<RustcArtifactId, BTreeSet<String>>,
+    direct: BTreeSet<RustcArtifactId>,
     sources: HashMap<SourceFileId, SourceLocation>,
     failures: Vec<GraphLoadFailure>,
 }
@@ -143,7 +82,7 @@ impl ArtifactAnalysisGraph {
     #[must_use]
     pub fn load(
         cache_dir: &Path,
-        externs: &[ExternArtifactInput],
+        externs: &[RustcArtifactId],
         expected: &CacheExpectations<'_>,
     ) -> Self {
         Self::load_with(cache_dir, externs, |_, path| {
@@ -153,7 +92,7 @@ impl ArtifactAnalysisGraph {
 
     fn load_with(
         cache_dir: &Path,
-        externs: &[ExternArtifactInput],
+        externs: &[RustcArtifactId],
         read: impl FnMut(&RustcArtifactId, &Path) -> Result<ArtifactAnalysisCache, CacheError>,
     ) -> Self {
         GraphLoader::new(cache_dir, externs, read).load()
@@ -161,34 +100,16 @@ impl ArtifactAnalysisGraph {
 
     fn from_loaded(
         loaded: BTreeMap<RustcArtifactId, ArtifactAnalysisCache>,
-        direct_aliases: BTreeMap<RustcArtifactId, BTreeSet<String>>,
-        mut failures: Vec<GraphLoadFailure>,
+        direct: BTreeSet<RustcArtifactId>,
+        failures: Vec<GraphLoadFailure>,
     ) -> Self {
         let artifacts = loaded.into_values().collect::<Vec<_>>();
         let mut artifact_indices = BTreeMap::new();
         let mut stable_crate_indices = HashMap::new();
-        let mut defining_functions = HashMap::new();
         let mut sources = HashMap::new();
         for (artifact, analysis) in artifacts.iter().enumerate() {
             artifact_indices.insert(analysis.artifact.id.clone(), artifact);
             stable_crate_indices.insert(analysis.artifact.id.stable_crate_id, artifact);
-            for body in &analysis.facts.functions {
-                if matches!(body.provenance, FunctionFactProvenance::DefiningArtifact) {
-                    match defining_functions.entry(body.function) {
-                        std::collections::hash_map::Entry::Vacant(entry) => {
-                            entry.insert(FunctionLocation { artifact });
-                        }
-                        std::collections::hash_map::Entry::Occupied(entry) => {
-                            let first = &artifacts[entry.get().artifact];
-                            failures.push(GraphLoadFailure::ConflictingFunctionDefinition {
-                                display_path: body.display_path.clone(),
-                                first_artifact: first.artifact.id.clone(),
-                                second_artifact: analysis.artifact.id.clone(),
-                            });
-                        }
-                    }
-                }
-            }
             for (source, file) in analysis.facts.source_files.iter().enumerate() {
                 sources
                     .entry(file.id.clone())
@@ -199,7 +120,7 @@ impl ArtifactAnalysisGraph {
             artifacts,
             artifact_indices,
             stable_crate_indices,
-            direct_aliases,
+            direct,
             sources,
             failures,
         }
@@ -240,10 +161,10 @@ impl ArtifactAnalysisGraph {
 
     /// Direct rustc artifact identities that were read and verified.
     pub fn direct_dependency_ids(&self) -> impl Iterator<Item = RustcArtifactId> + '_ {
-        self.direct_aliases.keys().filter_map(|artifact_id| {
-            self.artifact(artifact_id)
-                .map(|analysis| analysis.artifact.id.clone())
-        })
+        self.direct
+            .iter()
+            .filter(|artifact_id| self.artifact_indices.contains_key(artifact_id))
+            .cloned()
     }
 
     pub fn failures(&self) -> impl Iterator<Item = &GraphLoadFailure> {
@@ -259,10 +180,9 @@ impl ArtifactAnalysisGraph {
 struct GraphLoader<'a, R> {
     cache_dir: &'a Path,
     read: R,
-    direct_aliases: BTreeMap<RustcArtifactId, BTreeSet<String>>,
+    direct: BTreeSet<RustcArtifactId>,
     pending: VecDeque<RustcArtifactId>,
     attempted: BTreeSet<RustcArtifactId>,
-    rejected: BTreeSet<RustcArtifactId>,
     loaded: BTreeMap<RustcArtifactId, ArtifactAnalysisCache>,
     failures: Vec<GraphLoadFailure>,
 }
@@ -271,22 +191,15 @@ impl<'a, R> GraphLoader<'a, R>
 where
     R: FnMut(&RustcArtifactId, &Path) -> Result<ArtifactAnalysisCache, CacheError>,
 {
-    fn new(cache_dir: &'a Path, externs: &[ExternArtifactInput], read: R) -> Self {
-        let mut direct_aliases = BTreeMap::<RustcArtifactId, BTreeSet<String>>::new();
-        for dependency in externs {
-            direct_aliases
-                .entry(dependency.artifact_id.clone())
-                .or_default()
-                .insert(dependency.name.clone());
-        }
-        let pending = direct_aliases.keys().cloned().collect();
+    fn new(cache_dir: &'a Path, externs: &[RustcArtifactId], read: R) -> Self {
+        let direct = externs.iter().cloned().collect::<BTreeSet<_>>();
+        let pending = direct.iter().cloned().collect();
         Self {
             cache_dir,
             read,
-            direct_aliases,
+            direct,
             pending,
             attempted: BTreeSet::new(),
-            rejected: BTreeSet::new(),
             loaded: BTreeMap::new(),
             failures: Vec::new(),
         }
@@ -297,31 +210,16 @@ where
             self.load_artifact(&artifact_id);
         }
         self.reject_stable_crate_id_conflicts();
-        self.reject_cycle();
-        ArtifactAnalysisGraph::from_loaded(self.loaded, self.direct_aliases, self.failures)
+        ArtifactAnalysisGraph::from_loaded(self.loaded, self.direct, self.failures)
     }
 
     fn load_artifact(&mut self, artifact_id: &RustcArtifactId) {
-        if self.rejected.contains(artifact_id)
-            || self.loaded.contains_key(artifact_id)
-            || !self.attempted.insert(artifact_id.clone())
-        {
+        if !self.attempted.insert(artifact_id.clone()) {
             return;
         }
-
         let Some(analysis) = self.read_artifact(artifact_id) else {
             return;
         };
-        if analysis.artifact.id != *artifact_id {
-            let found = analysis.artifact.id;
-            self.failures
-                .push(GraphLoadFailure::ArtifactIdentityMismatch {
-                    expected: artifact_id.clone(),
-                    found,
-                });
-            self.rejected.insert(artifact_id.clone());
-            return;
-        }
 
         for dependency in &analysis.dependencies {
             self.pending.push_back(dependency.clone());
@@ -338,7 +236,6 @@ where
                     artifact_id: artifact_id.clone(),
                     path,
                 });
-                self.rejected.insert(artifact_id.clone());
                 None
             }
             Err(error) => {
@@ -346,7 +243,6 @@ where
                     artifact_id: artifact_id.clone(),
                     error,
                 });
-                self.rejected.insert(artifact_id.clone());
                 None
             }
         }
@@ -373,82 +269,6 @@ where
             }
         }
     }
-
-    fn reject_cycle(&mut self) {
-        let Some(artifacts) = find_dependency_cycle(&self.loaded) else {
-            return;
-        };
-        let direct_aliases = artifacts
-            .iter()
-            .filter_map(|artifact_id| self.direct_aliases.get(artifact_id))
-            .flatten()
-            .cloned()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        self.failures.push(GraphLoadFailure::Cycle {
-            artifacts: artifacts.clone(),
-            direct_aliases,
-        });
-        for artifact_id in artifacts {
-            self.loaded.remove(&artifact_id);
-        }
-    }
-}
-
-fn find_dependency_cycle(
-    artifacts: &BTreeMap<RustcArtifactId, ArtifactAnalysisCache>,
-) -> Option<Vec<RustcArtifactId>> {
-    let mut finished = BTreeSet::new();
-    let mut active = BTreeMap::<RustcArtifactId, usize>::new();
-    let mut stack = Vec::new();
-    for artifact_id in artifacts.keys() {
-        if let Some(cycle) = visit_artifact(
-            artifact_id,
-            artifacts,
-            &mut finished,
-            &mut active,
-            &mut stack,
-        ) {
-            return Some(cycle);
-        }
-    }
-    None
-}
-
-fn visit_artifact(
-    artifact_id: &RustcArtifactId,
-    artifacts: &BTreeMap<RustcArtifactId, ArtifactAnalysisCache>,
-    finished: &mut BTreeSet<RustcArtifactId>,
-    active: &mut BTreeMap<RustcArtifactId, usize>,
-    stack: &mut Vec<RustcArtifactId>,
-) -> Option<Vec<RustcArtifactId>> {
-    if finished.contains(artifact_id) {
-        return None;
-    }
-    if let Some(start) = active.get(artifact_id).copied() {
-        let mut cycle = stack[start..].to_vec();
-        cycle.push(artifact_id.clone());
-        return Some(cycle);
-    }
-
-    active.insert(artifact_id.clone(), stack.len());
-    stack.push(artifact_id.clone());
-    let artifact = artifacts
-        .get(artifact_id)
-        .expect("cycle traversal starts from a loaded artifact");
-    for dependency in &artifact.dependencies {
-        if !artifacts.contains_key(dependency) {
-            continue;
-        }
-        if let Some(cycle) = visit_artifact(dependency, artifacts, finished, active, stack) {
-            return Some(cycle);
-        }
-    }
-    stack.pop();
-    active.remove(artifact_id);
-    finished.insert(artifact_id.clone());
-    None
 }
 
 #[cfg(test)]
@@ -459,7 +279,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::{
-        ArtifactAnalysisGraph, ExternArtifactInput, GraphLoadFailure, artifact_cache_path,
+        ArtifactAnalysisGraph, GraphLoadFailure, artifact_cache_path,
     };
     use crate::artifact::{
         ArtifactFacts, FunctionAttributesFact, FunctionFact, FunctionFactProvenance, FunctionId,
@@ -475,24 +295,6 @@ mod tests {
         tool_version: "test-tool",
         rustc_version: "test-rustc",
     };
-
-    #[test]
-    fn conflicting_function_errors_render_the_human_function_path() {
-        let first_artifact = rustc_id(1, &crate_hash(1));
-        let second_artifact = rustc_id(2, &crate_hash(2));
-        let failure = GraphLoadFailure::ConflictingFunctionDefinition {
-            display_path: String::from("crate1::generic_20"),
-            first_artifact: first_artifact.clone(),
-            second_artifact: second_artifact.clone(),
-        };
-
-        assert_eq!(
-            failure.to_string(),
-            format!(
-                "function `crate1::generic_20` is defined by both artifact {first_artifact} and artifact {second_artifact}"
-            )
-        );
-    }
 
     #[test]
     fn recursively_loads_exact_rustc_artifacts_and_exposes_sources() {
@@ -513,7 +315,7 @@ mod tests {
         write(directory.path(), &root);
 
         let graph =
-            ArtifactAnalysisGraph::load(directory.path(), &[external("root_alias", 1)], &EXPECTED);
+            ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &EXPECTED);
 
         assert!(graph.is_complete());
         assert_eq!(
@@ -563,7 +365,7 @@ mod tests {
         write(directory.path(), &root);
 
         let graph =
-            ArtifactAnalysisGraph::load(directory.path(), &[external("root", 1)], &EXPECTED);
+            ArtifactAnalysisGraph::load(directory.path(), &[external(1)], &EXPECTED);
 
         let workspace_owner = graph
             .artifact_info_by_stable_crate_id(2)
@@ -579,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_aliases_share_one_rustc_artifact_identity() {
+    fn repeated_externs_share_one_rustc_artifact_identity() {
         let directory = tempdir().expect("cache directory");
         let artifact = analysis("shared-a", 1, Vec::new(), Vec::new());
         let artifact_id = artifact.artifact.id.clone();
@@ -587,43 +389,11 @@ mod tests {
 
         let graph = ArtifactAnalysisGraph::load(
             directory.path(),
-            &[external("first_alias", 1), external("second_alias", 1)],
+            &[external(1), external(1)],
             &EXPECTED,
         );
 
-        assert_eq!(
-            graph
-                .direct_aliases
-                .get(&artifact_id)
-                .expect("aliases for shared artifact")
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-            ["first_alias", "second_alias"]
-        );
-        assert_eq!(graph.direct_dependency_ids().count(), 1);
-    }
-
-    #[test]
-    fn artifact_identity_mismatches_are_reported_and_excluded() {
-        let directory = tempdir().expect("cache directory");
-        let artifact = analysis("root-a", 1, Vec::new(), Vec::new());
-        let found = artifact.artifact.id.clone();
-        let expected = rustc_id(1, "ffffffffffffffffffffffffffffffff");
-        let extern_input = external_with_id("root", expected.clone());
-
-        let graph = ArtifactAnalysisGraph::load_with(directory.path(), &[extern_input], |_, _| {
-            Ok(artifact.clone())
-        });
-
-        assert!(matches!(
-            graph.failures().next(),
-            Some(GraphLoadFailure::ArtifactIdentityMismatch {
-                expected: actual_expected,
-                found: actual,
-            }) if actual_expected == &expected && actual == &found
-        ));
-        assert!(graph.artifact(&expected).is_none());
+        assert_eq!(graph.direct_dependency_ids().collect::<Vec<_>>(), [artifact_id]);
     }
 
     #[test]
@@ -638,8 +408,8 @@ mod tests {
         let graph = ArtifactAnalysisGraph::load(
             directory.path(),
             &[
-                external_with_id("corrupt_alias", corrupt_id.clone()),
-                external_with_id("missing_alias", missing_id.clone()),
+                corrupt_id.clone(),
+                missing_id.clone(),
             ],
             &EXPECTED,
         );
@@ -668,7 +438,7 @@ mod tests {
 
         let graph = ArtifactAnalysisGraph::load(
             directory.path(),
-            &[external("root", 1)],
+            &[external(1)],
             &stale_environment,
         );
 
@@ -709,7 +479,7 @@ mod tests {
 
         let graph = ArtifactAnalysisGraph::load(
             directory.path(),
-            &[external("first", 1), external("second", 2)],
+            &[external(1), external(2)],
             &EXPECTED,
         );
 
@@ -723,31 +493,6 @@ mod tests {
         assert!(graph.artifact(&first_child_id).is_none());
         assert!(graph.artifact(&second_child_id).is_none());
         assert!(graph.artifact_info_by_stable_crate_id(3).is_none());
-    }
-
-    #[test]
-    fn detects_cycles_in_declared_rustc_artifact_edges() {
-        let directory = tempdir().expect("cache directory");
-        let mut first = analysis("first-a", 1, Vec::new(), Vec::new());
-        let mut second = analysis("second-a", 2, Vec::new(), Vec::new());
-        let first_id = first.artifact.id.clone();
-        let second_id = second.artifact.id.clone();
-        first.dependencies = vec![second_id.clone()];
-        second.dependencies = vec![first_id.clone()];
-        write(directory.path(), &first);
-        write(directory.path(), &second);
-
-        let graph =
-            ArtifactAnalysisGraph::load(directory.path(), &[external("first", 1)], &EXPECTED);
-
-        assert!(graph.failures().any(|failure| matches!(
-            failure,
-            GraphLoadFailure::Cycle {
-                artifacts,
-                direct_aliases,
-            } if artifacts == &[first_id.clone(), second_id.clone(), first_id.clone()]
-                && direct_aliases == &["first"]
-        )));
     }
 
     fn analysis(
@@ -858,18 +603,8 @@ mod tests {
             .expect("valid definition hash")
     }
 
-    fn external(name: &str, stable_crate_id: u64) -> ExternArtifactInput {
-        external_with_id(
-            name,
-            rustc_id(stable_crate_id, &crate_hash(stable_crate_id)),
-        )
-    }
-
-    fn external_with_id(name: &str, artifact_id: RustcArtifactId) -> ExternArtifactInput {
-        ExternArtifactInput {
-            name: name.to_owned(),
-            artifact_id,
-        }
+    fn external(stable_crate_id: u64) -> RustcArtifactId {
+        rustc_id(stable_crate_id, &crate_hash(stable_crate_id))
     }
 
     fn rustc_id(stable_crate_id: u64, svh: &str) -> RustcArtifactId {
