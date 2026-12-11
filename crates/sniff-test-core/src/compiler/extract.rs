@@ -694,7 +694,6 @@ fn collect_edge<'tcx>(
             id: CallId::new(0),
             call_site: groups.call_site,
             kind: call_kind,
-            effect_group: Some(groups.effect_group),
             invocation_effects: Vec::new(),
             suppressed_by_compiler_context: groups.suppressed_by_compiler_context,
             source_range: source_range.clone(),
@@ -757,7 +756,7 @@ fn collect_edge<'tcx>(
                     .push(InvocationEffectFact {
                         effect: seed.effect,
                         kind: seed.kind,
-                        effect_group: Some(groups.effect_group),
+                        effect_group: groups.effect_group,
                         requires_documented_obligation,
                     });
             }
@@ -827,7 +826,6 @@ fn insert_or_merge_call(
     let existing = &mut body.calls[index].call;
     if existing.callback_boundary != call.callback_boundary
         || existing.callable_arguments != call.callable_arguments
-        || existing.effect_group != call.effect_group
         || existing.call_site != call.call_site
         || existing.source_range != call.source_range
         || existing.expanded_range != call.expanded_range

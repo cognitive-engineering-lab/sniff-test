@@ -876,7 +876,7 @@ mod tests {
     use crate::annotations::AnnotationIndex;
     use crate::artifact::{
         ArtifactFacts, CallFact, CallId, CallKindFact, CallSiteId, CallTargetFact, EffectFact,
-        EffectGroupId, EffectId, EffectKey, EffectKind, FunctionAttributesFact,
+        EffectId, EffectKey, EffectKind, FunctionAttributesFact,
         FunctionContractsFact, FunctionFact, FunctionFactProvenance,
         FunctionId as StableFunctionId, FunctionTargetFact, IndirectCallKindFact,
         MacroExpansionFact, SourceFileFact, SourceFileId, SourceRangeFact,
@@ -954,7 +954,6 @@ mod tests {
             id: CallId::new(id),
             call_site: CallSiteId::new(site),
             kind,
-            effect_group: Some(EffectGroupId::new(site)),
             invocation_effects: Vec::new(),
             suppressed_by_compiler_context: false,
             source_range: None,

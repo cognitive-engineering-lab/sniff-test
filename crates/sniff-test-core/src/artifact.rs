@@ -590,9 +590,6 @@ pub struct CallFact {
     /// invocation edges can share this value.
     pub call_site: CallSiteId,
     pub kind: CallKindFact,
-    /// Artifact-local identity of the source-level effect scope (or standalone
-    /// call site) reported by the selected extraction passes.
-    pub effect_group: Option<EffectGroupId>,
     /// Concrete invocation effects emitted by registered compiler passes.
     ///
     /// The call remains policy-neutral: each fact records the effect that
@@ -636,7 +633,9 @@ pub struct CallFact {
 pub struct InvocationEffectFact {
     pub effect: EffectKey,
     pub kind: EffectKind,
-    pub effect_group: Option<EffectGroupId>,
+    /// Artifact-local identity of the source-level effect scope (or standalone
+    /// call site) this invocation belongs to.
+    pub effect_group: EffectGroupId,
     pub requires_documented_obligation: bool,
 }
 
@@ -1125,7 +1124,6 @@ mod tests {
             id: CallId::new(0),
             call_site: CallSiteId::new(0),
             kind: CallKindFact::DirectCall,
-            effect_group: Some(EffectGroupId::new(0)),
             invocation_effects: Vec::new(),
             suppressed_by_compiler_context: false,
             source_range: None,
@@ -1162,7 +1160,7 @@ mod tests {
         }
     }
 
-    fn direct_call(id: u32, group: u32, source_range: SourceRangeFact) -> CallFact {
+    fn direct_call(id: u32, source_range: SourceRangeFact) -> CallFact {
         CallFact {
             marker_anchor_ranges: Vec::new(),
             callback_boundary: None,
@@ -1170,7 +1168,6 @@ mod tests {
             id: CallId::new(id),
             call_site: CallSiteId::new(id),
             kind: CallKindFact::DirectCall,
-            effect_group: Some(EffectGroupId::new(group)),
             invocation_effects: Vec::new(),
             suppressed_by_compiler_context: false,
             source_range: Some(source_range.clone()),
@@ -1186,8 +1183,8 @@ mod tests {
         }
     }
 
-    fn source_less_call(id: u32, group: u32) -> CallFact {
-        let mut call = direct_call(id, group, range(0, 1));
+    fn source_less_call(id: u32) -> CallFact {
+        let mut call = direct_call(id, range(0, 1));
         call.source_range = None;
         call.expanded_range = None;
         call.callee_range = None;
@@ -1413,10 +1410,10 @@ mod tests {
         );
         let mut defining = empty_body(generic, "dependency::generic");
         defining.calls = vec![
-            direct_call(0, 0, range(10, 20)),
-            direct_call(1, 1, range(30, 40)),
-            direct_call(2, 2, range(30, 40)),
-            direct_call(3, 3, range(30, 40)),
+            direct_call(0, range(10, 20)),
+            direct_call(1, range(30, 40)),
+            direct_call(2, range(30, 40)),
+            direct_call(3, range(30, 40)),
         ];
         defining.markers.push(AnnotationFact {
             justification_count: 1,
@@ -1453,7 +1450,7 @@ mod tests {
         overlay.provenance = FunctionFactProvenance::ConsumerInstantiation {
             consumer_stable_crate_id: 1,
         };
-        overlay.calls.push(direct_call(0, 0, range(30, 40)));
+        overlay.calls.push(direct_call(0, range(30, 40)));
         let artifact = ArtifactFacts::new(vec![defining, overlay], vec![source_file()]);
 
         assert_eq!(
@@ -1491,7 +1488,7 @@ mod tests {
             instance_hash("00000000000000390000000000000040"),
         );
         let mut defining = empty_body(generic, "dependency::generic");
-        defining.calls = vec![source_less_call(0, 0), source_less_call(1, 1)];
+        defining.calls = vec![source_less_call(0), source_less_call(1)];
         defining.markers.push(AnnotationFact {
             justification_count: 1,
             id: MarkerId::new(0),
@@ -1509,7 +1506,7 @@ mod tests {
         overlay.provenance = FunctionFactProvenance::ConsumerInstantiation {
             consumer_stable_crate_id: 1,
         };
-        overlay.calls.push(source_less_call(0, 0));
+        overlay.calls.push(source_less_call(0));
         overlay
             .unverified_marker_probes
             .push(UnverifiedMarkerProbeFact {
@@ -1546,7 +1543,7 @@ mod tests {
             instance_hash("00000000000000450000000000000046"),
         );
         let mut defining = empty_body(generic, "dependency::generic");
-        defining.calls = vec![source_less_call(0, 0), source_less_call(1, 1)];
+        defining.calls = vec![source_less_call(0), source_less_call(1)];
         for call in &mut defining.calls {
             call.macro_expansions.push(source_less_macro_expansion());
         }
@@ -1567,7 +1564,7 @@ mod tests {
         overlay.provenance = FunctionFactProvenance::ConsumerInstantiation {
             consumer_stable_crate_id: 1,
         };
-        let mut overlay_call = source_less_call(0, 0);
+        let mut overlay_call = source_less_call(0);
         overlay_call
             .macro_expansions
             .push(source_less_macro_expansion());
@@ -1860,7 +1857,6 @@ mod tests {
                 id: CallId::new(4),
                 call_site: CallSiteId::new(4),
                 kind: CallKindFact::DirectCall,
-                effect_group: Some(EffectGroupId::new(6)),
                 invocation_effects: Vec::new(),
                 suppressed_by_compiler_context: true,
                 source_range: Some(range(40, 50)),
@@ -1979,10 +1975,6 @@ mod tests {
             ["sample", "sample::root"]
         );
         assert!(decoded.functions[0].calls[0].suppressed_by_compiler_context);
-        assert_eq!(
-            decoded.functions[0].calls[0].effect_group,
-            Some(EffectGroupId::new(6))
-        );
         let declaration_target = decoded.functions[0].calls[0]
             .declaration_target
             .as_ref()

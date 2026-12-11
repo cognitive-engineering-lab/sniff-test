@@ -649,7 +649,7 @@ fn effect_groups(
                         .invocation_effects
                         .iter()
                         .find(|fact| &fact.effect == effect_key)
-                        .and_then(|fact| fact.effect_group)
+                        .map(|fact| fact.effect_group)
                 })
                 .map_or_else(
                     || invocation_group(graph, invocation, graph.invocation(invocation).edge().id),
@@ -698,11 +698,10 @@ pub(super) fn obligation_effect_groups(
             edge.invocation_effects
                 .iter()
                 .find(|fact| &fact.effect == effect_key)
-                .and_then(|fact| fact.effect_group)
-                .map_or(invocation_group(graph, invocation, edge.id), |group| {
+                .map_or(invocation_group(graph, invocation, edge.id), |fact| {
                     SourceEffectGroup::Operation(
                         StableFunctionId::generic(owner.def_path_hash),
-                        group,
+                        fact.effect_group,
                     )
                 })
         })

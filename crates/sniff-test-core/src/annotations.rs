@@ -1125,7 +1125,6 @@ mod tests {
             id: CallId::new(id),
             call_site: CallSiteId::new(id),
             kind: CallKindFact::DirectCall,
-            effect_group: None,
             invocation_effects: Vec::new(),
             suppressed_by_compiler_context: false,
             source_range: None,
