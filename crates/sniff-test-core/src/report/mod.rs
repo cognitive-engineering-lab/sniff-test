@@ -262,7 +262,7 @@ pub fn trace_selected_workspace(
         .collect::<BTreeMap<_, _>>();
     let ambiguity_effects = effects
         .iter()
-        .filter(|effect| !effect.config().finding_lints().ambiguous_marker.is_allow())
+        .filter(|effect| !effect.config().lints.ambiguous_marker.is_allow())
         .map(|effect| effect.key().clone())
         .collect::<BTreeSet<_>>();
     let marker_claims = if ambiguity_effects.is_empty() {
@@ -342,12 +342,7 @@ pub fn trace_selected_workspace(
                 for domain in &effects {
                     let effect = domain.key();
                     let policy = &boundaries[effect];
-                    if domain
-                        .config()
-                        .effective_coverage()
-                        .unresolved_call_target
-                        .is_allow()
-                    {
+                    if domain.config().coverage.unresolved_call_target.is_allow() {
                         continue;
                     }
                     let metadata = selected_metadata

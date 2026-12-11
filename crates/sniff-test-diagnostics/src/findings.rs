@@ -691,19 +691,13 @@ impl Finding {
                         config.analysis.lints.undocumented_effect_invocation
                     }
                     EffectFindingClass::ConcreteInvocation
-                    | EffectFindingClass::DocumentedObligation => {
-                        policy.finding_lints().concrete_invocation
-                    }
+                    | EffectFindingClass::DocumentedObligation => policy.lints.invocation,
                     EffectFindingClass::UnresolvedCallTarget => {
-                        policy.effective_coverage().unresolved_call_target
+                        policy.coverage.unresolved_call_target
                     }
-                    EffectFindingClass::AmbiguousMarker => policy.finding_lints().ambiguous_marker,
-                    EffectFindingClass::AmbiguousRequirement => {
-                        policy.finding_lints().ambiguous_requirement
-                    }
-                    EffectFindingClass::AnalysisIncomplete => {
-                        policy.effective_coverage().analysis_incomplete
-                    }
+                    EffectFindingClass::AmbiguousMarker => policy.lints.ambiguous_marker,
+                    EffectFindingClass::AmbiguousRequirement => policy.lints.ambiguous_requirement,
+                    EffectFindingClass::AnalysisIncomplete => policy.coverage.analysis_incomplete,
                 }
             }
             FindingKind::EmptyReportRoots | FindingKind::MissingReportRoot => LintLevel::Warn,

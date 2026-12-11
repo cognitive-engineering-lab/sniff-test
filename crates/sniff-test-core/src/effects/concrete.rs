@@ -65,7 +65,7 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
     fn new(graph: &'a InvocationGraph, config: &'policy EffectConfig) -> Self {
         Self {
             graph,
-            ignored_macro_paths: config.ignored_namespaces(),
+            ignored_macro_paths: &config.ignored_namespaces,
             seeds: Vec::new(),
             macro_ignored_sources: BTreeSet::new(),
             invocation_sources: BTreeSet::new(),

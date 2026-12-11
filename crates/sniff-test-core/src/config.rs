@@ -107,13 +107,6 @@ impl SniffTestConfig {
             .unwrap_or_else(|| panic!("unregistered effect `{name}`"))
     }
 
-    #[must_use]
-    pub fn effect_mut(&mut self, name: &str) -> &mut EffectConfig {
-        self.effects
-            .get_mut(name)
-            .unwrap_or_else(|| panic!("unregistered effect `{name}`"))
-    }
-
     /// Loads a sniff-test manifest from disk.
     ///
     /// # Errors
@@ -185,22 +178,6 @@ pub fn test_config() -> SniffTestConfig {
         effects: crate::effects::registered_effect_configs(),
         ..SniffTestConfig::default()
     }
-}
-
-#[cfg(test)]
-pub fn test_from_manifest_str(source: &str) -> Result<SniffTestConfig, toml::de::Error> {
-    SniffTestConfig::from_manifest_str_with_effects(
-        source,
-        crate::effects::registered_effect_configs(),
-    )
-}
-
-#[cfg(test)]
-pub fn test_from_manifest_path(path: impl AsRef<Path>) -> Result<SniffTestConfig, ConfigError> {
-    SniffTestConfig::from_manifest_path_with_effects(
-        path,
-        crate::effects::registered_effect_configs(),
-    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -499,46 +476,11 @@ impl EffectConfig {
     }
 
     #[must_use]
-    pub fn ignored_namespaces(&self) -> &PathPatterns {
-        &self.ignored_namespaces
-    }
-
-    #[must_use]
-    pub fn trusted_boundary_namespaces(&self) -> &PathPatterns {
-        &self.trusted_boundary_namespaces
-    }
-
-    #[must_use]
-    pub fn finding_lints(&self) -> EffectFindingLints {
-        EffectFindingLints {
-            concrete_invocation: self.lints.invocation,
-            ambiguous_marker: self.lints.ambiguous_marker,
-            ambiguous_requirement: self.lints.ambiguous_requirement,
-        }
-    }
-
-    #[must_use]
     pub fn operation_lint(&self, operation: Option<&str>) -> LintLevel {
         operation
             .and_then(|kind| self.lints.operations.get(kind))
             .copied()
             .unwrap_or(self.lints.operation)
-    }
-
-    #[must_use]
-    pub fn effective_coverage(&self) -> EffectiveCoverageConfig {
-        EffectiveCoverageConfig {
-            unresolved_call_target: self.coverage.unresolved_call_target,
-            analysis_incomplete: self.coverage.analysis_incomplete,
-        }
-    }
-
-    #[must_use]
-    #[cfg(test)]
-    pub fn ignores_candidates(&self, candidates: &[String]) -> bool {
-        self.ignored_namespaces
-            .best_candidates_match(candidates)
-            .is_some()
     }
 }
 
@@ -551,13 +493,6 @@ impl EffectConfigBuilder {
     #[must_use]
     pub fn ignored_namespaces(mut self, paths: PathPatterns) -> Self {
         self.config.ignored_namespaces = paths;
-        self
-    }
-
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn trusted_boundary_namespaces(mut self, paths: PathPatterns) -> Self {
-        self.config.trusted_boundary_namespaces = paths;
         self
     }
 
@@ -631,8 +566,7 @@ impl LintLevel {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CoverageConfig {
     pub unresolved_call_target: LintLevel,
     pub analysis_incomplete: LintLevel,
@@ -645,19 +579,6 @@ impl Default for CoverageConfig {
             analysis_incomplete: LintLevel::Allow,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EffectiveCoverageConfig {
-    pub unresolved_call_target: LintLevel,
-    pub analysis_incomplete: LintLevel,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EffectFindingLints {
-    pub concrete_invocation: LintLevel,
-    pub ambiguous_marker: LintLevel,
-    pub ambiguous_requirement: LintLevel,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -94,10 +94,7 @@ mod tests {
         );
         for (name, config) in defaults {
             assert_eq!(config.lints, initialized.effect(&name).lints, "{name}");
-            for coverage in [
-                config.effective_coverage(),
-                initialized.effect(&name).effective_coverage(),
-            ] {
+            for coverage in [config.coverage, initialized.effect(&name).coverage] {
                 assert_eq!(coverage.unresolved_call_target, LintLevel::Allow, "{name}");
                 assert_eq!(coverage.analysis_incomplete, LintLevel::Allow, "{name}");
             }

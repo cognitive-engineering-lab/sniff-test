@@ -33,14 +33,14 @@ impl EffectBoundaries {
         let mut trusted_contexts = BTreeSet::new();
         for (definition, candidates) in namespaces.iter() {
             if config
-                .ignored_namespaces()
+                .ignored_namespaces
                 .best_candidates_match(candidates)
                 .is_some()
             {
                 ignored_definitions.insert(*definition);
             }
             if config
-                .trusted_boundary_namespaces()
+                .trusted_boundary_namespaces
                 .best_candidates_match(candidates)
                 .is_some()
             {
@@ -48,7 +48,7 @@ impl EffectBoundaries {
                 if candidates.iter().any(|path| {
                     !path.contains("::")
                         && config
-                            .trusted_boundary_namespaces()
+                            .trusted_boundary_namespaces
                             .best_match(path)
                             .is_some()
                 }) {
@@ -73,7 +73,7 @@ impl EffectBoundaries {
                     })
                     || invocation.macro_provenance().iter().any(|frame| {
                         config
-                            .ignored_namespaces()
+                            .ignored_namespaces
                             .best_match(&frame.display_path)
                             .is_some()
                     })

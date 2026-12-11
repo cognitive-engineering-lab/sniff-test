@@ -24,7 +24,7 @@ fn candidates(paths: &[&str]) -> Vec<String> {
 
 fn trusts_boundary(config: &EffectConfig, candidates: &[String]) -> bool {
     config
-        .trusted_boundary_namespaces()
+        .trusted_boundary_namespaces
         .best_candidates_match(candidates)
         .is_some()
 }
@@ -65,7 +65,7 @@ fn default_panic_lints_warn_on_unjustified_invocations_and_operations() {
     assert_eq!(
         test_config()
             .effect("panic")
-            .effective_coverage()
+            .coverage
             .unresolved_call_target,
         LintLevel::Allow
     );
@@ -140,7 +140,7 @@ fn default_safety_lints_keep_findings_visible_without_failing() {
     assert_eq!(
         test_config()
             .effect("safety")
-            .effective_coverage()
+            .coverage
             .unresolved_call_target,
         LintLevel::Allow
     );
