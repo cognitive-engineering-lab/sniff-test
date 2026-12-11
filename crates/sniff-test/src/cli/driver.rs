@@ -3,27 +3,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use anyhow::Context as _;
 use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
-use sniff_test_core::analysis::{
-    AnalyzedArtifact, LocalFacts, has_loadable_crate_output, save_local_facts,
-};
+use sniff_test_core::analysis::{AnalyzedArtifact, LocalFacts};
 use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::ArtifactScope;
 use sniff_test_core::config::SniffTestConfig;
-use sniff_test_core::effects::{Effect, EffectSelection};
+use sniff_test_core::effects::EffectSelection;
 use sniff_test_core::namespace::canonical_namespace;
-use sniff_test_core::report::ExplainRecord;
 use sniff_test_core::report_model::TraceId;
 use sniff_test_core::report_roots::select_report_roots_with_items;
 use sniff_test_effects::selected_effect_objects;
 
 use super::args::{CrateOutputScope, ExplainTarget, MessageFormat, SniffTestArgs};
-use super::explain_index::{ExplainUnit, SavedExplainRecord, records_dir, saved_facts_path};
+use super::explain_index::ExplainUnit;
 use super::lints::{collect_item_lints, fulfill_item_expectations};
-use super::plugin::{SNIFF_TEST_RUN_ID_ENV, rustc_version, stable_hash};
+use super::plugin::{rustc_version, stable_hash};
 use sniff_test_diagnostics::findings::{Finding, FindingKind, collect_report_root_findings};
 use sniff_test_diagnostics::interpretation::{
     WorkspaceInterpretation, explain_finding, interpret_workspace,
@@ -99,7 +95,6 @@ pub(crate) fn analyze_crate(
     let early_selection = (output_scope == CrateOutputScope::Workspace
         && !sniff_test_core::analysis::has_loadable_crate_output(tcx.crate_types()))
     .then(select_roots);
-    let saved_facts = args.explain_records.as_deref().map(saved_facts_path);
     let analysis = match sniff_test_core::analysis::analyze_artifact(
         tcx,
         &args.cache_dir(),
@@ -111,9 +106,7 @@ pub(crate) fn analyze_crate(
             .map_or(&[], |selection| selection.roots.as_slice()),
         &package,
         if args.explain_target.is_some() {
-            LocalFacts::Replay {
-                saved: saved_facts.as_deref(),
-            }
+            LocalFacts::Replay
         } else {
             LocalFacts::Extract
         },
@@ -145,9 +138,9 @@ pub(crate) fn analyze_crate(
         .map_err(|error| format!("failed to trace effects: {error}"))
     };
     if let Some(id) = args.explain() {
-        let findings = match explained_findings(tcx, args, config, &effects, &analysis, id, || {
-            interpret(&selection.take().unwrap_or_else(select_roots).roots)
-        }) {
+        let explained = interpret(&selection.take().unwrap_or_else(select_roots).roots)
+            .map(|interpreted| explained_findings(tcx, config, &analysis, id, &interpreted));
+        let findings = match explained {
             Ok(findings) => findings,
             Err(error) => {
                 emit_tool_error(tcx, error);
@@ -207,8 +200,6 @@ pub(crate) fn analyze_crate(
             args,
             rustc_args,
             &findings,
-            &analysis,
-            &interpreted.explanations,
             dir,
         )
     {
@@ -236,58 +227,37 @@ pub(crate) fn analyze_crate(
     }
 }
 
-/// Findings to print for `--explain <id>`: from the record the replayed run
-/// saved when it is still current, otherwise from analyzing this unit now.
+/// Findings to print for `--explain <id>`, from the paths this analysis recorded.
 fn explained_findings(
     tcx: TyCtxt<'_>,
-    args: &SniffTestArgs,
     config: &SniffTestConfig,
-    effects: &[Box<dyn Effect + '_>],
     analysis: &AnalyzedArtifact,
     id: TraceId,
-    interpret: impl FnOnce() -> Result<WorkspaceInterpretation, String>,
-) -> Result<Vec<Finding>, String> {
-    let explain = |record: &ExplainRecord, effect: &EffectKey| {
-        let effect = effects.iter().find(|candidate| candidate.key() == effect)?;
-        explain_finding(
-            tcx,
-            &analysis.facts,
-            analysis.local_stable_crate_id,
-            &analysis.dependencies,
-            record,
-            id,
-            effect.metadata(),
-            config.analysis.effect_doc_matching,
-        )
-    };
-    if let (Some(records), Some(target)) = (&args.explain_records, &args.explain_target)
-        && let Some(record) = SavedExplainRecord::read_current(
-            records,
-            &target.effect,
-            &analysis.local_sources.iter().cloned().collect(),
-            &analysis.dependencies.direct_dependency_ids().collect(),
-        )
-        && let Some(findings) = explain(&record, &target.effect)
-    {
-        return Ok(findings);
-    }
-    let interpreted = interpret()?;
-    Ok(interpreted
+    interpreted: &WorkspaceInterpretation,
+) -> Vec<Finding> {
+    interpreted
         .explanations
-        .iter()
-        .find_map(|(effect, record)| explain(record, effect))
-        .unwrap_or_default())
+        .values()
+        .find_map(|record| {
+            explain_finding(
+                tcx,
+                &analysis.facts,
+                analysis.local_stable_crate_id,
+                &analysis.dependencies,
+                record,
+                id,
+                config.analysis.effect_doc_matching,
+            )
+        })
+        .unwrap_or_default()
 }
 
-/// Record this unit's invocation and trace IDs so `--explain` can replay it,
-/// with what explaining each trace needs without analyzing the unit again.
+/// Record this unit's invocation and trace IDs so `--explain` can replay it.
 fn record_explain_unit(
     tcx: TyCtxt<'_>,
     args: &SniffTestArgs,
     rustc_args: &[String],
     findings: &[Finding],
-    analysis: &AnalyzedArtifact,
-    explanations: &BTreeMap<EffectKey, ExplainRecord>,
     dir: &Path,
 ) -> anyhow::Result<()> {
     let traces = findings
@@ -318,33 +288,7 @@ fn record_explain_unit(
         rustc_args.iter().any(|arg| arg == "--test"),
     );
     let key = stable_hash(identity.as_bytes());
-    let run =
-        std::env::var(SNIFF_TEST_RUN_ID_ENV).unwrap_or_else(|_| std::process::id().to_string());
-    let records = records_dir(dir, key, &run);
-    std::fs::create_dir_all(&records)
-        .with_context(|| format!("failed to create {}", records.display()))?;
-    if !has_loadable_crate_output(tcx.crate_types()) {
-        save_local_facts(
-            &saved_facts_path(&records),
-            &analysis.rustc_version,
-            &analysis.facts,
-        )
-        .map_err(anyhow::Error::msg)?;
-    }
-    let sources = analysis
-        .local_sources
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    let dependencies = analysis
-        .dependencies
-        .direct_dependency_ids()
-        .collect::<BTreeSet<_>>();
-    for (effect, record) in explanations {
-        SavedExplainRecord::new(sources.clone(), dependencies.clone(), record.clone())
-            .write(&records, effect)?;
-    }
-    let unit = ExplainUnit::new(rustc_args, env_names, args, traces, records)?;
+    let unit = ExplainUnit::new(rustc_args, env_names, args, traces)?;
     unit.write(dir, key)
 }
 

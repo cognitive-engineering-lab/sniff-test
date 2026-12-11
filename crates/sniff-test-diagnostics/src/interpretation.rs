@@ -151,10 +151,9 @@ pub fn explain_finding(
     dependencies: &ArtifactAnalysisGraph,
     record: &ExplainRecord,
     id: TraceId,
-    effect: &EffectMetadata,
     effect_doc_matching: EffectDocMatching,
 ) -> Option<Vec<Finding>> {
-    let explained = record.explain(id, effect)?;
+    let explained = record.explain(id)?;
     let sources = SourceResolver::new(tcx, local, local_stable_crate_id, dependencies);
     Some(adapt_result(&sources, vec![explained], effect_doc_matching))
 }
