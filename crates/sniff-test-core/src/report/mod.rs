@@ -35,7 +35,7 @@ use crate::config::{MarkerProbing, SniffTestConfig};
 use crate::contracts::normalize_requirement_name;
 
 use crate::effects::boundaries::EffectBoundaries;
-use crate::effects::concrete::{ConcreteSource, probe_concrete_effect_with_filter};
+use crate::effects::concrete::{ConcreteEffect, ConcreteSource, probe_concrete_effect_with_filter};
 use crate::effects::obligation::{
     ObligationTracker, TrackedEffect, TrackedOrigin, TrackedState, TrackedTermination,
 };
@@ -63,6 +63,14 @@ use markers::{collect_marker_claims, marker_ambiguities};
 pub struct TracedWorkspace {
     pub roots: Vec<RootInterpretation>,
     pub explanations: BTreeMap<EffectKey, ExplainRecord>,
+}
+
+struct EffectAnalysis<'a> {
+    domain: &'a dyn Effect,
+    tracked: TrackedEffect<'a, 'a, ConcreteEffect<'a>>,
+    trace: EffectTrace,
+    active_nodes: ActiveRootNodeIndex,
+    undocumented_calls: Vec<JustifiedUndocumentedCall<'a>>,
 }
 
 #[allow(
@@ -178,45 +186,32 @@ pub fn trace_selected_workspace(
         &annotation_index,
         &selected_metadata,
     )?;
-    let boundaries: BTreeMap<_, _> = effects
+    let effect_inputs = effects
         .iter()
         .map(|effect| {
-            (
-                effect.key().clone(),
-                EffectBoundaries::resolve(artifact, &graph, &namespaces, effect.config()),
-            )
-        })
-        .collect();
-    let concrete_effects = effects
-        .iter()
-        .map(|effect| {
+            let domain = effect.as_ref();
+            let boundaries =
+                EffectBoundaries::resolve(artifact, &graph, &namespaces, domain.config());
             let concrete = probe_concrete_effect_with_filter(
                 artifact,
                 &graph,
                 &annotations,
-                &boundaries[effect.key()],
-                effect.as_ref(),
+                &boundaries,
+                domain,
                 Some((&source_filter, &source_context)),
             )?;
-            Ok((effect.key().clone(), concrete))
+            Ok((domain.key().clone(), (domain, boundaries, concrete)))
         })
         .collect::<Result<BTreeMap<_, _>, AnalysisError>>()?;
     let obligations = ObligationTracker::probe_with_filter(
         &graph,
         &annotations,
         config.analysis.effect_doc_matching,
-        boundaries.iter().map(|(key, policy)| (key.clone(), policy)),
+        effect_inputs
+            .iter()
+            .map(|(key, (_, policy, _))| (key.clone(), policy)),
         Some((&source_filter, &source_context)),
     );
-    let tracked_effects = concrete_effects
-        .iter()
-        .map(|(effect, concrete)| {
-            (
-                effect.clone(),
-                TrackedEffect::new(concrete, &obligations, &boundaries[effect]),
-            )
-        })
-        .collect::<BTreeMap<_, _>>();
 
     let mut sites = SiteRenderer::default();
     let effect_routes = |effect: &EffectKey| {
@@ -228,134 +223,94 @@ pub fn trace_selected_workspace(
             .collect::<Vec<_>>();
         RootRoutes::new(&graph, &aliases)
     };
-    let effect_traces = tracked_effects
+    let analyses = effect_inputs
         .iter()
-        .map(|(effect, tracked)| {
+        .map(|(effect, (domain, boundaries, concrete))| {
+            let tracked = TrackedEffect::new(concrete, &obligations, boundaries);
             let routes = effect_routes(effect);
+            let trace = crate::trace::trace_effect(&graph, &tracked, effect, &routes);
+            let active_nodes = ActiveRootNodeIndex::new(&trace, graph.function_count());
+            let undocumented_calls =
+                justified_undocumented_calls(&graph, &annotations, effect, concrete, &trace);
             (
                 effect.clone(),
-                crate::trace::trace_effect(&graph, tracked, effect, &routes),
-            )
-        })
-        .collect::<BTreeMap<_, EffectTrace>>();
-    let active_nodes = effect_traces
-        .iter()
-        .map(|(effect, trace)| {
-            (
-                effect.clone(),
-                ActiveRootNodeIndex::new(trace, graph.function_count()),
+                EffectAnalysis {
+                    domain: *domain,
+                    tracked,
+                    trace,
+                    active_nodes,
+                    undocumented_calls,
+                },
             )
         })
         .collect::<BTreeMap<_, _>>();
-    let undocumented_calls = effect_traces
+    let marker_claims = collect_marker_claims(artifact, &graph, &annotations, &analyses);
+    let mut explanations = analyses
         .iter()
-        .map(|(effect, trace)| {
-            let candidates = justified_undocumented_calls(
-                &graph,
-                &annotations,
-                effect,
-                &concrete_effects[effect],
-                trace,
-            );
-            (effect.clone(), candidates)
-        })
-        .collect::<BTreeMap<_, _>>();
-    let ambiguity_effects = effects
-        .iter()
-        .filter(|effect| !effect.config().lints.ambiguous_marker.is_allow())
-        .map(|effect| effect.key().clone())
-        .collect::<BTreeSet<_>>();
-    let marker_claims = if ambiguity_effects.is_empty() {
-        BTreeMap::new()
-    } else {
-        collect_marker_claims(
-            artifact,
-            &graph,
-            &annotations,
-            &concrete_effects,
-            &effect_traces,
-            &ambiguity_effects,
-        )
-    };
-    let mut explanations = effect_traces
-        .iter()
-        .map(|(effect, trace)| (effect.clone(), ExplainRecordBuilder::new(trace)))
+        .map(|(effect, analysis)| (effect.clone(), ExplainRecordBuilder::new(&analysis.trace)))
         .collect::<BTreeMap<_, _>>();
     let roots = roots
         .iter()
         .cloned()
         .zip(&root_aliases)
         .map(|(root, root_functions)| {
-            let effects: Vec<_> = effects
+            let selected = |effect: &EffectKey| selected_for(&root, effect);
+            // Coverage findings follow effect registration order. Trace findings
+            // below follow effect key order.
+            let selected_analyses: Vec<_> = effects
                 .iter()
-                .copied()
-                .filter(|effect| selected_for(&root, effect.key()))
-                .collect();
-            let selected_metadata: Vec<_> = effects
-                .iter()
-                .map(|effect| effect.metadata().clone())
+                .map(|effect| effect.key())
+                .filter(|effect| selected(effect))
+                .map(|effect| &analyses[effect])
                 .collect();
             let mut findings = Vec::new();
             let mut traced = BTreeMap::<EffectKey, Vec<(TraceId, TraceNodeId)>>::new();
             for root_function in root_functions.iter().copied() {
                 let mut obligation_findings = Vec::new();
-                for (effect, tracked) in &tracked_effects {
-                    if selected_for(&root, effect) {
-                        let trace = &effect_traces[effect];
-                        let metadata = selected_metadata
-                            .iter()
-                            .find(|metadata| &metadata.key == effect)
-                            .expect("every probed effect has selected metadata");
-                        let projected = active_node_findings(
-                            artifact,
-                            &graph,
-                            &annotations,
-                            metadata,
-                            tracked,
-                            trace,
-                            active_nodes[effect].nodes(root_function),
-                            &root,
-                            marker_probing,
-                            local_stable_crate_id,
-                            dependencies,
-                            &mut sites,
-                        );
-                        traced
-                            .entry(effect.clone())
-                            .or_default()
-                            .extend(projected.traced);
-                        findings.extend(projected.concrete);
-                        obligation_findings.extend(projected.obligations);
-                        if let Some(calls) = undocumented_calls.get(effect) {
-                            findings.extend(justified_undocumented_invocation_findings(
-                                artifact,
-                                &graph,
-                                metadata,
-                                tracked.boundaries(),
-                                calls,
-                                root_function,
-                                &mut sites,
-                            ));
-                        }
+                for (effect, analysis) in &analyses {
+                    if !selected(effect) {
+                        continue;
                     }
+                    let projected = active_node_findings(
+                        artifact,
+                        &graph,
+                        &annotations,
+                        analysis,
+                        root_function,
+                        &root,
+                        marker_probing,
+                        local_stable_crate_id,
+                        dependencies,
+                        &mut sites,
+                    );
+                    traced
+                        .entry(effect.clone())
+                        .or_default()
+                        .extend(projected.traced);
+                    findings.extend(projected.concrete);
+                    obligation_findings.extend(projected.obligations);
+                    findings.extend(justified_undocumented_invocation_findings(
+                        artifact,
+                        &graph,
+                        analysis.domain.metadata(),
+                        analysis.tracked.boundaries(),
+                        &analysis.undocumented_calls,
+                        root_function,
+                        &mut sites,
+                    ));
                 }
-                for domain in &effects {
-                    let effect = domain.key();
-                    let policy = &boundaries[effect];
+                for analysis in &selected_analyses {
+                    let domain = analysis.domain;
                     if domain.config().coverage.unresolved_call_target.is_allow() {
                         continue;
                     }
-                    let metadata = selected_metadata
-                        .iter()
-                        .find(|metadata| &metadata.key == effect)
-                        .expect("selected effect metadata");
                     findings.extend(unresolved_call_target_findings(
                         artifact,
                         &graph,
                         &annotations,
                         root_function,
-                        metadata,
-                        policy,
+                        domain.metadata(),
+                        analysis.tracked.boundaries(),
                         &source_filter,
                         &source_context,
                         &mut sites,
@@ -366,11 +321,9 @@ pub fn trace_selected_workspace(
                         artifact,
                         &graph,
                         &annotations,
-                        &concrete_effects,
-                        &effect_traces,
-                        &tracked_effects,
+                        &analyses,
                         &marker_claims,
-                        &selected_metadata,
+                        selected,
                         root_function,
                         &mut sites,
                     ));
@@ -403,26 +356,27 @@ pub fn trace_selected_workspace(
                         &mut RenderContext {
                             artifact,
                             graph: &graph,
-                            tracked: &tracked_effects[effect],
+                            tracked: &analyses[effect].tracked,
                             renderer: &mut sites,
                         },
                     );
             }
-            let completeness_by_effect = effects
+            let completeness_by_effect = selected_analyses
                 .iter()
-                .map(|effect| {
+                .map(|analysis| {
+                    let effect = analysis.domain.key();
                     let reasons = missing_body_reasons(
                         artifact,
                         &graph,
-                        &boundaries[effect.key()],
+                        analysis.tracked.boundaries(),
                         dependencies,
                         local_stable_crate_id,
                         root_functions,
-                        pass_registry.requires_defining_body(effect.key()),
+                        pass_registry.requires_defining_body(effect),
                         &mut sites,
                     );
                     (
-                        effect.key().clone(),
+                        effect.clone(),
                         DomainCompleteness {
                             complete: reasons.is_empty(),
                             reasons,
@@ -877,22 +831,23 @@ fn active_node_findings(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
-    metadata: &EffectMetadata,
-    tracked: &TrackedEffect<'_, '_, crate::effects::concrete::ConcreteEffect<'_>>,
-    trace: &EffectTrace,
-    active_nodes: &[TraceNodeId],
+    analysis: &EffectAnalysis<'_>,
+    root_function: FunctionId,
     root: &InterpretationRoot,
     marker_probing: AnnotationProbingFact,
     local_stable_crate_id: u64,
     dependencies: &ArtifactAnalysisGraph,
     renderer: &mut SiteRenderer,
 ) -> ActiveNodeFindings {
+    let metadata = analysis.domain.metadata();
+    let tracked = &analysis.tracked;
+    let trace = &analysis.trace;
     let mut findings = ActiveNodeFindings {
         concrete: Vec::new(),
         obligations: Vec::new(),
         traced: Vec::new(),
     };
-    for &node in active_nodes {
+    for &node in analysis.active_nodes.nodes(root_function) {
         let Some(trace_node) = trace.node(node) else {
             continue;
         };
