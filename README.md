@@ -36,6 +36,17 @@ cargo sniff-test -- --all-features
 
 Run `cargo sniff-test --help` for options.
 
+### Explain a diagnostic
+
+Copy the trace ID in brackets from a diagnostic and run
+`cargo sniff-test --explain <trace-id>` to see the execution paths behind it.
+
+Cargo runs keep the latest explanation records for each reporting unit in
+`target/sniff-test/explain-index/`. When the inputs still match, the driver
+renders the requested paths without repeating effect analysis or loading
+dependency facts. Missing or stale records trigger re-analysis. You can delete
+the directory to clear the explanation cache.
+
 ## Effect Examples 
 Use an obligation markdown section to document when callers may observe an effect: 
 ```rust

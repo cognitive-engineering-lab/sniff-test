@@ -6,24 +6,22 @@ use std::path::{Path, PathBuf};
 use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
-use sniff_test_core::analysis::{AnalyzedArtifact, LocalFacts};
+use sniff_test_core::analysis::LocalFacts;
 use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::ArtifactScope;
 use sniff_test_core::config::SniffTestConfig;
 use sniff_test_core::effects::EffectSelection;
 use sniff_test_core::namespace::canonical_namespace;
-use sniff_test_core::report_model::TraceId;
+
 use sniff_test_core::report_roots::select_report_roots_with_items;
 use sniff_test_effects::selected_effect_objects;
 
 use super::args::{CrateOutputScope, ExplainTarget, MessageFormat, SniffTestArgs};
-use super::explain_index::ExplainUnit;
+use super::explain_index::{ExplainBundle, ExplainUnit};
 use super::lints::{collect_item_lints, fulfill_item_expectations};
 use super::plugin::{rustc_version, stable_hash};
 use sniff_test_diagnostics::findings::{Finding, FindingKind, collect_report_root_findings};
-use sniff_test_diagnostics::interpretation::{
-    WorkspaceInterpretation, explain_finding, interpret_workspace,
-};
+use sniff_test_diagnostics::interpretation::{SourceFacts, explain_finding, interpret_workspace};
 use sniff_test_diagnostics::output::{
     build_report_with_item_lints, emit_explanation, emit_human_diagnostics,
     emit_human_diagnostics_owned, emit_json_report, emit_tool_error,
@@ -54,6 +52,55 @@ pub(crate) fn analyze_crate(
     let rustc_version = rustc_version();
     let item_lints = collect_item_lints(tcx);
     let effects = selected_effect_objects(&EffectSelection::all(), config);
+    let emit_explained = |findings| {
+        let report = build_report_with_item_lints(
+            tcx.crate_name(LOCAL_CRATE).to_string(),
+            rustc_version.clone(),
+            config,
+            &effects,
+            findings,
+            &item_lints.levels,
+        );
+        let explained = emit_explanation(tcx, report);
+        match &args.explain_match_marker {
+            Some(marker) if explained => {
+                if let Err(error) = std::fs::write(marker, "matched") {
+                    emit_tool_error(tcx, format!("failed to record explained trace: {error}"));
+                }
+            }
+            // Under Cargo the frontend reports a miss once for all units.
+            None if !explained && !args.under_cargo => emit_tool_error(
+                tcx,
+                format!(
+                    "trace ID `{}` was not found in this analysis",
+                    args.explain.as_deref().unwrap_or_default()
+                ),
+            ),
+            _ => {}
+        }
+    };
+    if let (Some(id), Some(target)) = (args.explain(), &args.explain_target)
+        && let Some(bundle) = ExplainBundle::load(tcx, args, config)
+    {
+        if !bundle.sources_current() {
+            // No match marker: let the frontend ask Cargo to rebuild stale externs.
+            return;
+        }
+        if let Some(record) = bundle.records.get(&target.effect)
+            && let Some(effect) = effects.iter().find(|effect| effect.key() == &target.effect)
+            && let Some(findings) = explain_finding(
+                tcx,
+                SourceFacts::Saved(&bundle.sources),
+                record,
+                id,
+                effect.metadata(),
+                config.analysis.effect_doc_matching,
+            )
+        {
+            emit_explained(findings);
+            return;
+        }
+    }
     // A replayed explanation traces only the effect its trace ID belongs to.
     let explained_effect = |key: &EffectKey| {
         args.explain_target
@@ -120,68 +167,39 @@ pub(crate) fn analyze_crate(
     };
     let crate_name = analysis.crate_name.clone();
     let emit_diagnostics = args.under_cargo || args.message_format == MessageFormat::Human;
-    let mut selection = early_selection;
-    let interpret = |roots: &[_]| {
-        interpret_workspace(
-            tcx,
-            &analysis.facts,
-            analysis.local_stable_crate_id,
-            &analysis.dependencies,
-            metadata_loader,
-            roots,
-            config,
-            package.version.as_deref(),
-            &effects,
-            &cli_effects,
-            &item_effects,
-        )
-        .map_err(|error| format!("failed to trace effects: {error}"))
-    };
-    if let Some(id) = args.explain() {
-        let explained = interpret(&selection.take().unwrap_or_else(select_roots).roots)
-            .map(|interpreted| explained_findings(tcx, config, &analysis, id, &interpreted));
-        let findings = match explained {
-            Ok(findings) => findings,
-            Err(error) => {
-                emit_tool_error(tcx, error);
-                return;
-            }
-        };
-        let report = build_report_with_item_lints(
-            crate_name,
-            rustc_version,
-            config,
-            &effects,
-            findings,
-            &item_lints.levels,
-        );
-        let explained = emit_explanation(tcx, report);
-        match &args.explain_match_marker {
-            Some(marker) if explained => {
-                if let Err(error) = std::fs::write(marker, "matched") {
-                    emit_tool_error(tcx, format!("failed to record explained trace: {error}"));
-                }
-            }
-            // Under Cargo the frontend reports a miss once for all units.
-            None if !explained && !args.under_cargo => emit_tool_error(
-                tcx,
-                format!(
-                    "trace ID `{}` was not found in this analysis",
-                    args.explain.as_deref().unwrap_or_default()
-                ),
-            ),
-            _ => {}
-        }
-        return;
-    }
-    let selection = selection.unwrap_or_else(select_roots);
-    let interpreted = match interpret(&selection.roots) {
+    let selection = early_selection.unwrap_or_else(select_roots);
+    let interpreted = match interpret_workspace(
+        tcx,
+        &analysis,
+        metadata_loader,
+        &selection.roots,
+        config,
+        package.version.as_deref(),
+        &effects,
+        &cli_effects,
+        &item_effects,
+    ) {
         Ok(interpreted) => interpreted,
         Err(error) => {
-            emit_tool_error(tcx, error);
+            emit_tool_error(tcx, format!("failed to trace effects: {error}"));
             return;
         }
     };
+    if let Some(id) = args.explain() {
+        let findings = interpreted.explanations.iter().find_map(|(key, record)| {
+            let effect = effects.iter().find(|effect| effect.key() == key)?;
+            explain_finding(
+                tcx,
+                SourceFacts::Live(&analysis),
+                record,
+                id,
+                effect.metadata(),
+                config.analysis.effect_doc_matching,
+            )
+        });
+        emit_explained(findings.unwrap_or_default());
+        return;
+    }
     let empty_report_roots = selection.roots.is_empty() && selection.missing_roots.is_empty();
     let mut findings = collect_report_root_findings(
         tcx,
@@ -195,12 +213,16 @@ pub(crate) fn analyze_crate(
     if args.under_cargo
         && output_scope == CrateOutputScope::Workspace
         && let Some(dir) = &args.explain_index_dir
-        && let Err(error) = record_explain_unit(tcx, args, rustc_args, &findings, dir)
-    {
-        emit_tool_error(
+        && let Err(error) = record_explain_unit(
             tcx,
-            format!("failed to record traces for --explain: {error:#}"),
-        );
+            args,
+            rustc_args,
+            &findings,
+            dir,
+            ExplainBundle::capture(args, config, &analysis, interpreted.explanations),
+        )
+    {
+        eprintln!("warning: failed to cache traces for --explain: {error:#}");
     }
     fulfill_item_expectations(tcx, &item_lints.expectations, &findings);
     let report = build_report_with_item_lints(
@@ -221,31 +243,6 @@ pub(crate) fn analyze_crate(
     }
 }
 
-/// Findings to print for `--explain <id>`, from the paths this analysis recorded.
-fn explained_findings(
-    tcx: TyCtxt<'_>,
-    config: &SniffTestConfig,
-    analysis: &AnalyzedArtifact,
-    id: TraceId,
-    interpreted: &WorkspaceInterpretation,
-) -> Vec<Finding> {
-    interpreted
-        .explanations
-        .values()
-        .find_map(|record| {
-            explain_finding(
-                tcx,
-                &analysis.facts,
-                analysis.local_stable_crate_id,
-                &analysis.dependencies,
-                record,
-                id,
-                config.analysis.effect_doc_matching,
-            )
-        })
-        .unwrap_or_default()
-}
-
 /// Record this unit's invocation and trace IDs so `--explain` can replay it.
 fn record_explain_unit(
     tcx: TyCtxt<'_>,
@@ -253,6 +250,7 @@ fn record_explain_unit(
     rustc_args: &[String],
     findings: &[Finding],
     dir: &Path,
+    bundle: Option<ExplainBundle>,
 ) -> anyhow::Result<()> {
     let traces = findings
         .iter()
@@ -283,7 +281,7 @@ fn record_explain_unit(
     );
     let key = stable_hash(identity.as_bytes());
     let unit = ExplainUnit::new(rustc_args, env_names, args, traces)?;
-    unit.write(dir, key)
+    unit.write(dir, key, bundle)
 }
 
 impl CrateOutputScope {

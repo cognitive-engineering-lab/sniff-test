@@ -250,6 +250,9 @@ pub struct SniffTestArgs {
     /// Root and effect of the explained trace when replaying its recorded unit.
     #[serde(default)]
     pub(crate) explain_target: Option<ExplainTarget>,
+    /// Path and content fingerprint of the bundle published with this index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) explain_bundle: Option<(PathBuf, u64)>,
     /// Directory where workspace units record their invocations and trace IDs.
     #[serde(default)]
     pub(crate) explain_index_dir: Option<PathBuf>,

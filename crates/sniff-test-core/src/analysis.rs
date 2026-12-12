@@ -142,7 +142,8 @@ fn verify_dependency_marker_sources(
 }
 
 /// Every real source file this compilation read for the local crate.
-fn local_source_ids(tcx: TyCtxt<'_>) -> Vec<SourceFileId> {
+#[must_use]
+pub fn local_source_ids(tcx: TyCtxt<'_>) -> Vec<SourceFileId> {
     tcx.sess
         .source_map()
         .files()
@@ -208,7 +209,7 @@ fn rustc_artifact_id(tcx: TyCtxt<'_>, crate_num: CrateNum) -> RustcArtifactId {
     )
 }
 
-fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<RustcArtifactId>, String> {
+pub fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<RustcArtifactId>, String> {
     let loaded = tcx
         .crates(())
         .iter()

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Selected workspace report root and stable reporting metadata.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterpretationRoot {
     pub function: FunctionId,
     pub path: String,
@@ -46,8 +46,10 @@ pub enum IncompleteReason {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterpretedFinding {
+    /// Saved as its key; a loaded finding is bound to its effect again.
+    #[serde(with = "effect_key")]
     pub effect: EffectMetadata,
     pub kind: InterpretedFindingKind,
     pub function: FunctionId,
@@ -63,6 +65,7 @@ pub struct InterpretedFinding {
     /// findings projected from a propagated effect trace.
     pub trace_id: Option<TraceId>,
     /// Every execution path behind this finding; filled only when explaining it.
+    #[serde(skip)]
     pub paths: Vec<InterpretedPath>,
 }
 
@@ -123,13 +126,13 @@ pub struct InterpretedPath {
     pub steps: Vec<std::sync::Arc<InterpretedSite>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct InterpretedCallee {
     pub function: Option<FunctionId>,
     pub path: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MarkerEffectSite {
     pub effect: EffectKey,
     pub operation: Option<EffectKind>,
@@ -139,7 +142,7 @@ pub struct MarkerEffectSite {
     pub contract_source_range: Option<SourceRangeFact>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterpretedSites {
     /// Deepest marker location in the reporting crate on this path.
     pub justification: Option<SourceRangeFact>,
@@ -149,7 +152,7 @@ pub struct InterpretedSites {
     pub source: Option<std::sync::Arc<InterpretedSite>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterpretedSite {
     pub caller: FunctionId,
     pub caller_path: String,
@@ -169,7 +172,7 @@ impl InterpretedSite {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum InterpretedSiteKind {
     Reachability(CallKindFact),
     CallbackSupplier,
@@ -213,7 +216,7 @@ pub enum EffectFindingClass {
     AnalysisIncomplete,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InterpretedFindingKind {
     Operation {
         operation: EffectKind,
@@ -249,5 +252,30 @@ impl InterpretedFindingKind {
             Self::AmbiguousRequirement { .. } => EffectFindingClass::AmbiguousRequirement,
             Self::AmbiguousMarker { .. } => EffectFindingClass::AmbiguousMarker,
         }
+    }
+}
+
+/// An effect's metadata is static policy, so only its key is saved. Loading
+/// leaves the other fields empty until the finding is bound to its effect.
+mod effect_key {
+    use super::{EffectKey, EffectMetadata};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        metadata: &EffectMetadata,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        metadata.key.serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<EffectMetadata, D::Error> {
+        Ok(EffectMetadata {
+            key: EffectKey::deserialize(deserializer)?,
+            obligation: "",
+            justification: "",
+            uses_enclosing_scope_marker: false,
+        })
     }
 }

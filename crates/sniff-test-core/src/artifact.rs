@@ -851,7 +851,8 @@ pub enum AnnotationProbingFact {
 }
 
 /// Normalized three-state source evidence exposed to policy consumers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum MarkerEvidenceState {
     Present,
     VerifiedAbsent,

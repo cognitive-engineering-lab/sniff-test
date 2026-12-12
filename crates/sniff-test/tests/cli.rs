@@ -59,6 +59,8 @@ fn dependency_macro_expansions_share_one_trace_id() {
     let ids = trace_ids(&first.stderr);
     assert_eq!(ids.len(), 1, "{}", first.stderr);
 
+    // Cached rendering must work even after the dependency sidecars are gone.
+    fs::remove_dir_all(app.join("target/sniff-test/sniff-test-cache")).unwrap();
     let explained = run_fixture_copy(&app, &["-e", "panic", "--explain", &ids[0]]);
     assert!(explained.status.success(), "{}", explained.stderr);
     assert_eq!(trace_ids(&explained.stderr), ids);
@@ -84,6 +86,16 @@ fn dependency_macro_expansions_share_one_trace_id() {
             explained.stderr
         );
     }
+    // The recorded extern has not been rebuilt yet. Its old artifact ID alone
+    // cannot tell the replay that this dependency changed.
+    let source = workspace.join("dep/src/lib.rs");
+    let edited = fs::read_to_string(&source)
+        .unwrap()
+        .replace("*$v.first().unwrap()", "0u8");
+    fs::write(source, edited).unwrap();
+    let stale = run_fixture_copy(&app, &["-e", "panic", "--explain", &ids[0]]);
+    assert!(!stale.status.success(), "{}", stale.stderr);
+    assert!(stale.stderr.contains("was not found"), "{}", stale.stderr);
 }
 
 #[test]
@@ -276,9 +288,136 @@ fn explain_replays_the_reporting_unit_of_a_previous_run() {
     );
 }
 
-/// A normal run saves the paths behind its traces, and a bin unit's own
-/// facts, so explaining a trace neither traces nor extracts again. Without
-/// the saved paths, the replay analyzes the unit to list them.
+#[test]
+fn explain_reuses_and_replaces_compact_records() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("binary");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/binary_report_roots"),
+        &root,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    let entry = root.join("src/main.rs");
+    let body = fs::read_to_string(&entry).unwrap();
+    fs::write(
+        &entry,
+        format!("{body}\nconst _: &[u8] = include_bytes!(\"data.bin\");\n"),
+    )
+    .unwrap();
+    fs::write(root.join("src/data.bin"), [0xff, 0xfe]).unwrap();
+    let manifest = root.join("sniff-test.toml");
+    let overrides = root.join("overrides.toml");
+    fs::write(
+        &manifest,
+        "[contracts]\noverride-files = ['overrides.toml']\n",
+    )
+    .unwrap();
+    fs::write(&overrides, "[overrides]").unwrap();
+    let report = || {
+        let output = run_fixture_copy(&root, &["-e", "panic"]);
+        assert!(output.status.success(), "{}", output.stderr);
+        trace_ids(&output.stderr)[0].clone()
+    };
+    let id = report();
+    let explain = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
+        clean_cargo_package_env(&mut command);
+        let output = CommandOutput::from_output(
+            command
+                .current_dir(&root)
+                .env("SNIFF_PROPAGATION_STATS", "1")
+                .args(["-e", "panic", "--explain", &id, "--color", "never"])
+                .output()
+                .unwrap(),
+        );
+        assert!(output.status.success(), "{}", output.stderr);
+        assert_eq!(trace_ids(&output.stderr), std::slice::from_ref(&id));
+        output.stderr
+    };
+    let cached = explain();
+    assert!(cached.contains("execution path 1/1, step 1/"), "{cached}");
+    assert!(!cached.contains("sniff-propagation"), "{cached}");
+    let index = root.join("target/sniff-test/explain-index");
+    let bundles = || {
+        fs::read_dir(&index)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "records"))
+            .collect::<Vec<_>>()
+    };
+    let files = bundles();
+    assert_eq!(files.len(), 1);
+    fs::write(&files[0], b"truncated").unwrap();
+    let fallback = explain();
+    assert!(fallback.contains("sniff-propagation"), "{fallback}");
+    assert_eq!(
+        fallback
+            .lines()
+            .filter(|line| !line.starts_with("sniff-propagation"))
+            .collect::<Vec<_>>(),
+        cached.lines().collect::<Vec<_>>()
+    );
+    assert_eq!(report(), id);
+    assert_eq!(bundles(), files);
+    assert_eq!(explain(), cached);
+    fs::write(root.join("src/data.bin"), [0xff, 0xfd]).unwrap();
+    assert!(explain().contains("sniff-propagation"));
+    assert_eq!(report(), id);
+    fs::remove_file(&files[0]).unwrap();
+    assert!(explain().contains("sniff-propagation"));
+    assert_eq!(report(), id);
+    fs::write(&overrides, "[overrides]\n# changed override file\n").unwrap();
+    assert!(explain().contains("sniff-propagation"));
+    assert_eq!(report(), id);
+    fs::write(
+        &manifest,
+        "[contracts]\noverride-files = ['overrides.toml']\n# changed config\n",
+    )
+    .unwrap();
+    assert!(explain().contains("sniff-propagation"));
+}
+
+#[test]
+fn saved_explanations_bind_each_trace_to_its_own_effect() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("mixed");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/binary_report_roots"),
+        &root,
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/main.rs"),
+        r#"fn main() {
+    let _value = Box::new(1);
+    panic!("end");
+}"#,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    let report = run_fixture_copy(&root, &["-e", "panic", "-e", "allocation"]);
+    assert!(report.status.success(), "{}", report.stderr);
+    for effect in ["panic", "allocation"] {
+        let warning = report
+            .stderr
+            .lines()
+            .find(|line| {
+                line.starts_with("warning: [") && line.contains(&format!("{effect} effect"))
+            })
+            .unwrap_or_else(|| panic!("{}", report.stderr));
+        let id = &trace_ids(warning)[0];
+        let explained = run_fixture_copy(&root, &["--explain", id]);
+        assert!(explained.status.success(), "{}", explained.stderr);
+        assert!(explained.stderr.contains(warning), "{}", explained.stderr);
+        assert!(
+            explained.stderr.contains("execution path"),
+            "{}",
+            explained.stderr
+        );
+    }
+}
+
 #[test]
 fn converging_obligation_expands_each_diamond_edge_once() {
     let temp = tempfile::tempdir().unwrap();

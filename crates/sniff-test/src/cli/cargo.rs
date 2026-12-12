@@ -147,6 +147,9 @@ fn replay_explanation(
     let Some((unit, target)) = ExplainUnit::find(index_dir, trace_id) else {
         return Ok(None);
     };
+    if unit.manifest_path() != args.manifest_path() {
+        return Ok(None);
+    }
     let out_dir = index_dir.join("replay");
     std::fs::create_dir_all(&out_dir)
         .with_context(|| format!("failed to create {}", out_dir.display()))?;

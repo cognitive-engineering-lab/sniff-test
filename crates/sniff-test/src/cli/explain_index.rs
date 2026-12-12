@@ -1,7 +1,15 @@
 //! What a normal run records about each workspace unit, so `--explain` can
 //! replay only the unit that reported a trace ID instead of the whole workspace.
 
-use std::collections::BTreeMap;
+use rustc_middle::ty::TyCtxt;
+use rustc_span::SourceFileHash;
+use sniff_test_core::analysis::{AnalyzedArtifact, dependency_inputs, local_source_ids};
+use sniff_test_core::artifact::{EffectKey, SourceFileId};
+use sniff_test_core::artifact_cache::RustcArtifactId;
+use sniff_test_core::config::SniffTestConfig;
+use sniff_test_core::report::ExplainRecord;
+use sniff_test_diagnostics::interpretation::ExplainSources;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,7 +18,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use super::args::{ExplainTarget, SniffTestArgs};
-use super::plugin::{SNIFF_TEST_ARGS_ENV, SNIFF_TEST_RUN_ID_ENV};
+use super::plugin::{SNIFF_TEST_ARGS_ENV, SNIFF_TEST_RUN_ID_ENV, rustc_version, stable_hash};
 
 const TOOL_STAMP: &str = env!("SNIFF_TEST_SOURCE_STAMP");
 
@@ -62,17 +70,40 @@ impl ExplainUnit {
         })
     }
 
+    pub(crate) fn manifest_path(&self) -> PathBuf {
+        self.args.manifest_path()
+    }
+
     /// Replace this unit's previous record. `key` identifies the unit across runs.
-    pub(crate) fn write(&self, dir: &Path, key: u64) -> Result<()> {
-        std::fs::create_dir_all(dir)
-            .with_context(|| format!("failed to create {}", dir.display()))?;
-        let path = dir.join(format!("{key:016x}.json"));
-        let temporary = dir.join(format!("{key:016x}.json.{}", std::process::id()));
-        let source = serde_json::to_string(self).context("failed to encode explain record")?;
-        std::fs::write(&temporary, source)
-            .with_context(|| format!("failed to write {}", temporary.display()))?;
-        std::fs::rename(&temporary, &path)
-            .with_context(|| format!("failed to write {}", path.display()))
+    pub(crate) fn write(
+        mut self,
+        dir: &Path,
+        key: u64,
+        bundle: Option<ExplainBundle>,
+    ) -> Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let index = dir.join(format!("{key:016x}.json"));
+        let path = index.with_extension("records");
+        // A digest ties the two atomic replacements together. A reader racing a
+        // writer can always fall back to focused replay on a mismatched pair.
+        self.args.explain_bundle = None;
+        let saved = if let Some(bundle) = bundle {
+            serde_json::to_vec(&bundle)
+                .map_err(anyhow::Error::from)
+                .and_then(|bytes| {
+                    replace(&path, &bytes)?;
+                    self.args.explain_bundle = Some((path, stable_hash(&bytes)));
+                    Ok(())
+                })
+        } else {
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+                _ => Ok(()),
+            }
+        };
+        // Keep focused replay available even if the optional bundle failed.
+        replace(&index, &serde_json::to_vec(&self)?)?;
+        saved
     }
 
     /// The most recently recorded unit that reported `id` with this tool build.
@@ -116,6 +147,129 @@ impl ExplainUnit {
                 serde_json::to_string(&args).context("failed to encode driver arguments")?,
             );
         Ok(command)
+    }
+}
+
+fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
+    let temporary = path.with_added_extension(std::process::id().to_string());
+    let result = std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result.with_context(|| format!("failed to write {}", path.display()))
+}
+
+const RECORD_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ExplainBundle {
+    version: u32,
+    compiler: String,
+    config: Vec<Option<u64>>,
+    local: BTreeSet<SourceFileId>,
+    dependencies: BTreeSet<RustcArtifactId>,
+    // rustc represents non-UTF8 include_bytes! inputs as empty source files.
+    // Keep their actual fingerprint and distinguish unavailable paths.
+    disk_hashes: BTreeMap<SourceFileId, Option<u64>>,
+    pub(crate) sources: ExplainSources,
+    pub(crate) records: BTreeMap<EffectKey, ExplainRecord>,
+}
+
+fn config_stamp(
+    args: &SniffTestArgs,
+    config: &SniffTestConfig,
+) -> std::io::Result<Vec<Option<u64>>> {
+    std::iter::once(&args.manifest_path())
+        .chain(config.contracts.resolved_override_files())
+        .map(|path| match std::fs::read(path) {
+            Ok(bytes) => Ok(Some(stable_hash(&bytes))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        })
+        .collect()
+}
+
+impl ExplainBundle {
+    pub(crate) fn capture(
+        args: &SniffTestArgs,
+        config: &SniffTestConfig,
+        analysis: &AnalyzedArtifact,
+        mut records: BTreeMap<EffectKey, ExplainRecord>,
+    ) -> Option<Self> {
+        records.retain(|_, record| !record.is_empty());
+        if records.is_empty() {
+            return None;
+        }
+        let sources = ExplainSources::capture(analysis, &records);
+        let mut disk_hashes = BTreeMap::new();
+        for file in sources.files() {
+            if !Path::new(&file.filename).is_file() {
+                disk_hashes.insert(file.id.clone(), None);
+            } else if file.byte_len == 0 {
+                disk_hashes.insert(
+                    file.id.clone(),
+                    Some(stable_hash(&std::fs::read(&file.filename).ok()?)),
+                );
+            }
+        }
+        Some(Self {
+            version: RECORD_VERSION,
+            compiler: analysis.rustc_version.clone(),
+            config: config_stamp(args, config).ok()?,
+            local: analysis.local_sources.iter().cloned().collect(),
+            dependencies: analysis.dependencies.direct_dependency_ids().collect(),
+            disk_hashes,
+            sources,
+            records,
+        })
+    }
+
+    pub(crate) fn load(
+        tcx: TyCtxt<'_>,
+        args: &SniffTestArgs,
+        config: &SniffTestConfig,
+    ) -> Option<Self> {
+        let (path, digest) = args.explain_bundle.as_ref()?;
+        let bytes = std::fs::read(path).ok()?;
+        if stable_hash(&bytes) != *digest {
+            return None;
+        }
+        let bundle: Self = serde_json::from_slice(&bytes).ok()?;
+        if bundle.version != RECORD_VERSION
+            || bundle.compiler != rustc_version()
+            || bundle.config != config_stamp(args, config).ok()?
+            || bundle.local != local_source_ids(tcx).into_iter().collect()
+            || bundle.dependencies != dependency_inputs(tcx).ok()?.into_iter().collect()
+        {
+            return None;
+        }
+        Some(bundle)
+    }
+
+    /// A dependency source edit requires Cargo to refresh the dependency.
+    /// Replaying the unit with its previous externs could reuse stale facts.
+    pub(crate) fn sources_current(&self) -> bool {
+        // rustc crate hashes omit comments, including justification markers.
+        self.sources.files().iter().all(|source| {
+            let path = Path::new(&source.filename);
+            match self.disk_hashes.get(&source.id) {
+                Some(None) => !path.is_file(),
+                Some(Some(hash)) => {
+                    std::fs::read(path).is_ok_and(|bytes| stable_hash(&bytes) == *hash)
+                }
+                None => {
+                    let Some((algorithm, _)) = source.content_hash.split_once('=') else {
+                        return false;
+                    };
+                    let Ok(kind) = algorithm.parse() else {
+                        return false;
+                    };
+                    std::fs::File::open(path)
+                        .and_then(|file| SourceFileHash::new(kind, file))
+                        .is_ok_and(|hash| hash.to_string() == source.content_hash)
+                }
+            }
+        })
     }
 }
 

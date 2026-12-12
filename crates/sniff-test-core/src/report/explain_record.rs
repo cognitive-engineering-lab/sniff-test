@@ -1,14 +1,18 @@
 //! What an analysis keeps of one effect's trace so `--explain` can list every
-//! execution path of a traced finding: the trace nodes behind each finding,
-//! with call steps already rendered.
+//! execution path of a traced finding later without tracing again.
+//!
+//! Graph and trace IDs are numbered per run, so a record keeps call steps
+//! already rendered and numbers its nodes itself.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
+use serde::{Deserialize, Serialize};
 
 use crate::artifact::ArtifactFacts;
 use crate::compiler::invocations::InvocationGraph;
+use crate::effects::EffectMetadata;
 use crate::effects::concrete::ConcreteEffect;
 use crate::effects::obligation::{TrackedEffect, TrackedOrigin};
 use crate::report_model::{
@@ -20,7 +24,7 @@ use crate::trace::{EffectTrace, PropagatedSite, TraceNodeId};
 use super::{SiteRenderer, concrete_origin_sites};
 
 /// Every traced finding of one effect with the trace nodes behind it.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExplainRecord {
     sites: Vec<RecordedSite>,
     nodes: Vec<RecordedNode>,
@@ -29,7 +33,7 @@ pub struct ExplainRecord {
 
 /// A call or operation, preceded by the macro invocation that presents it
 /// when that is a different site.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RecordedSite {
     sink: Option<Arc<InterpretedSite>>,
     source: Arc<InterpretedSite>,
@@ -38,15 +42,15 @@ struct RecordedSite {
 /// A trace node: its function, compared only for equality, its first arrival,
 /// and the arrivals merged into it. A node without a first arrival seeds its
 /// origin.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RecordedNode(u32, Option<Arrival>, Vec<Arrival>);
 
 /// The node an arrival comes from, one hop closer to the origin, and the
 /// rendered call it crosses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Arrival(u32, Option<u32>);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RecordedTrace {
     root: InterpretationRoot,
     finding: InterpretedFinding,
@@ -54,15 +58,38 @@ struct RecordedTrace {
 }
 
 /// A root arrival with the finding's trace ID, and the site its paths end at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct RecordedEnd(u32, Option<u32>);
 
 impl ExplainRecord {
-    /// The finding with trace ID `id` and every execution path behind it.
+    /// Function declarations used to label roots and describe callee contracts.
+    pub fn declarations(&self) -> impl Iterator<Item = crate::artifact::FunctionId> + '_ {
+        self.traces.values().flat_map(|trace| {
+            std::iter::once(trace.root.function).chain(
+                trace
+                    .finding
+                    .callee
+                    .as_ref()
+                    .and_then(|callee| callee.function),
+            )
+        })
+    }
+
     #[must_use]
-    pub fn explain(&self, id: TraceId) -> Option<RootInterpretation> {
+    pub fn is_empty(&self) -> bool {
+        self.traces.is_empty()
+    }
+
+    /// The finding with trace ID `id` and every execution path behind it,
+    /// bound to `effect`.
+    #[must_use]
+    pub fn explain(&self, id: TraceId, effect: &EffectMetadata) -> Option<RootInterpretation> {
         let trace = self.traces.get(&id)?;
         let mut finding = trace.finding.clone();
+        if finding.effect.key != effect.key {
+            return None;
+        }
+        finding.effect = effect.clone();
         finding.paths = trace
             .ends
             .iter()

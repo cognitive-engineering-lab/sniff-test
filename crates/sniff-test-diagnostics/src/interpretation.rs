@@ -1,5 +1,7 @@
 //! Adapts effect-trace results to diagnostics and JSON findings.
 
+use serde::{Deserialize, Serialize};
+use sniff_test_core::analysis::AnalyzedArtifact;
 use sniff_test_core::error::AnalysisError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -8,10 +10,10 @@ use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{BytePos, Span};
 use sniff_test_core::artifact::{
-    ArtifactFacts, CallKindFact, ContractRequirementFact, EffectKey, FunctionFact, FunctionId,
-    SourceFileFact, SourceRangeFact, StableDefPathHash, StableInstanceHash,
+    CallKindFact, ContractRequirementFact, EffectKey, FunctionId, SourceFileFact, SourceRangeFact,
+    StableDefPathHash, StableInstanceHash,
 };
-use sniff_test_core::artifact_cache::ArtifactScope;
+use sniff_test_core::artifact_cache::{ArtifactInfo, ArtifactScope};
 use sniff_test_core::compiler::source::{CachedSourceMap, stable_source_file_id};
 use sniff_test_core::config::{EffectDocMatching, SniffTestConfig};
 use sniff_test_core::effects::{Effect, EffectMetadata};
@@ -25,7 +27,6 @@ use sniff_test_core::report_model::{
 };
 use sniff_test_core::report_roots::ReportRoot;
 use sniff_test_core::source_overrides::{ContractSourceArtifact, resolve_source_overrides};
-use sniff_test_core::workspace::ArtifactAnalysisGraph;
 
 use super::findings::{
     DiagnosticMessage, Finding, FindingDiagnostic, FindingKind, FindingOwner, OwnerScope,
@@ -45,9 +46,7 @@ use super::report::render_span;
 /// Returns an error if workspace facts cannot be traced or interpreted.
 pub fn interpret_workspace<'tcx>(
     tcx: TyCtxt<'tcx>,
-    local: &ArtifactFacts,
-    local_stable_crate_id: u64,
-    dependencies: &ArtifactAnalysisGraph,
+    analysis: &AnalyzedArtifact,
     metadata_loader: &dyn rustc_metadata::creader::MetadataLoader,
     report_roots: &[ReportRoot<'tcx>],
     config: &SniffTestConfig,
@@ -56,6 +55,9 @@ pub fn interpret_workspace<'tcx>(
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
 ) -> Result<WorkspaceInterpretation, AnalysisError> {
+    let local = &analysis.facts;
+    let local_stable_crate_id = analysis.local_stable_crate_id;
+    let dependencies = &analysis.dependencies;
     let roots = report_roots
         .iter()
         .copied()
@@ -100,7 +102,7 @@ pub fn interpret_workspace<'tcx>(
             .map(|effect| effect.metadata().clone())
             .collect::<Vec<_>>(),
     )?;
-    let sources = SourceResolver::new(tcx, local, local_stable_crate_id, dependencies);
+    let sources = SourceResolver::new(tcx, SourceFacts::Live(analysis));
 
     // Ask rustc which real files belong to this compilation. A #[path] module
     // may be outside the package directory and still be editable local source.
@@ -137,24 +139,100 @@ pub struct WorkspaceInterpretation {
     pub explanations: BTreeMap<EffectKey, ExplainRecord>,
 }
 
-/// The finding with trace ID `id` in `record`, with a note per step of every
-/// execution path behind it. `None` when `record` has no such finding.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "rustc context and the unit's facts accompany the explained record"
-)]
+/// The source data used by the renderer, without MIR, calls, or effect facts.
+#[derive(Serialize, Deserialize)]
+pub struct ExplainSources {
+    files: Vec<SourceFileFact>,
+    declarations: Vec<Declaration>,
+    owners: BTreeMap<u64, ArtifactInfo>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Declaration {
+    function: FunctionId,
+    range: SourceRangeFact,
+    exported: bool,
+}
+
+impl ExplainSources {
+    #[must_use]
+    pub fn capture(
+        analysis: &AnalyzedArtifact,
+        records: &BTreeMap<EffectKey, ExplainRecord>,
+    ) -> Self {
+        let declarations = records
+            .values()
+            .flat_map(ExplainRecord::declarations)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|function| {
+                let (range, exported) = declaration(analysis, function)?;
+                Some(Declaration {
+                    function,
+                    range: range.clone(),
+                    exported,
+                })
+            })
+            .collect();
+        // Keep the source inventory for freshness checks too. A justification
+        // can affect a trace even if its file is absent from the rendered path.
+        let mut files = BTreeMap::new();
+        let mut owners = BTreeMap::new();
+        for artifact in analysis.dependencies.artifacts() {
+            owners.insert(
+                artifact.artifact.id.stable_crate_id,
+                artifact.artifact.clone(),
+            );
+            for file in &artifact.facts.source_files {
+                files.entry(&file.id).or_insert(file);
+            }
+        }
+        for file in &analysis.facts.source_files {
+            files.insert(&file.id, file);
+        }
+        Self {
+            files: files.into_values().cloned().collect(),
+            declarations,
+            owners,
+        }
+    }
+
+    #[must_use]
+    pub fn files(&self) -> &[SourceFileFact] {
+        &self.files
+    }
+}
+
+fn declaration(
+    analysis: &AnalyzedArtifact,
+    function: FunctionId,
+) -> Option<(&SourceRangeFact, bool)> {
+    let body = analysis.facts.function_body(function).or_else(|| {
+        analysis
+            .dependencies
+            .artifacts()
+            .find_map(|artifact| artifact.facts.defining_function_body(function))
+    })?;
+    Some((body.source_range.as_ref()?, body.attributes.is_exported))
+}
+
+pub enum SourceFacts<'a> {
+    Live(&'a AnalyzedArtifact),
+    Saved(&'a ExplainSources),
+}
+
+/// Render one live or saved trace through the same diagnostic adapter.
 #[must_use]
 pub fn explain_finding(
     tcx: TyCtxt<'_>,
-    local: &ArtifactFacts,
-    local_stable_crate_id: u64,
-    dependencies: &ArtifactAnalysisGraph,
+    facts: SourceFacts<'_>,
     record: &ExplainRecord,
     id: TraceId,
+    effect: &EffectMetadata,
     effect_doc_matching: EffectDocMatching,
 ) -> Option<Vec<Finding>> {
-    let explained = record.explain(id)?;
-    let sources = SourceResolver::new(tcx, local, local_stable_crate_id, dependencies);
+    let explained = record.explain(id, effect)?;
+    let sources = SourceResolver::new(tcx, facts);
     Some(adapt_result(&sources, vec![explained], effect_doc_matching))
 }
 
@@ -772,8 +850,8 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
         if let Some(span) = self.sources.function_span(self.root.function) {
             let label = if self
                 .sources
-                .function_body(self.root.function)
-                .is_some_and(|body| body.attributes.is_exported)
+                .declaration(self.root.function)
+                .is_some_and(|(_, exported)| exported)
             {
                 "this is a public item"
             } else {
@@ -1702,39 +1780,33 @@ fn render_requirement(requirement: &ContractRequirementFact) -> String {
 struct SourceResolver<'tcx, 'analysis> {
     tcx: TyCtxt<'tcx>,
     cache: CachedSourceMap<'tcx>,
-    local: &'analysis ArtifactFacts,
-    local_stable_crate_id: u64,
-    dependencies: &'analysis ArtifactAnalysisGraph,
+    facts: SourceFacts<'analysis>,
 }
 
 impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
-    fn new(
-        tcx: TyCtxt<'tcx>,
-        local: &'analysis ArtifactFacts,
-        local_stable_crate_id: u64,
-        dependencies: &'analysis ArtifactAnalysisGraph,
-    ) -> Self {
+    fn new(tcx: TyCtxt<'tcx>, facts: SourceFacts<'analysis>) -> Self {
         Self {
             tcx,
             cache: CachedSourceMap::new(tcx.sess.source_map()),
-            local,
-            local_stable_crate_id,
-            dependencies,
+            facts,
         }
     }
 
     fn owner(&self, function: FunctionId) -> FindingOwner {
         let stable_crate_id = function.def_path_hash.stable_crate_id();
-        if stable_crate_id == self.local_stable_crate_id {
+        if stable_crate_id == self.tcx.stable_crate_id(LOCAL_CRATE).as_u64() {
             return FindingOwner {
                 scope: OwnerScope::Workspace,
                 crate_name: Some(self.tcx.crate_name(LOCAL_CRATE).to_string()),
             };
         }
-        if let Some(artifact) = self
-            .dependencies
-            .artifact_info_by_stable_crate_id(stable_crate_id)
-        {
+        let artifact = match self.facts {
+            SourceFacts::Live(analysis) => analysis
+                .dependencies
+                .artifact_info_by_stable_crate_id(stable_crate_id),
+            SourceFacts::Saved(saved) => saved.owners.get(&stable_crate_id),
+        };
+        if let Some(artifact) = artifact {
             let scope = match artifact.scope {
                 ArtifactScope::Workspace => OwnerScope::Workspace,
                 ArtifactScope::Dependency => OwnerScope::Dependency,
@@ -1769,17 +1841,23 @@ impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
         }
     }
 
-    fn function_body(&self, function: FunctionId) -> Option<&FunctionFact> {
-        self.local.function_body(function).or_else(|| {
-            self.dependencies
-                .artifacts()
-                .find_map(|artifact| artifact.facts.defining_function_body(function))
-        })
+    fn declaration(&self, function: FunctionId) -> Option<(&SourceRangeFact, bool)> {
+        match self.facts {
+            SourceFacts::Live(analysis) => declaration(analysis, function),
+            SourceFacts::Saved(saved) => {
+                let i = saved
+                    .declarations
+                    .binary_search_by_key(&function, |d| d.function)
+                    .ok()?;
+                let body = &saved.declarations[i];
+                Some((&body.range, body.exported))
+            }
+        }
     }
 
     fn function_span(&self, function: FunctionId) -> Option<Span> {
-        self.function_body(function)
-            .and_then(|body| self.resolve(body.source_range.as_ref()).0)
+        let (range, _) = self.declaration(function)?;
+        self.resolve(Some(range)).0
     }
 
     fn resolve(&self, range: Option<&SourceRangeFact>) -> (Option<Span>, Option<String>) {
@@ -1802,15 +1880,20 @@ impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
     }
 
     fn source_file(&self, range: &SourceRangeFact) -> Option<&SourceFileFact> {
-        self.local
-            .source_files
+        let files = match self.facts {
+            SourceFacts::Live(analysis) => &analysis.facts.source_files,
+            SourceFacts::Saved(saved) => &saved.files,
+        };
+        files
             .binary_search_by(|source| source.id.cmp(&range.file))
             .ok()
-            .map(|index| &self.local.source_files[index])
-            .or_else(|| {
-                self.dependencies
+            .map(|index| &files[index])
+            .or_else(|| match self.facts {
+                SourceFacts::Live(analysis) => analysis
+                    .dependencies
                     .source_file(&range.file)
-                    .map(|(_, source)| source)
+                    .map(|(_, source)| source),
+                SourceFacts::Saved(_) => None,
             })
     }
 }
