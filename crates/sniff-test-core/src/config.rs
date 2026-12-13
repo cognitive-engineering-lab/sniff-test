@@ -470,6 +470,11 @@ pub struct EffectConfig {
 }
 
 impl EffectConfig {
+    pub(crate) fn trusts_path(&self, path: &str) -> bool {
+        self.trusted_boundary_namespaces.best_match(path).is_some()
+            || self.ignored_namespaces.best_match(path).is_some()
+    }
+
     #[must_use]
     pub fn builder() -> EffectConfigBuilder {
         EffectConfigBuilder::default()

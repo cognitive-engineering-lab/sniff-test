@@ -1,4 +1,5 @@
 [panic]
+ignored-namespaces = ["trusted_boundaries::ignored_doc_helper"]
 trusted-boundary-namespaces = [
     "trusted_boundaries::trusted_comment_wrapper",
     "trusted_boundaries::trusted_helper",

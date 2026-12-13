@@ -5,21 +5,20 @@ use std::collections::BTreeSet;
 
 use crate::trace::{EffectSeed, FunctionId, InvocationId};
 
+use super::Effect;
+#[cfg(test)]
 use super::boundaries::EffectBoundaries;
+use super::obligation::{ObligationTracker, TrackedState};
+use super::provenance::EvidenceContext;
 use super::source_filter::{EffectSourceFilter, SourceFilterContext};
 use crate::annotations::{AnnotationIndex, AnnotationTarget};
+#[cfg(test)]
+use crate::artifact::DefinitionNamespaceIndex;
 use crate::artifact::{
     ArtifactFacts, CallFact, EffectFact, EffectId, EffectKey, FunctionId as StableFunctionId,
     MacroExpansionFact, same_macro_provenance,
 };
 use crate::compiler::invocations::InvocationGraph;
-use crate::path_patterns::PathPatterns;
-
-use super::Effect;
-use super::obligation::{ObligationTracker, TrackedState};
-use super::provenance::EvidenceContext;
-#[cfg(test)]
-use crate::artifact::DefinitionNamespaceIndex;
 use crate::config::EffectConfig;
 
 /// Stable location of one compiler-discovered effect source.
@@ -55,7 +54,7 @@ impl ConcreteEffectSeed {
 /// policy before constructing a domain's concrete effect tracker.
 struct ConcreteSeedCollector<'a, 'policy> {
     graph: &'a InvocationGraph,
-    ignored_macro_paths: &'policy PathPatterns,
+    config: &'policy EffectConfig,
     seeds: Vec<ConcreteEffectSeed>,
     macro_ignored_sources: BTreeSet<ConcreteSource>,
     invocation_sources: BTreeSet<InvocationId>,
@@ -65,7 +64,7 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
     fn new(graph: &'a InvocationGraph, config: &'policy EffectConfig) -> Self {
         Self {
             graph,
-            ignored_macro_paths: &config.ignored_namespaces,
+            config,
             seeds: Vec::new(),
             macro_ignored_sources: BTreeSet::new(),
             invocation_sources: BTreeSet::new(),
@@ -102,11 +101,10 @@ impl<'a, 'policy> ConcreteSeedCollector<'a, 'policy> {
         owner: FunctionId,
         macro_expansions: &[MacroExpansionFact],
     ) {
-        if macro_expansions.iter().any(|frame| {
-            self.ignored_macro_paths
-                .best_match(&frame.display_path)
-                .is_some()
-        }) {
+        if macro_expansions
+            .iter()
+            .any(|frame| self.config.trusts_path(&frame.display_path))
+        {
             self.macro_ignored_sources.insert(source);
         }
         self.seeds.push(ConcreteEffectSeed::new(source, owner));
@@ -134,8 +132,7 @@ pub fn probe_concrete_effect<'annotations>(
     domain: &dyn Effect,
 ) -> Result<(ConcreteEffect<'annotations>, EffectBoundaries), AnalysisError> {
     let boundaries = EffectBoundaries::resolve(artifact, graph, namespaces, domain.config());
-    let sources =
-        probe_concrete_effect_with_filter(artifact, graph, annotations, &boundaries, domain, None)?;
+    let sources = probe_concrete_effect_with_filter(artifact, graph, annotations, domain, None)?;
     Ok((sources, boundaries))
 }
 
@@ -143,7 +140,6 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
     artifact: &ArtifactFacts,
     graph: &'annotations InvocationGraph,
     annotations: &'annotations AnnotationIndex,
-    boundaries: &EffectBoundaries,
     domain: &dyn Effect,
     source_filter: Option<(&EffectSourceFilter<'_>, &SourceFilterContext<'_>)>,
 ) -> Result<ConcreteEffect<'annotations>, AnalysisError> {
@@ -156,9 +152,6 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
                 body.function
             ))
         })?;
-        if boundaries.is_ignored_function(owner) {
-            continue;
-        }
         if source_filter.is_some_and(|(filter, context)| !filter.allows(body.function, context)) {
             continue;
         }

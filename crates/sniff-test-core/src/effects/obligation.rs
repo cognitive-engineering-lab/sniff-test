@@ -211,13 +211,13 @@ impl<'annotations> ObligationTracker<'annotations> {
             .collect::<BTreeMap<_, _>>();
         for function in graph.contract_visible_functions() {
             for (effect, boundaries) in &mut boundary_contracts {
-                if policies[effect].is_ignored_function(function) {
+                if policies[effect].ignores_contract(function) {
                     continue;
                 }
                 if let Some(annotation) = annotations.effective_contract(graph, function, effect) {
                     if graph
                         .function_aliases(annotation.owner())
-                        .any(|owner| policies[effect].is_ignored_function(owner))
+                        .any(|owner| policies[effect].ignores_contract(owner))
                     {
                         continue;
                     }

@@ -196,7 +196,6 @@ pub fn trace_selected_workspace(
                 artifact,
                 &graph,
                 &annotations,
-                &boundaries,
                 domain,
                 Some((&source_filter, &source_context)),
             )?;
@@ -1146,7 +1145,7 @@ fn justified_undocumented_invocation_findings(
                 graph,
                 root_function,
                 justified,
-                |function, path| policy.is_opaque_on_path(graph, function, path),
+                |function, path| policy.is_trusted_on_path(graph, function, path),
                 &RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
                 |candidate| policy.is_ignored_invocation(candidate),
                 renderer,
@@ -1165,7 +1164,7 @@ fn justified_undocumented_invocation_findings(
             root_function,
             owner,
             attribution.seed(graph, owner),
-            |function, provenance| policy.is_opaque_on_path(graph, function, provenance),
+            |function, provenance| policy.is_trusted_on_path(graph, function, provenance),
             &attribution,
             |candidate| policy.is_ignored_invocation(candidate),
             renderer,
@@ -1253,9 +1252,6 @@ fn unresolved_call_target_findings(
             let Some(body) = artifact.function_body(owner) else {
                 return Vec::new();
             };
-            if policy.is_ignored_definition(owner) {
-                return Vec::new();
-            }
             let attribution =
                 RouteAttribution::Coverage(|function| policy.is_trusted_coverage_body(function));
             let base_routes = audited_routes(
@@ -1264,7 +1260,9 @@ fn unresolved_call_target_findings(
                 root_function,
                 caller,
                 attribution.seed(graph, caller),
-                |function, path: &EffectProvenance| policy.is_opaque_on_path(graph, function, path),
+                |function, path: &EffectProvenance| {
+                    policy.is_trusted_on_path(graph, function, path)
+                },
                 &attribution,
                 |invocation| policy.is_ignored_invocation(invocation),
                 renderer,
@@ -1369,8 +1367,7 @@ fn unresolved_source_is_covered(
         return true;
     }
 
-    policy.is_ignored_definition(declaration.function)
-        || policy.is_trusted_definition(declaration.function)
+    policy.is_trusted_definition(declaration.function)
 }
 
 fn invocation_surface(edge: &crate::artifact::CallFact) -> Option<&FunctionTargetFact> {

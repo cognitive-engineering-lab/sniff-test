@@ -402,7 +402,7 @@ fn marker_route(
                     root_function,
                     endpoint,
                     |function, path: &EffectProvenance| {
-                        policy.is_opaque_on_path(graph, function, path)
+                        policy.is_trusted_on_path(graph, function, path)
                     },
                     &RouteAttribution::Definition(|function| policy.is_trusted_function(function)),
                     |invocation| policy.is_ignored_invocation(invocation),
@@ -426,7 +426,7 @@ fn marker_route(
                 MarkerTraversalPolicy {
                     provenance: effect_trace.node(*node)?.state().provenance().clone(),
                     is_opaque: |function, path: &EffectProvenance| {
-                        policy.is_opaque_on_path(graph, function, path)
+                        policy.is_trusted_on_path(graph, function, path)
                     },
                     is_trusted_definition: |function| policy.is_trusted_function(function),
                     is_ignored_invocation: |candidate| policy.is_ignored_invocation(candidate),

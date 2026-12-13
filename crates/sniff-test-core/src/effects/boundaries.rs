@@ -10,13 +10,10 @@ use std::collections::BTreeSet;
 
 #[derive(Default)]
 pub struct EffectBoundaries {
-    // Coverage also queries declarations and missing bodies, including definitions
-    // matching both namespace lists. Keep those matches independent.
     trusted_definitions: BTreeSet<StableDefPathHash>,
-    ignored_definitions: BTreeSet<StableDefPathHash>,
     trusted_contexts: BTreeSet<u64>,
     trusted_functions: BTreeSet<FunctionId>,
-    ignored_functions: BTreeSet<FunctionId>,
+    ignored_contracts: BTreeSet<FunctionId>,
     trusted_coverage_bodies: BTreeSet<FunctionId>,
     ignored_invocations: BTreeSet<InvocationId>,
 }
@@ -32,31 +29,30 @@ impl EffectBoundaries {
         let mut ignored_definitions = BTreeSet::new();
         let mut trusted_contexts = BTreeSet::new();
         for (definition, candidates) in namespaces.iter() {
-            if config
+            // Ignoring a namespace adds contract suppression to ordinary trust.
+            let ignored = config
                 .ignored_namespaces
                 .best_candidates_match(candidates)
-                .is_some()
-            {
+                .is_some();
+            if ignored {
                 ignored_definitions.insert(*definition);
             }
-            if config
-                .trusted_boundary_namespaces
-                .best_candidates_match(candidates)
-                .is_some()
+            if ignored
+                || config
+                    .trusted_boundary_namespaces
+                    .best_candidates_match(candidates)
+                    .is_some()
             {
                 trusted_definitions.insert(*definition);
-                if candidates.iter().any(|path| {
-                    !path.contains("::")
-                        && config
-                            .trusted_boundary_namespaces
-                            .best_match(path)
-                            .is_some()
-                }) {
+                if candidates
+                    .iter()
+                    .any(|path| !path.contains("::") && config.trusts_path(path))
+                {
                     trusted_contexts.insert(definition.stable_crate_id());
                 }
             }
         }
-        let mut ignored_functions = BTreeSet::new();
+        let mut ignored_contracts = BTreeSet::new();
         let mut trusted_functions = BTreeSet::new();
         let ignored_invocations = graph
             .invocations()
@@ -64,19 +60,14 @@ impl EffectBoundaries {
                 invocation.is_suppressed_by_compiler_context()
                     || invocation.provenance().shim.is_some_and(|shim| {
                         let definition = graph.stable_function(shim).def_path_hash;
-                        ignored_definitions.contains(&definition)
-                            || (trusted_definitions.contains(&definition)
-                                && EffectProvenance::new(graph, shim).allows(
-                                    graph,
-                                    EvidenceContext::TrustedBoundary { function: shim },
-                                ))
+                        trusted_definitions.contains(&definition)
+                            && EffectProvenance::new(graph, shim)
+                                .allows(graph, EvidenceContext::TrustedBoundary { function: shim })
                     })
-                    || invocation.macro_provenance().iter().any(|frame| {
-                        config
-                            .ignored_namespaces
-                            .best_match(&frame.display_path)
-                            .is_some()
-                    })
+                    || invocation
+                        .macro_provenance()
+                        .iter()
+                        .any(|frame| config.trusts_path(&frame.display_path))
             })
             .map(crate::compiler::invocations::Invocation::id)
             .collect();
@@ -91,15 +82,16 @@ impl EffectBoundaries {
             .flatten()
             {
                 if ignored_definitions.contains(&definition.def_path_hash) {
-                    ignored_functions.extend(graph.function_aliases(definition));
+                    ignored_contracts.extend(graph.function_aliases(definition));
                 }
             }
         }
         for body in graph.included_body_facts(artifact) {
             let definition = &body.function.def_path_hash;
             if ignored_definitions.contains(definition) {
-                ignored_functions.extend(graph.function_aliases(body.function));
-            } else if trusted_definitions.contains(definition) {
+                ignored_contracts.extend(graph.function_aliases(body.function));
+            }
+            if trusted_definitions.contains(definition) {
                 trusted_functions.extend(graph.function_aliases(body.function));
             }
         }
@@ -116,17 +108,12 @@ impl EffectBoundaries {
             .collect();
         Self {
             trusted_definitions,
-            ignored_definitions,
             trusted_contexts,
             trusted_functions,
-            ignored_functions,
+            ignored_contracts,
             trusted_coverage_bodies,
             ignored_invocations,
         }
-    }
-
-    pub(crate) fn is_ignored_definition(&self, definition: StableFunctionId) -> bool {
-        self.ignored_definitions.contains(&definition.def_path_hash)
     }
 
     pub(crate) fn is_trusted_definition(&self, definition: StableFunctionId) -> bool {
@@ -158,18 +145,8 @@ impl EffectBoundaries {
     }
 
     #[must_use]
-    pub fn is_opaque_on_path(
-        &self,
-        graph: &InvocationGraph,
-        function: FunctionId,
-        path: &EffectProvenance,
-    ) -> bool {
-        self.is_ignored_function(function) || self.is_trusted_on_path(graph, function, path)
-    }
-
-    #[must_use]
-    pub fn is_ignored_function(&self, function: FunctionId) -> bool {
-        self.ignored_functions.contains(&function)
+    pub(crate) fn ignores_contract(&self, function: FunctionId) -> bool {
+        self.ignored_contracts.contains(&function)
     }
 
     #[must_use]

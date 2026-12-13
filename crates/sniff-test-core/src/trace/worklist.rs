@@ -293,9 +293,6 @@ impl Tracer<'_, '_, '_, '_> {
         {
             return Some(TrackedTermination::ContractBoundary);
         }
-        if self.tracked.boundaries().is_ignored_function(function) {
-            return Some(TrackedTermination::IgnoredBoundary);
-        }
         self.tracked
             .boundaries()
             .is_trusted_on_path(self.graph, function, state.provenance())

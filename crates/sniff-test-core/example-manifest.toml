@@ -41,14 +41,12 @@ undocumented-effect-invocation = "warn"
 override-files = []
 
 [panic]
-# When a particular function is part of the trusted namespace,
-# all the effects (module effect tunneling) that reach it will be ignored 
-# and stopped from further propagation through the function call site.  
+# Trusted functions suppress their own effects. Effects from callbacks supplied
+# by downstream crates can still propagate through them to their callers.
 trusted-boundary-namespaces = ["core", "alloc", "std"]
 
-# Similar to trusted-boundary-namespace,
-# besides effects that reach the ignored function, existing documented obligation 
-# of the ignored function will also be ignored at the call site.
+# Ignored functions use the same propagation rules and also suppress
+# documented obligations at the call site.
 ignored-namespaces = [
     # Rust's unsafe-precondition checks are not caller-visible panic behavior.
     "core::ub_checks::assert_unsafe_precondition",

@@ -89,3 +89,13 @@ pub fn trusted_unresolved_wrapper(callback: fn()) {
 pub fn untrusted_unresolved_wrapper(callback: fn()) {
     callback();
 }
+
+pub fn ignored_with_docs(flag: bool) {
+    ignored_doc_helper(flag);
+}
+
+/// # Panics
+/// Panics when `flag` is false.
+fn ignored_doc_helper(flag: bool) {
+    assert!(flag);
+}
