@@ -463,55 +463,6 @@ mod tests {
     }
 
     #[test]
-    fn source_override_selects_exact_version_and_definition_start_line() {
-        let selected = facts(
-            1,
-            "src/lib.rs",
-            "hash-a",
-            &[
-                ("sample::selected", 10, 12, 100, 140),
-                ("sample::adjacent", 11, 20, 200, 240),
-            ],
-        );
-        let other_version = facts(
-            2,
-            "src/lib.rs",
-            "hash-b",
-            &[("sample::selected", 10, 12, 100, 140)],
-        );
-        let configured = overrides(&[("sample", "1.0.0", "src/lib.rs:10:15", "# Panics")]);
-        let artifacts = [
-            ContractSourceArtifact::new(1, "sample", Some("1.0.0"), &selected),
-            ContractSourceArtifact::new(2, "sample", Some("2.0.0"), &other_version),
-        ];
-
-        let resolved =
-            resolve(&configured, &artifacts).expect("one exact source definition should resolve");
-
-        assert_eq!(resolved.len(), 1);
-        assert_eq!(
-            resolved
-                .get(&definition(1, 10))
-                .expect("selected definition")
-                .markdown(),
-            "# Panics"
-        );
-        assert!(!resolved.contains_key(&definition(1, 11)));
-        assert!(!resolved.contains_key(&definition(2, 10)));
-
-        for inactive in [
-            overrides(&[("absent", "1.0.0", "src/lib.rs:1:1", "# Panics")]),
-            overrides(&[("sample", "3.0.0", "src/lib.rs:1:1", "# Panics")]),
-        ] {
-            assert!(
-                resolve(&inactive, &artifacts)
-                    .expect("overrides for absent crate versions stay inactive")
-                    .is_empty()
-            );
-        }
-    }
-
-    #[test]
     fn equivalent_source_mirrors_receive_the_same_override() {
         let first = facts(
             1,
@@ -603,48 +554,33 @@ mod tests {
     }
 
     #[test]
-    fn source_override_rejects_zero_or_multiple_definition_matches() {
-        let source = facts(
+    fn distinct_definitions_sharing_a_source_location_are_ambiguous() {
+        let mut source = facts(
             1,
             "src/lib.rs",
             "hash-a",
             &[
                 ("sample::first", 10, 12, 100, 140),
-                ("sample::second", 11, 13, 150, 190),
+                ("sample::second", 11, 12, 100, 140),
             ],
         );
+        source.definitions[1].display_path = source.definitions[0].display_path.clone();
         let artifacts = [ContractSourceArtifact::new(
             1,
             "sample",
             Some("1.0.0"),
             &source,
         )];
+        let configured = overrides(&[("sample", "1.0.0", "src/lib.rs:12:12", "# Panics")]);
 
-        let missing = overrides(&[("sample", "1.0.0", "src/lib.rs:20:21", "# Panics")]);
-        let missing_error =
-            resolve(&missing, &artifacts).expect_err("stale line selection must fail closed");
-        assert!(missing_error.to_string().contains("matched no definition"));
-
-        let ambiguous = overrides(&[("sample", "1.0.0", "src/lib.rs:12:13", "# Panics")]);
-        let ambiguous_error = resolve(&ambiguous, &artifacts)
-            .expect_err("two definitions in one line window must fail closed");
-        assert!(ambiguous_error.to_string().contains("multiple definitions"));
-        assert!(ambiguous_error.to_string().contains("sample::first"));
-        assert!(ambiguous_error.to_string().contains("sample::second"));
-
-        let mut shared_source = source.clone();
-        let mut second = shared_source.definitions[0].clone();
-        second.definition = shared_source.definitions[1].definition;
-        shared_source.definitions[1] = second;
-        let shared_artifact =
-            ContractSourceArtifact::new(1, "sample", Some("1.0.0"), &shared_source);
-        let shared_error = resolve(&ambiguous, &[shared_artifact])
+        let error = resolve(&configured, &artifacts)
             .expect_err("distinct definitions sharing a source location are still ambiguous");
-        assert!(shared_error.to_string().contains("multiple definitions"));
+
+        assert!(error.to_string().contains("multiple definitions"));
     }
 
     #[test]
-    fn source_override_handles_inactive_paths_and_rejects_unknown_versions_and_overlaps() {
+    fn source_override_rejects_crates_without_a_package_version() {
         let source = facts(
             1,
             "src/lib.rs",
@@ -652,38 +588,11 @@ mod tests {
             &[("sample::selected", 10, 12, 100, 140)],
         );
         let versionless = [ContractSourceArtifact::new(1, "sample", None, &source)];
-        let one = overrides(&[("sample", "1.0.0", "src/lib.rs:12:12", "# Panics")]);
-        let version_error = resolve(&one, &versionless)
+        let configured = overrides(&[("sample", "1.0.0", "src/lib.rs:12:12", "# Panics")]);
+
+        let error = resolve(&configured, &versionless)
             .expect_err("an unknown matching crate version must fail closed");
-        assert!(
-            version_error
-                .to_string()
-                .contains("package version is unavailable")
-        );
 
-        let artifacts = [ContractSourceArtifact::new(
-            1,
-            "sample",
-            Some("1.0.0"),
-            &source,
-        )];
-        let missing_path = overrides(&[("sample", "1.0.0", "src/other.rs:1:2", "# Panics")]);
-        assert!(
-            resolve(&missing_path, &artifacts)
-                .expect("a source path absent from this artifact is inactive")
-                .is_empty()
-        );
-
-        let overlap = overrides(&[
-            ("sample", "1.0.0", "src/lib.rs:10:12", "# Panics"),
-            ("sample", "1.0.0", "src/lib.rs:12:15", "# Safety"),
-        ]);
-        let overlap_error = resolve(&overlap, &artifacts)
-            .expect_err("two source selectors cannot target one definition");
-        assert!(
-            overlap_error
-                .to_string()
-                .contains("overlapping source overrides")
-        );
+        assert!(error.to_string().contains("package version is unavailable"));
     }
 }

@@ -1,0 +1,2 @@
+[contracts]
+override-files = ["reject-ambiguous-overrides.toml"]

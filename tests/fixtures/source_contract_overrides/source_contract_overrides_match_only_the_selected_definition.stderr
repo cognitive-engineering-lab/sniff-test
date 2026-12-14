@@ -51,6 +51,23 @@ note: `dependency_panic` has documented `# Panics` obligation
    = help: if `caller` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `caller` may have panic effect
+  --> src/lib.rs:22:1
+   |
+22 | pub fn caller(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+26 |     source_contract_dependency_v2::dependency_panic(flag);
+   |     ----------------------------------------------------- this may have panic effect
+   |
+note: `dependency_panic` reaches panic effect operation here
+  --> dependency-v2/src/lib.rs:2:5
+   |
+ 2 |     assert!(flag, "dependency panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if `caller` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+warning: [TRACE-ID] function `caller` may have panic effect
  --> src/trait_api.rs:5:1
   |
 5 | pub fn caller<T: Operation>(value: &T) {
@@ -68,4 +85,4 @@ note: `execute` has documented `# Panics` obligation
   = help: if `caller` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `source-contract-overrides` (lib) generated 4 warnings
+warning: `source-contract-overrides` (lib) generated 5 warnings

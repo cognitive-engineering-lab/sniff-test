@@ -23,6 +23,7 @@ pub fn caller(flag: bool) {
     selected_panic(flag);
     adjacent_panic(flag);
     source_contract_dependency::dependency_panic(flag);
+    source_contract_dependency_v2::dependency_panic(flag);
 }
 
 pub mod trait_api;

@@ -2560,6 +2560,56 @@ fn stale_source_override_for_loaded_file_without_definitions_fails_closed() {
     );
 }
 
+/// Each `reject-*.toml` manifest in the fixture selects definitions in a way
+/// that must fail closed instead of silently picking one.
+#[test]
+fn source_overrides_reject_unmatched_ambiguous_and_overlapping_selectors() {
+    let temp = tempfile::tempdir().expect("temporary fixture directory");
+    let root = temp.path().join("source_contract_overrides");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/source_contract_overrides"),
+        &root,
+    )
+    .expect("copy source override fixture");
+    let _cargo_guard = lock_nested_cargo();
+    for (manifest, expected) in [
+        (
+            "reject-missing.toml",
+            &[
+                "source override `source_contract_overrides:0.1.0/src/lib.rs:15:16` matched no definition",
+            ][..],
+        ),
+        (
+            "reject-ambiguous.toml",
+            &[
+                "source override `source_contract_overrides:0.1.0/src/lib.rs:14:18` matched multiple definitions",
+                "`source_contract_overrides::adjacent_panic` at src/lib.rs:18",
+                "`source_contract_overrides::selected_panic` at src/lib.rs:14",
+            ][..],
+        ),
+        (
+            "reject-overlap.toml",
+            &[
+                "overlapping source overrides `source_contract_overrides:0.1.0/src/lib.rs:12:14` and `source_contract_overrides:0.1.0/src/lib.rs:14:16` both match `source_contract_overrides::selected_panic`",
+            ][..],
+        ),
+    ] {
+        let output = run_fixture_copy(&root, &["--manifest", manifest]);
+        assert!(
+            !output.status.success(),
+            "{manifest} must fail closed\nstderr:\n{}",
+            output.stderr
+        );
+        for message in expected {
+            assert!(
+                output.stderr.contains(message),
+                "{manifest} stderr is missing {message:?}:\n{}",
+                output.stderr
+            );
+        }
+    }
+}
+
 #[test]
 fn source_overrides_reject_stale_dependency_source_facts() {
     let temp = tempfile::tempdir().expect("temporary fixture directory");
@@ -2583,10 +2633,16 @@ fn source_overrides_reject_stale_dependency_source_facts() {
     };
     let _cargo_guard = lock_nested_cargo();
     assert_success(&analyze(), "initial source override analysis");
-    let cache = artifact_cache_for_crate(&cache_dir, "source_contract_dependency");
-    let mut document: serde_json::Value =
-        serde_json::from_slice(&fs::read(&cache).expect("read dependency facts"))
-            .expect("dependency cache JSON");
+    let (cache, mut document) = artifact_caches_for_crate(&cache_dir, "source_contract_dependency")
+        .into_iter()
+        .map(|cache| {
+            let document: serde_json::Value =
+                serde_json::from_slice(&fs::read(&cache).expect("read dependency facts"))
+                    .expect("dependency cache JSON");
+            (cache, document)
+        })
+        .find(|(_, document)| document["artifact"]["package-version"] == "1.2.3")
+        .expect("the overridden dependency version is cached");
     assert_eq!(
         artifact_marker_count(&document),
         0,

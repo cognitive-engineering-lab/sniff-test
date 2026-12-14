@@ -1,0 +1,4 @@
+# Two selectors whose windows both contain `selected_panic` (line 14).
+[overrides.crates."source_contract_overrides"."0.1.0"]
+"src/lib.rs:12:14" = "# Panics"
+"src/lib.rs:14:16" = "# Safety"

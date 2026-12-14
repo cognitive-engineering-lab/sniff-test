@@ -1,0 +1,2 @@
+[contracts]
+override-files = ["reject-overlap-overrides.toml"]

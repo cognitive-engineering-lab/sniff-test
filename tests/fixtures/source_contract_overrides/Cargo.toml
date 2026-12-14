@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 source-contract-dependency = { path = "dependency" }
+source-contract-dependency-v2 = { path = "dependency-v2", package = "source-contract-dependency" }
