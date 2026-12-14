@@ -9,7 +9,7 @@ serde = { version = "1", features = ["derive"] }
 strum = { version = "0.28", features = ["derive"] }
 
 [dev-dependencies]
-toml = "0.7"
+toml = "1.2"
 
 [package.metadata.rust-analyzer]
 rustc_private = true

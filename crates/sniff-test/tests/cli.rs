@@ -2053,7 +2053,7 @@ fn invalid_config_is_rendered_by_driver_boundary() {
         stderr.contains(&format!("{}:1:12", manifest.display())),
         "{stderr}"
     );
-    assert_eq!(stderr.matches("invalid array").count(), 1, "{stderr}");
+    assert_eq!(stderr.matches("unclosed array").count(), 1, "{stderr}");
     assert!(stderr.contains("expected `]`"), "{stderr}");
     assert!(
         !stderr.contains("cargo sniff-test init --force"),
