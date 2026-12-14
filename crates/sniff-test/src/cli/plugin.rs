@@ -589,7 +589,11 @@ mod tests {
             manifest_path: Some(PathBuf::from(&manifest)),
             ..SniffTestArgs::default()
         };
-        let config = SniffTestConfig::from_manifest_path(&manifest).expect("config should load");
+        let config = SniffTestConfig::load(
+            Some(&manifest),
+            sniff_test_effects::registered_effect_configs(),
+        )
+        .expect("config should load");
 
         assert_eq!(
             tracked_config_files_from_config(&args, &config),
@@ -605,8 +609,11 @@ mod tests {
             "##,
         )
         .expect("override should be updated");
-        let changed_policy =
-            SniffTestConfig::from_manifest_path(&manifest).expect("changed config should load");
+        let changed_policy = SniffTestConfig::load(
+            Some(&manifest),
+            sniff_test_effects::registered_effect_configs(),
+        )
+        .expect("changed config should load");
 
         assert_eq!(before, analysis_rustflags(&args, &changed_policy));
     }
@@ -617,8 +624,9 @@ mod tests {
             cache_dir: Some(PathBuf::from("/tmp/sniff-test-cache-a")),
             ..SniffTestArgs::default()
         };
-        let overflow = SniffTestConfig::from_manifest_str(
-            "[compiler]\noverflow-checks = \"on\"\ninline-mir = \"off\"\n",
+        let overflow = SniffTestConfig::from_overrides_str(
+            "[compiler]\noverflow-checks = \"on\"\n",
+            sniff_test_effects::registered_effect_configs(),
         )
         .expect("overflow config");
         let flags = analysis_rustflags(&args, &overflow);

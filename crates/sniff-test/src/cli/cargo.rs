@@ -5,12 +5,9 @@ use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result, bail};
-use sniff_test_core::config::EXAMPLE_MANIFEST;
+use anyhow::{Context, Result};
 
-use super::args::{
-    self, BuildScriptTarget, ColorChoice, FrontendAction, FrontendCli, InitCliArgs, SniffTestArgs,
-};
+use super::args::{self, BuildScriptTarget, ColorChoice, FrontendCli, SniffTestArgs};
 use super::explain_index::{ExplainUnit, render_replay_output};
 use super::plugin::{
     SNIFF_TEST_ARGS_ENV, SNIFF_TEST_RUN_ID_ENV, driver_path, frontend_args, modify_cargo,
@@ -37,10 +34,7 @@ fn try_cargo_frontend() -> Result<ExitCode> {
             return Ok(ExitCode::from(u8::try_from(exit_code).unwrap_or(2)));
         }
     };
-    let mut parsed_args = match cli.into_action() {
-        FrontendAction::Run(args) => *args,
-        FrontendAction::Init(args) => return run_init(&args),
-    };
+    let mut parsed_args = cli.into_sniff_test_args();
     parsed_args.reject_json_explanation()?;
     if parsed_args.manifest_path.is_none() {
         parsed_args.manifest_path =
@@ -190,21 +184,6 @@ fn workspace_run_id() -> String {
     format!("{}-{}", std::process::id(), elapsed.as_nanos())
 }
 
-fn run_init(args: &InitCliArgs) -> Result<ExitCode> {
-    if args.manifest.exists() && !args.force {
-        bail!(
-            "{} already exists; pass --force to overwrite it",
-            args.manifest.display()
-        );
-    }
-
-    std::fs::write(&args.manifest, EXAMPLE_MANIFEST)
-        .with_context(|| format!("failed to write `{}`", args.manifest.display()))?;
-
-    println!("sniff-test: wrote {}", args.manifest.display());
-    Ok(ExitCode::SUCCESS)
-}
-
 fn discover_manifest(mut args: SniffTestArgs, workspace_root: &Path) -> Result<SniffTestArgs> {
     if args.manifest_path.is_some() {
         return Ok(args);
@@ -227,12 +206,6 @@ fn discover_manifest(mut args: SniffTestArgs, workspace_root: &Path) -> Result<S
         }
     }
 
-    eprintln!(
-        "sniff-test: no {} found between {} and {}; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)",
-        sniff_test_core::config::DEFAULT_MANIFEST_FILE,
-        cwd.display(),
-        workspace_root.display(),
-    );
     Ok(args)
 }
 

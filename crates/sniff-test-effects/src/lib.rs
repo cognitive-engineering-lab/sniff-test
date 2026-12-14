@@ -11,8 +11,6 @@ extern crate rustc_middle;
 extern crate rustc_span;
 
 pub mod allocation;
-#[cfg(test)]
-mod config_tests;
 pub mod file;
 pub mod panic;
 pub mod safety;
@@ -79,22 +77,17 @@ pub fn selected_effect_objects<'config>(
 #[cfg(test)]
 mod tests {
     use super::registered_effect_configs;
-    use sniff_test_core::config::{EXAMPLE_MANIFEST, LintLevel, SniffTestConfig};
+    use sniff_test_core::config::{AnalysisLintConfig, LintLevel, SniffTestConfig};
 
     #[test]
-    fn lint_defaults_match_generated_manifest() {
+    fn builtin_lints_match_registered_defaults() {
         let defaults = registered_effect_configs();
-        let initialized =
-            SniffTestConfig::from_manifest_str_with_effects(EXAMPLE_MANIFEST, defaults.clone())
-                .expect("generated manifest should parse");
+        let builtin = SniffTestConfig::builtin(defaults.clone());
 
-        assert_eq!(
-            initialized.analysis.lints,
-            SniffTestConfig::default().analysis.lints
-        );
+        assert_eq!(builtin.analysis.lints, AnalysisLintConfig::default());
         for (name, config) in defaults {
-            assert_eq!(config.lints, initialized.effect(&name).lints, "{name}");
-            for coverage in [config.coverage, initialized.effect(&name).coverage] {
+            assert_eq!(config.lints, builtin.effect(&name).lints, "{name}");
+            for coverage in [config.coverage, builtin.effect(&name).coverage] {
                 assert_eq!(coverage.unresolved_call_target, LintLevel::Allow, "{name}");
                 assert_eq!(coverage.analysis_incomplete, LintLevel::Allow, "{name}");
             }

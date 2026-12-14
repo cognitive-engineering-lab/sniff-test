@@ -1,7 +1,7 @@
 //! User-facing CLI parsing for the Cargo frontend and direct driver.
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, ValueEnum};
 use serde::{Deserialize, Serialize};
 use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::default_cache_dir;
@@ -99,7 +99,6 @@ fn parse_effect(value: &str) -> Result<EffectKey, String> {
     bin_name = "cargo sniff-test",
     version,
     about = "Check panic, safety, allocation, and file effect contracts through Cargo",
-    args_conflicts_with_subcommands = true,
     after_help = "Cargo arguments after `--` are passed to `cargo check`."
 )]
 pub(super) struct FrontendCli {
@@ -118,34 +117,9 @@ pub(super) struct FrontendCli {
     #[arg(long)]
     debug: bool,
 
-    #[command(subcommand)]
-    command: Option<FrontendCommand>,
-
     /// Arguments passed to cargo check.
     #[arg(last = true, value_name = "CARGO-ARGS")]
     cargo_args: Vec<String>,
-}
-
-#[derive(Debug, Subcommand)]
-enum FrontendCommand {
-    /// Write a sample sniff-test.toml.
-    Init(InitCliArgs),
-}
-
-#[derive(Debug, Args)]
-pub(super) struct InitCliArgs {
-    /// Path to the configuration file to create.
-    #[arg(long, default_value = DEFAULT_MANIFEST_FILE, value_name = "PATH")]
-    pub(super) manifest: PathBuf,
-
-    /// Overwrite an existing file.
-    #[arg(long)]
-    pub(super) force: bool,
-}
-
-pub(super) enum FrontendAction {
-    Run(Box<SniffTestArgs>),
-    Init(InitCliArgs),
 }
 
 impl FrontendCli {
@@ -157,11 +131,7 @@ impl FrontendCli {
         Self::try_parse_from(args)
     }
 
-    pub(super) fn into_action(self) -> FrontendAction {
-        if let Some(FrontendCommand::Init(args)) = self.command {
-            return FrontendAction::Init(args);
-        }
-
+    pub(super) fn into_sniff_test_args(self) -> SniffTestArgs {
         let mut args = self.common.into_sniff_test_args();
         args.overflow_checks = self.overflow_checks;
         args.build_std = self.build_std;
@@ -171,7 +141,7 @@ impl FrontendCli {
             .any(|arg| arg == "--profile" || arg.starts_with("--profile="));
         args.release = !self.debug && !cargo_profile_is_explicit;
         args.cargo_args = self.cargo_args;
-        FrontendAction::Run(Box::new(args))
+        args
     }
 }
 
@@ -336,11 +306,10 @@ pub(crate) enum MessageFormat {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use clap::Parser as _;
 
-    use super::{CrateOutputScope, DriverCli, FrontendAction, FrontendCli, MessageFormat};
+    use super::{CrateOutputScope, DriverCli, FrontendCli, MessageFormat};
     use sniff_test_core::artifact::EffectKey;
 
     #[test]
@@ -353,9 +322,7 @@ mod tests {
         ])
         .expect("frontend arguments should parse");
 
-        let FrontendAction::Run(args) = cli.into_action() else {
-            panic!("expected frontend run action");
-        };
+        let args = cli.into_sniff_test_args();
         assert_eq!(args.message_format, MessageFormat::Json);
         assert_eq!(args.cargo_args, ["--locked"]);
     }
@@ -394,9 +361,7 @@ mod tests {
             ),
         ] {
             let cli = FrontendCli::try_parse_from(argv).expect("effect selection should parse");
-            let FrontendAction::Run(args) = cli.into_action() else {
-                panic!("expected frontend run action");
-            };
+            let args = cli.into_sniff_test_args();
             assert_eq!(args.effects.selects(&EffectKey::new("panic")), tracks_panic);
             assert_eq!(
                 args.effects.selects(&EffectKey::new("safety")),
@@ -419,9 +384,7 @@ mod tests {
             "--source-crate=dep_crate",
         ])
         .expect("source crate flags should parse");
-        let FrontendAction::Run(args) = cli.into_action() else {
-            panic!("expected frontend run action");
-        };
+        let args = cli.into_sniff_test_args();
         assert_eq!(args.source_crates, ["crate", "dep_crate"]);
         let encoded = serde_json::to_string(&args).expect("frontend args should serialize");
         let decoded: super::SniffTestArgs =
@@ -461,9 +424,7 @@ mod tests {
         ] {
             let cli = FrontendCli::try_parse_from(argv).expect("frontend arguments should parse");
 
-            let FrontendAction::Run(args) = cli.into_action() else {
-                panic!("expected frontend run action");
-            };
+            let args = cli.into_sniff_test_args();
             assert_eq!(args.release, expected_release, "argv: {argv:?}");
         }
     }
@@ -474,24 +435,6 @@ mod tests {
             .expect_err("unknown arguments should be rejected");
 
         assert_eq!(error.kind(), clap::error::ErrorKind::UnknownArgument);
-    }
-
-    #[test]
-    fn frontend_parses_init_subcommand() {
-        let cli = FrontendCli::try_parse_from([
-            "cargo-sniff-test",
-            "init",
-            "--manifest",
-            "policy.toml",
-            "--force",
-        ])
-        .expect("init arguments should parse");
-
-        let FrontendAction::Init(args) = cli.into_action() else {
-            panic!("expected init action");
-        };
-        assert_eq!(args.manifest, PathBuf::from("policy.toml"));
-        assert!(args.force);
     }
 
     #[test]

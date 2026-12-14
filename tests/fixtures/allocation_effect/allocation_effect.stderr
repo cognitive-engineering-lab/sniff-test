@@ -1,4 +1,3 @@
-sniff-test: no sniff-test.toml found between [FIXTURE] and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
 warning: [TRACE-ID] function `boxed` may have allocation effect
    --> src/lib.rs:10:1
     |

@@ -14,58 +14,6 @@ note: `panic_source` reaches panic effect operation here
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `method` can have panic effect, add a `# Panics` section
 
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation
-  --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:99:9
-   |
-99 |         __rust_no_alloc_shim_is_unstable_v2();
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-note: `allocation_justified` reaches this call here
-  --> src/lib.rs:72:5
-   |
-72 |     Box::new(8)
-   |     ^^^^^^^^^^^
-   = help: document the callee's caller obligations under a `# Safety` section
-
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_alloc` may produce the safety effect, but `__rust_alloc` has no documented `# Safety` obligation
-   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
-    |
-101 |         __rust_alloc(layout.size(), layout.alignment())
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-note: `allocation_justified` reaches this call here
-   --> src/lib.rs:72:5
-    |
- 72 |     Box::new(8)
-    |     ^^^^^^^^^^^
-    = help: document the callee's caller obligations under a `# Safety` section
-
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation
-   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:196:9
-    |
-196 |         __rust_no_alloc_shim_is_unstable_v2();
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-note: `allocation_justified` reaches this call here
-   --> src/lib.rs:72:5
-    |
- 72 |     Box::new(8)
-    |     ^^^^^^^^^^^
-    = help: document the callee's caller obligations under a `# Safety` section
-
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_alloc_zeroed` may produce the safety effect, but `__rust_alloc_zeroed` has no documented `# Safety` obligation
-   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
-    |
-198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-note: `allocation_justified` reaches this call here
-   --> src/lib.rs:72:5
-    |
- 72 |     Box::new(8)
-    |     ^^^^^^^^^^^
-    = help: document the callee's caller obligations under a `# Safety` section
-
 warning: [sniff-test::allocation::ambiguous-marker] function `allocation_justified` has an ambiguous `// ALLOCATION:` marker
    --> src/lib.rs:71:1
     |
@@ -86,19 +34,6 @@ note: effect 2 comes from
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation
-  --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:99:9
-   |
-99 |         __rust_no_alloc_shim_is_unstable_v2();
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-note: `allocation_unhandled` reaches this call here
-  --> src/lib.rs:66:5
-   |
-66 |     Box::new(7)
-   |     ^^^^^^^^^^^
-   = help: document the callee's caller obligations under a `# Safety` section
-
 error: [TRACE-ID] function `allocation_unhandled` may have allocation effect
    --> src/lib.rs:65:1
     |
@@ -116,32 +51,6 @@ note: `allocation_unhandled` reaches `__rust_alloc` here
     = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
     = help: if `allocation_unhandled` can have allocation effect, add a `# Allocations` section
 
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_alloc` may produce the safety effect, but `__rust_alloc` has no documented `# Safety` obligation
-   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
-    |
-101 |         __rust_alloc(layout.size(), layout.alignment())
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-note: `allocation_unhandled` reaches this call here
-   --> src/lib.rs:66:5
-    |
- 66 |     Box::new(7)
-    |     ^^^^^^^^^^^
-    = help: document the callee's caller obligations under a `# Safety` section
-
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_no_alloc_shim_is_unstable_v2` may produce the safety effect, but `__rust_no_alloc_shim_is_unstable_v2` has no documented `# Safety` obligation
-   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:196:9
-    |
-196 |         __rust_no_alloc_shim_is_unstable_v2();
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-note: `allocation_unhandled` reaches this call here
-   --> src/lib.rs:66:5
-    |
- 66 |     Box::new(7)
-    |     ^^^^^^^^^^^
-    = help: document the callee's caller obligations under a `# Safety` section
-
 error: [TRACE-ID] function `allocation_unhandled` may have allocation effect
    --> src/lib.rs:65:1
     |
@@ -158,19 +67,6 @@ note: `allocation_unhandled` reaches `__rust_alloc_zeroed` here
     = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
     = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
     = help: if `allocation_unhandled` can have allocation effect, add a `# Allocations` section
-
-warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `__rust_alloc_zeroed` may produce the safety effect, but `__rust_alloc_zeroed` has no documented `# Safety` obligation
-   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
-    |
-198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-note: `allocation_unhandled` reaches this call here
-   --> src/lib.rs:66:5
-    |
- 66 |     Box::new(7)
-    |     ^^^^^^^^^^^
-    = help: document the callee's caller obligations under a `# Safety` section
 
 error: [TRACE-ID] function `denied` may have panic effect
   --> src/lib.rs:16:1
@@ -227,5 +123,5 @@ note: `panic_source` reaches panic effect operation here
    = help: if `warned` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `item-panic-lint` (lib) generated 10 warnings
-error: could not compile `item-panic-lint` (lib) due to 6 previous errors; 10 warnings emitted
+warning: `item-panic-lint` (lib) generated 2 warnings
+error: could not compile `item-panic-lint` (lib) due to 6 previous errors; 2 warnings emitted

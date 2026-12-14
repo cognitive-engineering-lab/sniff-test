@@ -4,7 +4,6 @@ use std::borrow::Cow;
 use std::fmt::{Debug, Formatter};
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
-use serde::{Deserialize, de::Error as _};
 
 /// Segment-aware glob patterns over Rust-style `::` paths.
 #[derive(Clone, Default)]
@@ -63,6 +62,12 @@ impl PathPatterns {
         })
     }
 
+    /// The configured patterns, in order.
+    #[must_use]
+    pub fn patterns(&self) -> &[String] {
+        &self.patterns
+    }
+
     #[must_use]
     pub fn best_match(&self, path: &str) -> Option<PathPatternMatch<'_>> {
         let set = self.set.as_ref()?;
@@ -107,16 +112,6 @@ impl PartialEq for PathPatterns {
 }
 
 impl Eq for PathPatterns {}
-
-impl<'de> Deserialize<'de> for PathPatterns {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let patterns = Vec::<String>::deserialize(deserializer)?;
-        Self::new(patterns).map_err(D::Error::custom)
-    }
-}
 
 fn normalized_path(path: &str) -> Cow<'_, str> {
     if path.contains("::") {

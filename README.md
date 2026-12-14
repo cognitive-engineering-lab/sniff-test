@@ -12,11 +12,9 @@ cargo install --path crates/sniff-test
 
 ## Use
 
-From the root of your Rust project, create the default configuration and run
-the check:
+From the root of your Rust project, run the check:
 
 ```sh
-cargo sniff-test init
 cargo sniff-test
 ```
 
@@ -36,16 +34,25 @@ cargo sniff-test -- --all-features
 
 Run `cargo sniff-test --help` for options.
 
-### Explain a diagnostic
+### Configuration
 
-Copy the trace ID in brackets from a diagnostic and run
-`cargo sniff-test --explain <trace-id>` to see the execution paths behind it.
+To change a [default setting](crates/sniff-test-core/default-config.toml), create a `sniff-test.toml` and
+set the keys you want to overwrite. For example, to report only from `foo`:
 
-Cargo runs keep the latest explanation records for each reporting unit in
-`target/sniff-test/explain-index/`. When the inputs still match, the driver
-renders the requested paths without repeating effect analysis or loading
-dependency facts. Missing or stale records trigger re-analysis. You can delete
-the directory to clear the explanation cache.
+```toml
+[analysis]
+report-roots = ["my_crate::foo"]
+```
+
+The meta variable `"$default"` can be used to reference the items in the default list.
+```toml
+[panic]
+trusted-boundary-namespaces = ["$default", "tokio"]  # core, alloc, std, tokio
+ignored-namespaces = []                              # no ignored namespaces
+```
+
+`sniff-test` looks for `sniff-test.toml` from the current directory up to the
+workspace root. Pass `--manifest <PATH>` to use a different file.
 
 ## Effect Examples 
 Use an obligation markdown section to document when callers may observe an effect: 
@@ -56,7 +63,7 @@ pub fn boom(flag: bool) {
     assert!(flag);
 }
 ```
-
+Use justification comment to discharge effects:
 ```rust
 // PANIC: `block_size` was checked above and cannot be zero.
 let block_cnt = total_size / block_size;

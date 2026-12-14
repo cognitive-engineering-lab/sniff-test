@@ -1,4 +1,3 @@
-sniff-test: no sniff-test.toml found between [FIXTURE]/app and [FIXTURE]; using built-in defaults (public functions plus executable entry point as report roots, panic and safety findings warned)
 warning: [TRACE-ID] function `direct_macro` may have panic effect
   --> app/src/lib.rs:36:1
    |

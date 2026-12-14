@@ -313,18 +313,11 @@ pub(crate) fn is_proc_macro(tcx: TyCtxt<'_>) -> bool {
 
 pub(crate) fn load_config(args: &SniffTestArgs) -> Result<SniffTestConfig, ()> {
     let path = args.manifest_path();
-    let mut config = if path.exists() {
-        SniffTestConfig::from_manifest_path_with_effects(
-            path,
-            sniff_test_effects::registered_effect_configs(),
-        )
-        .map_err(|error| super::config_diagnostic::emit(&error, args.color))
-    } else {
-        Ok(SniffTestConfig {
-            effects: sniff_test_effects::registered_effect_configs(),
-            ..SniffTestConfig::default()
-        })
-    }?;
+    let mut config = SniffTestConfig::load(
+        path.exists().then_some(path.as_path()),
+        sniff_test_effects::registered_effect_configs(),
+    )
+    .map_err(|error| super::config_diagnostic::emit(&error, args.color))?;
     if !args.source_crates.is_empty() {
         config.analysis.source_crates = Some(args.source_crates.clone());
         config

@@ -26,9 +26,13 @@ use crate::contracts::{ContractDocOverrides, SourceContractSelector, SourceContr
 use crate::path_patterns::PathPatterns;
 
 pub const DEFAULT_MANIFEST_FILE: &str = "sniff-test.toml";
-pub const EXAMPLE_MANIFEST: &str = include_str!("../example-manifest.toml");
+/// Built-in configuration. A `sniff-test.toml` overrides it key by key.
+pub const DEFAULT_CONFIG: &str = include_str!("../default-config.toml");
 
-const REGENERATE_MANIFEST_HELP: &str = "The configuration may be outdated. To regenerate it, run `cargo sniff-test init --force`. This may overwrite your existing configuration.";
+/// List entry that splices in the key's value from the layer beneath.
+pub const DEFAULT_LIST_MARKER: &str = "$default";
+
+const UNKNOWN_ENTRY_HELP: &str = "The field may be outdated or misspelled; remove it from sniff-test.toml to use the default. Supported options are listed in default-config.toml.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SniffTestConfig {
@@ -46,60 +50,61 @@ pub struct ConfigWarning {
     unknown_entry: bool,
 }
 
+/// One configuration layer. Every present value replaces the value beneath it;
+/// absent values keep it, so nested tables merge and scalars/arrays replace.
 #[derive(Deserialize, Default)]
 struct RawSniffTestConfig {
-    #[serde(default)]
-    compiler: CompilerConfig,
-    #[serde(default)]
-    analysis: AnalysisConfig,
-    #[serde(default)]
-    contracts: ContractsConfig,
+    compiler: Option<RawCompilerConfig>,
+    analysis: Option<RawAnalysisConfig>,
+    contracts: Option<RawContractsConfig>,
     #[serde(flatten)]
     effects: BTreeMap<String, toml::Value>,
 }
 
-impl<'de> Deserialize<'de> for SniffTestConfig {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = RawSniffTestConfig::deserialize(deserializer)?;
-        Self::from_raw(raw, BTreeMap::new()).map_err(serde::de::Error::custom)
-    }
-}
-
 impl SniffTestConfig {
-    fn from_raw(
-        raw: RawSniffTestConfig,
-        effect_defaults: BTreeMap<String, EffectConfig>,
-    ) -> Result<Self, String> {
-        let mut config = Self {
-            effects: effect_defaults,
-            ..Self::default()
-        };
-        config.compiler = raw.compiler;
-        config.analysis = raw.analysis;
-        config.contracts = raw.contracts;
-        if config
+    fn apply_layer(&mut self, raw: RawSniffTestConfig) -> Result<(), String> {
+        if let Some(compiler) = raw.compiler {
+            compiler.apply(&mut self.compiler);
+        }
+        if let Some(analysis) = raw.analysis {
+            analysis.apply(&mut self.analysis)?;
+        }
+        if let Some(contracts) = raw.contracts {
+            contracts.apply(&mut self.contracts)?;
+        }
+        self.warnings
+            .retain(|warning| warning.field != "analysis.source-crates");
+        if self
             .analysis
             .source_crates
             .as_ref()
             .is_some_and(Vec::is_empty)
         {
-            config.warnings.push(ConfigWarning {
+            self.warnings.push(ConfigWarning {
                 field: String::from("analysis.source-crates"),
                 message: String::from("no source crate is selected"),
                 unknown_entry: false,
             });
         }
         for (name, effect) in raw.effects {
-            let Some(default) = config.effects.get_mut(&name) else {
+            let Some(config) = self.effects.get_mut(&name) else {
                 return Err(format!("unknown effect section `{name}`"));
             };
             let effect: RawEffectConfig = effect
                 .try_into()
                 .map_err(|error| format!("in section `{name}`: {error}"))?;
-            effect.apply(&name, default, &mut config.warnings);
+            effect
+                .apply(&name, config, &mut self.warnings)
+                .map_err(|error| format!("in section `{name}`: {error}"))?;
         }
-        Ok(config)
+        Ok(())
     }
+
+    fn apply_str(&mut self, source: &str) -> Result<(), toml::de::Error> {
+        let raw: RawSniffTestConfig = toml::from_str(source)?;
+        self.apply_layer(raw).map_err(serde::de::Error::custom)
+    }
+
     #[must_use]
     pub fn effect(&self, name: &str) -> &EffectConfig {
         self.effects
@@ -107,53 +112,70 @@ impl SniffTestConfig {
             .unwrap_or_else(|| panic!("unregistered effect `{name}`"))
     }
 
-    /// Loads a sniff-test manifest from disk.
+    /// The built-in configuration: registered effect defaults overlaid with
+    /// [`DEFAULT_CONFIG`].
+    ///
+    /// # Panics
+    ///
+    /// Panics when [`DEFAULT_CONFIG`] does not parse against `effect_defaults`.
+    #[must_use]
+    pub fn builtin(effect_defaults: BTreeMap<String, EffectConfig>) -> Self {
+        let mut config = Self {
+            effects: effect_defaults,
+            ..Self::default()
+        };
+        config
+            .apply_str(DEFAULT_CONFIG)
+            .unwrap_or_else(|error| panic!("built-in default configuration is invalid: {error}"));
+        // Default values have no source location in the user's manifest.
+        let report_roots = config.analysis.report_roots.get_ref().clone();
+        config.analysis.report_roots = Spanned::new(0..0, report_roots);
+        config
+    }
+
+    /// Loads the built-in configuration, overridden by the manifest at `path`
+    /// when one is given.
     ///
     /// # Errors
     ///
-    /// Returns an error when the file cannot be read or when the manifest contains unsupported
-    /// syntax.
-    pub fn from_manifest_path(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
-        Self::from_manifest_path_with_effects(path, BTreeMap::new())
-    }
-
-    pub fn from_manifest_path_with_effects(
-        path: impl AsRef<Path>,
+    /// Returns an error when the manifest cannot be read, contains unsupported
+    /// syntax, or references contract override files that cannot be loaded.
+    pub fn load(
+        path: Option<&Path>,
         effect_defaults: BTreeMap<String, EffectConfig>,
     ) -> Result<Self, ConfigError> {
-        let path = path.as_ref();
+        let mut config = Self::builtin(effect_defaults);
+        let Some(path) = path else {
+            return Ok(config);
+        };
         let source = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
             path: path.to_owned(),
             source,
         })?;
-        let mut config =
-            Self::from_manifest_str_with_effects(&source, effect_defaults).map_err(|error| {
-                ConfigError::Parse {
-                    path: path.to_owned(),
-                    input: source,
-                    source: Box::new(error),
-                }
+        config
+            .apply_str(&source)
+            .map_err(|error| ConfigError::Parse {
+                path: path.to_owned(),
+                input: source,
+                source: Box::new(error),
             })?;
         let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
         config.contracts.load_overrides(base_dir)?;
         Ok(config)
     }
 
-    /// Parses a sniff-test manifest from a string.
+    /// Parses `source` as a manifest layered over [`Self::builtin`].
     ///
     /// # Errors
     ///
     /// Returns an error when the manifest contains unsupported syntax.
-    pub fn from_manifest_str(source: &str) -> Result<Self, toml::de::Error> {
-        Self::from_manifest_str_with_effects(source, BTreeMap::new())
-    }
-
-    pub fn from_manifest_str_with_effects(
+    pub fn from_overrides_str(
         source: &str,
         effect_defaults: BTreeMap<String, EffectConfig>,
     ) -> Result<Self, toml::de::Error> {
-        let raw: RawSniffTestConfig = toml::from_str(source)?;
-        Self::from_raw(raw, effect_defaults).map_err(serde::de::Error::custom)
+        let mut config = Self::builtin(effect_defaults);
+        config.apply_str(source)?;
+        Ok(config)
     }
 
     pub fn emit_warnings(&self, path: &Path) {
@@ -166,7 +188,7 @@ impl SniffTestConfig {
             );
         }
         if self.warnings.iter().any(|warning| warning.unknown_entry) {
-            eprintln!("help: {REGENERATE_MANIFEST_HELP}");
+            eprintln!("help: {UNKNOWN_ENTRY_HELP}");
         }
     }
 }
@@ -180,9 +202,7 @@ pub fn test_config() -> SniffTestConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-#[serde(default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CompilerConfig {
     /// Whether rustc should emit integer overflow and invalid-shift checks.
     pub overflow_checks: OverflowChecks,
@@ -199,9 +219,7 @@ impl Default for CompilerConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-#[serde(default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnalysisConfig {
     /// Current-crate functions selected as report roots.
     pub report_roots: Spanned<ReportRootSet>,
@@ -218,15 +236,11 @@ pub struct AnalysisConfig {
     pub lints: AnalysisLintConfig,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-#[serde(default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ContractsConfig {
     /// TOML files containing synthetic rustdoc markdown overrides.
     pub override_files: Vec<PathBuf>,
-    #[serde(skip)]
     pub overrides: ContractDocOverrides,
-    #[serde(skip)]
     resolved_override_files: Vec<PathBuf>,
 }
 
@@ -587,10 +601,234 @@ impl Default for CoverageConfig {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct RawCompilerConfig {
+    overflow_checks: Option<OverflowChecks>,
+    inline_mir: Option<MirInlining>,
+}
+
+impl RawCompilerConfig {
+    fn apply(self, config: &mut CompilerConfig) {
+        if let Some(value) = self.overflow_checks {
+            config.overflow_checks = value;
+        }
+        if let Some(value) = self.inline_mir {
+            config.inline_mir = value;
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct RawAnalysisConfig {
+    report_roots: Option<Spanned<RawReportRoots>>,
+    source_crates: Option<ListLayer<String>>,
+    marker_probing: Option<MarkerProbing>,
+    effect_doc_matching: Option<EffectDocMatching>,
+    lints: Option<RawAnalysisLints>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct RawAnalysisLints {
+    undocumented_effect_invocation: Option<LintLevel>,
+}
+
+impl RawAnalysisConfig {
+    fn apply(self, config: &mut AnalysisConfig) -> Result<(), String> {
+        if let Some(value) = self.report_roots {
+            let span = value.span();
+            let roots = match value.into_inner() {
+                RawReportRoots::Keyword(roots) => roots,
+                RawReportRoots::List(layer) => {
+                    let base = match config.report_roots.get_ref() {
+                        ReportRootSet::Explicit(paths) => Some(paths.as_slice()),
+                        ReportRootSet::Public | ReportRootSet::All => None,
+                    };
+                    ReportRootSet::Explicit(layer.resolve(base, "analysis.report-roots")?)
+                }
+            };
+            config.report_roots = Spanned::new(span, roots);
+        }
+        if let Some(layer) = self.source_crates {
+            config.source_crates =
+                Some(layer.resolve(config.source_crates.as_deref(), "analysis.source-crates")?);
+        }
+        if let Some(value) = self.marker_probing {
+            config.marker_probing = value;
+        }
+        if let Some(value) = self.effect_doc_matching {
+            config.effect_doc_matching = value;
+        }
+        if let Some(lints) = self.lints
+            && let Some(value) = lints.undocumented_effect_invocation
+        {
+            config.lints.undocumented_effect_invocation = value;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct RawContractsConfig {
+    override_files: Option<ListLayer<PathBuf>>,
+}
+
+impl RawContractsConfig {
+    fn apply(self, config: &mut ContractsConfig) -> Result<(), String> {
+        if let Some(layer) = self.override_files {
+            config.override_files =
+                layer.resolve(Some(&config.override_files), "contracts.override-files")?;
+        }
+        Ok(())
+    }
+}
+
+/// A list-valued configuration layer. Without [`DEFAULT_LIST_MARKER`] the
+/// list replaces the value beneath; with it, the value beneath is spliced in at
+/// the marker's position.
+#[derive(Debug)]
+struct ListLayer<T> {
+    before: Vec<T>,
+    after: Option<Vec<T>>,
+}
+
+trait ListItem: for<'de> Deserialize<'de> {
+    fn is_default_marker(&self) -> bool;
+}
+
+impl ListItem for String {
+    fn is_default_marker(&self) -> bool {
+        self == DEFAULT_LIST_MARKER
+    }
+}
+
+impl ListItem for PathBuf {
+    fn is_default_marker(&self) -> bool {
+        self.as_os_str() == DEFAULT_LIST_MARKER
+    }
+}
+
+impl ListItem for ReportRootPath {
+    fn is_default_marker(&self) -> bool {
+        self.path == DEFAULT_LIST_MARKER
+    }
+}
+
+impl<T: ListItem> ListLayer<T> {
+    fn from_seq<'de, A: serde::de::SeqAccess<'de>>(mut seq: A) -> Result<Self, A::Error> {
+        let mut layer = Self {
+            before: Vec::new(),
+            after: None,
+        };
+        while let Some(item) = seq.next_element::<T>()? {
+            if item.is_default_marker() {
+                if layer.after.is_some() {
+                    return Err(serde::de::Error::custom(format!(
+                        "\"{DEFAULT_LIST_MARKER}\" may appear at most once in a list"
+                    )));
+                }
+                layer.after = Some(Vec::new());
+            } else if let Some(after) = &mut layer.after {
+                after.push(item);
+            } else {
+                layer.before.push(item);
+            }
+        }
+        Ok(layer)
+    }
+
+    fn resolve(self, base: Option<&[T]>, key: &str) -> Result<Vec<T>, String>
+    where
+        T: Clone,
+    {
+        let Some(after) = self.after else {
+            return Ok(self.before);
+        };
+        let Some(base) = base else {
+            return Err(format!(
+                "\"{DEFAULT_LIST_MARKER}\" cannot be used in `{key}`: its default is not a list"
+            ));
+        };
+        let mut items = self.before;
+        items.extend_from_slice(base);
+        items.extend(after);
+        Ok(items)
+    }
+}
+
+impl<'de, T: ListItem> Deserialize<'de> for ListLayer<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ListLayerVisitor<T>(std::marker::PhantomData<T>);
+
+        impl<'de, T: ListItem> serde::de::Visitor<'de> for ListLayerVisitor<T> {
+            type Value = ListLayer<T>;
+
+            fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
+                write!(formatter, "an array")
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                seq: A,
+            ) -> Result<Self::Value, A::Error> {
+                ListLayer::from_seq(seq)
+            }
+        }
+
+        deserializer.deserialize_seq(ListLayerVisitor(std::marker::PhantomData))
+    }
+}
+
+/// A `report-roots` layer: a keyword, or a list of paths.
+#[derive(Debug)]
+enum RawReportRoots {
+    Keyword(ReportRootSet),
+    List(ListLayer<ReportRootPath>),
+}
+
+impl<'de> Deserialize<'de> for RawReportRoots {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct RawReportRootsVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for RawReportRootsVisitor {
+            type Value = RawReportRoots;
+
+            fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
+                write!(
+                    formatter,
+                    "a string 'public' or 'all', or an array of current-crate function paths"
+                )
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                match value {
+                    "public" => Ok(RawReportRoots::Keyword(ReportRootSet::Public)),
+                    "all" => Ok(RawReportRoots::Keyword(ReportRootSet::All)),
+                    other => Err(E::custom(format!(
+                        "invalid report roots: {other}, expected 'public', 'all', or an array of strings"
+                    ))),
+                }
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                seq: A,
+            ) -> Result<Self::Value, A::Error> {
+                ListLayer::from_seq(seq).map(RawReportRoots::List)
+            }
+        }
+
+        deserializer.deserialize_any(RawReportRootsVisitor)
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 struct RawEffectConfig {
-    ignored_namespaces: Option<PathPatterns>,
-    trusted_boundary_namespaces: Option<PathPatterns>,
+    ignored_namespaces: Option<ListLayer<String>>,
+    trusted_boundary_namespaces: Option<ListLayer<String>>,
     lints: Option<RawEffectLints>,
     coverage: Option<RawCoverage>,
     #[serde(flatten)]
@@ -638,12 +876,29 @@ fn warn_unknown_fields(
 }
 
 impl RawEffectConfig {
-    fn apply(self, effect: &str, config: &mut EffectConfig, warnings: &mut Vec<ConfigWarning>) {
-        if let Some(paths) = self.ignored_namespaces {
-            config.ignored_namespaces = paths;
-        }
-        if let Some(paths) = self.trusted_boundary_namespaces {
-            config.trusted_boundary_namespaces = paths;
+    fn apply(
+        self,
+        effect: &str,
+        config: &mut EffectConfig,
+        warnings: &mut Vec<ConfigWarning>,
+    ) -> Result<(), String> {
+        for (layer, patterns, key) in [
+            (
+                self.ignored_namespaces,
+                &mut config.ignored_namespaces,
+                "ignored-namespaces",
+            ),
+            (
+                self.trusted_boundary_namespaces,
+                &mut config.trusted_boundary_namespaces,
+                "trusted-boundary-namespaces",
+            ),
+        ] {
+            if let Some(layer) = layer {
+                let resolved =
+                    layer.resolve(Some(patterns.patterns()), &format!("{effect}.{key}"))?;
+                *patterns = PathPatterns::new(resolved).map_err(|error| error.to_string())?;
+            }
         }
         warn_unknown_fields(effect, self.unknown, warnings);
         if let Some(lints) = self.lints {
@@ -685,6 +940,7 @@ impl RawEffectConfig {
             }
             warn_unknown_fields(&format!("{effect}.coverage"), coverage.unknown, warnings);
         }
+        Ok(())
     }
 }
 
@@ -751,52 +1007,6 @@ impl<'de> Deserialize<'de> for ReportRootPath {
             path: spanned.into_inner(),
             source_span,
         })
-    }
-}
-
-impl<'de> Deserialize<'de> for ReportRootSet {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct ReportRootSetVisitor;
-
-        impl<'de> serde::de::Visitor<'de> for ReportRootSetVisitor {
-            type Value = ReportRootSet;
-
-            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
-            where
-                E: serde::de::Error,
-            {
-                match value {
-                    "public" => Ok(ReportRootSet::Public),
-                    "all" => Ok(ReportRootSet::All),
-                    other => Err(E::custom(format!(
-                        "invalid report roots: {other}, expected 'public', 'all', or an array of strings"
-                    ))),
-                }
-            }
-
-            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-            where
-                A: serde::de::SeqAccess<'de>,
-            {
-                let mut paths = Vec::new();
-                while let Some(path) = seq.next_element::<ReportRootPath>()? {
-                    paths.push(path);
-                }
-                Ok(ReportRootSet::Explicit(paths))
-            }
-
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                write!(
-                    formatter,
-                    "a string 'public' or 'all', or an array of current-crate function paths"
-                )
-            }
-        }
-
-        deserializer.deserialize_any(ReportRootSetVisitor)
     }
 }
 
@@ -871,7 +1081,7 @@ impl ConfigError {
         // Serde exposes unknown-field errors through the TOML error message.
         let message = source.message();
         (message.starts_with("unknown field `") || message.starts_with("unknown effect section `"))
-            .then_some(REGENERATE_MANIFEST_HELP)
+            .then_some(UNKNOWN_ENTRY_HELP)
     }
 }
 

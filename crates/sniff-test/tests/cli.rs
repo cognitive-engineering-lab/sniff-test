@@ -1954,12 +1954,14 @@ fn unknown_manifest_entries_suggest_regeneration_once() {
         let stderr = output.stderr;
         assert!(stderr.contains(diagnostic), "{stderr}");
         assert_eq!(
-            stderr.matches("cargo sniff-test init --force").count(),
+            stderr
+                .matches("Supported options are listed in default-config.toml")
+                .count(),
             1,
             "{stderr}"
         );
         assert!(
-            stderr.contains("may overwrite your existing configuration"),
+            stderr.contains("remove it from sniff-test.toml to use the default"),
             "{stderr}"
         );
     }
@@ -2009,7 +2011,9 @@ fn invalid_config_is_rendered_once_by_cargo_frontend() {
             "{stderr}"
         );
         assert_eq!(
-            stderr.matches("cargo sniff-test init --force").count(),
+            stderr
+                .matches("Supported options are listed in default-config.toml")
+                .count(),
             1,
             "{stderr}"
         );
@@ -2055,10 +2059,7 @@ fn invalid_config_is_rendered_by_driver_boundary() {
     );
     assert_eq!(stderr.matches("unclosed array").count(), 1, "{stderr}");
     assert!(stderr.contains("expected `]`"), "{stderr}");
-    assert!(
-        !stderr.contains("cargo sniff-test init --force"),
-        "{stderr}"
-    );
+    assert!(!stderr.contains("default-config.toml"), "{stderr}");
 }
 
 #[test]
@@ -2096,53 +2097,6 @@ fn standalone_direct_driver_ignores_ambient_cargo_scope_environment() {
     let report: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("standalone workspace report");
     assert_eq!(report["artifact"]["crate-name"], "invalid_cargo_manifest");
-}
-
-#[test]
-fn init_subcommand_writes_example_manifest() {
-    let temp = tempfile::tempdir().expect("temp dir");
-    let manifest = temp.path().join("custom-sniff-test.toml");
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let mut command = Command::new(binary);
-    clean_cargo_package_env(&mut command);
-    let output = command
-        .args(["init", "--manifest"])
-        .arg(&manifest)
-        .current_dir(temp.path())
-        .output()
-        .expect("run init");
-
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        fs::read_to_string(manifest).expect("read generated manifest"),
-        include_str!("../../sniff-test-core/example-manifest.toml")
-    );
-}
-
-#[test]
-fn init_subcommand_reports_error_chain() {
-    let temp = tempfile::tempdir().expect("temp dir");
-    let manifest = temp.path().join("missing-parent/sniff-test.toml");
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
-    let output = Command::new(binary)
-        .args(["init", "--manifest"])
-        .arg(&manifest)
-        .output()
-        .expect("run init");
-
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.starts_with(&format!(
-            "error: failed to write `{}`\n\nCaused by:\n    ",
-            manifest.display()
-        )),
-        "stderr: {stderr}"
-    );
 }
 
 #[test]
