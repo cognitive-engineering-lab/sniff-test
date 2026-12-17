@@ -1,0 +1,9 @@
+[package]
+name = "marker-instances-left"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+marker-instances-dep = { path = "../dep" }
+
+[workspace]

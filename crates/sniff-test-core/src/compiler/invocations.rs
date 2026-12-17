@@ -1,5 +1,5 @@
 use crate::error::AnalysisError;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
 use crate::artifact::SourceRangeFact;
@@ -181,6 +181,10 @@ impl FunctionLookup {
     }
 }
 
+/// Graph-local representative of one source site across caller instances.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct SourceInvocationId(InvocationId);
+
 /// Invocation view used by the concrete and obligation worklists.
 pub struct InvocationGraph {
     function_lookup: Arc<FunctionLookup>,
@@ -188,6 +192,9 @@ pub struct InvocationGraph {
     included_body_positions: Vec<usize>,
     contract_definitions: BTreeSet<StableDefPathHash>,
     invocations: Vec<Invocation>,
+    canonical_sites: Vec<SourceInvocationId>,
+    /// Members of each multi-invocation source site, in invocation order.
+    source_site_members: BTreeMap<SourceInvocationId, Vec<InvocationId>>,
     source_sites: BTreeMap<(FunctionId, CallSiteId), std::ops::Range<usize>>,
     invocations_by_caller_definition: BTreeMap<StableDefPathHash, Vec<InvocationId>>,
     incoming: Vec<Vec<InvocationId>>,
@@ -300,6 +307,8 @@ impl InvocationGraph {
             included_body_positions: Vec::new(),
             contract_definitions: BTreeSet::new(),
             invocations: Vec::new(),
+            canonical_sites: Vec::new(),
+            source_site_members: BTreeMap::new(),
             source_sites: BTreeMap::new(),
             invocations_by_caller_definition: BTreeMap::new(),
             raw_call_invocations: BTreeMap::new(),
@@ -376,6 +385,7 @@ impl InvocationGraph {
                 graph.collect_body(body.function, &body.calls, &forwarders)?;
             }
         }
+        graph.canonicalize_sites();
         graph.included_body_positions = included_positions;
         Ok(graph)
     }
@@ -560,31 +570,93 @@ impl InvocationGraph {
         Ok(())
     }
 
-    /// Finds monomorphized/defining projections of one physical source call.
-    #[must_use]
-    pub fn invocation_aliases(&self, invocation: InvocationId) -> Vec<InvocationId> {
-        let source = self.invocation(invocation);
-        let source_caller = self.stable_function(source.caller());
-        self.invocations_by_caller_definition[&source_caller.def_path_hash]
-            .iter()
-            .copied()
-            .filter(|&id| {
-                if id == invocation {
-                    return true;
-                }
-                let alias = self.invocation(id);
-                alias.caller() != source.caller()
-                    && same_call_source_site(&source.edge, &alias.edge)
-                    && self
-                        .site_invocations(id)
-                        .iter()
-                        .filter(|candidate| same_call_source_site(&source.edge, &candidate.edge))
-                        .count()
-                        == 1
-            })
-            .collect()
+    pub(crate) fn canonical_source_site(&self, id: InvocationId) -> SourceInvocationId {
+        self.canonical_sites[id.index()]
     }
 
+    fn canonicalize_sites(&mut self) {
+        for ids in self.invocations_by_caller_definition.values() {
+            // Bodies are collected contiguously. Most definitions have only one body.
+            let Some((&first, rest)) = ids.split_first() else {
+                continue;
+            };
+            if rest.last().is_none_or(|&last| {
+                self.invocation(first).caller() == self.invocation(last).caller()
+            }) {
+                continue;
+            }
+            // Each local site occupies a contiguous run. Only compare representatives
+            // from the same definition, using ranges to narrow the candidate set.
+            let mut buckets = HashMap::new();
+            for &id in ids {
+                if self.canonical_sites[id.index()].0 != id {
+                    continue;
+                }
+                let first = &self.invocations[id.index()];
+                let edge = first.edge();
+                let Some(range) = &edge.source_range else {
+                    continue;
+                };
+                let local = &self.source_sites[&(first.caller(), edge.call_site)];
+                if self.invocations[local.clone()]
+                    .iter()
+                    .all(|inv| same_call_source_site(edge, inv.edge()))
+                {
+                    buckets.entry(range).or_insert_with(Vec::new).push(first);
+                }
+            }
+
+            for mut candidates in buckets.into_values().filter(|sites| sites.len() > 1) {
+                while let Some(first) = candidates.pop() {
+                    // Two sites in one body can share a span (e.g. loop lowering).
+                    // Exclude that body's ambiguous matches from cross-body merging.
+                    let mut unique = BTreeMap::from([(first.caller(), Some(first))]);
+                    candidates.retain(|other| {
+                        if !same_call_source_site(first.edge(), other.edge()) {
+                            return true;
+                        }
+                        unique
+                            .entry(other.caller())
+                            .and_modify(|entry| *entry = None)
+                            .or_insert(Some(*other));
+                        false
+                    });
+                    let mut sites = unique.into_values().flatten();
+                    if let Some(representative) = sites.next() {
+                        for site in sites {
+                            let local = &self.source_sites[&(site.caller(), site.edge.call_site)];
+                            self.canonical_sites[local.clone()]
+                                .fill(SourceInvocationId(representative.id));
+                        }
+                    }
+                }
+            }
+        }
+        for (index, &site) in self.canonical_sites.iter().enumerate() {
+            if site.0.index() != index {
+                self.source_site_members
+                    .entry(site)
+                    .or_insert_with(|| vec![site.0])
+                    .push(InvocationId::from_index(index));
+            }
+        }
+        for members in self.source_site_members.values_mut() {
+            members.sort_unstable();
+        }
+    }
+
+    /// All invocations that project the same physical source call, including `invocation`.
+    #[must_use]
+    pub fn invocation_aliases(&self, invocation: InvocationId) -> &[InvocationId] {
+        self.source_site_members
+            .get(&self.canonical_source_site(invocation))
+            .map_or(
+                std::slice::from_ref(&self.invocation(invocation).id),
+                Vec::as_slice,
+            )
+    }
+
+    #[cfg(test)]
     fn site_invocations(&self, id: InvocationId) -> &[Invocation] {
         let invocation = self.invocation(id);
         &self.invocations
@@ -658,8 +730,17 @@ impl InvocationGraph {
                     Arc::clone(&provenance),
                 )?;
             }
-            self.source_sites
-                .insert((caller, site), start..self.invocations.len());
+            let local = start..self.invocations.len();
+            let first = InvocationId::from_index(start);
+            self.canonical_sites
+                .extend(self.invocations[local.clone()].iter().map(|inv| {
+                    SourceInvocationId(if inv.edge.source_range.is_some() {
+                        first
+                    } else {
+                        inv.id
+                    })
+                }));
+            self.source_sites.insert((caller, site), local);
         }
         Ok(())
     }
@@ -1711,6 +1792,10 @@ mod tests {
             .invocation_for_raw_call(source_owner, CallId::new(1))
             .expect("unresolved invocation");
 
+        assert_ne!(
+            graph.canonical_source_site(resolved),
+            graph.canonical_source_site(unresolved)
+        );
         assert_eq!(graph.invocation_aliases(resolved), vec![resolved]);
         assert_eq!(graph.invocation_aliases(unresolved), vec![unresolved]);
         assert!(graph.invocation(unresolved).is_unresolved());
@@ -1730,10 +1815,14 @@ mod tests {
         let mut consumer_call = call(1, 99, CallKindFact::DirectCall, target(callee));
         consumer_call.source_range = Some(source_range(10, 20));
         consumer_call.expanded_range = Some(source_range(10, 20));
+        let other_caller = exact_function(generic_caller, 2);
+        let mut other_call = consumer_call.clone();
+        other_call.call_site = CallSiteId::new(42);
         let facts = ArtifactFacts::new(
             vec![
                 body(generic_caller, vec![defining_call]),
                 body(exact_caller, vec![unrelated_call, consumer_call]),
+                body(other_caller, vec![other_call]),
                 body(callee, Vec::new()),
             ],
             vec![source_file()],
@@ -1747,8 +1836,55 @@ mod tests {
             .invocation_for_raw_call(exact_caller, CallId::new(1))
             .expect("consumer invocation");
 
-        assert_eq!(graph.invocation_aliases(defining), vec![defining, consumer]);
+        assert_eq!(
+            graph.canonical_source_site(defining),
+            graph.canonical_source_site(consumer)
+        );
+        let other = graph
+            .invocation_for_raw_call(other_caller, CallId::new(1))
+            .unwrap();
+        assert_eq!(
+            graph.canonical_source_site(defining),
+            graph.canonical_source_site(other)
+        );
+        assert_eq!(
+            graph.invocation_aliases(defining),
+            vec![defining, consumer, other]
+        );
         assert_eq!(graph.invocation(consumer).edge().id, CallId::new(1));
+    }
+
+    #[test]
+    fn canonical_sites_preserve_ambiguous_local_calls_and_merge_unique_replicas() {
+        let owner = stable_function(0);
+        let left = exact_function(owner, 1);
+        let right = exact_function(owner, 2);
+        let make_call = |id, site| {
+            let mut edge = call(id, site, CallKindFact::IndirectCall, opaque());
+            edge.source_range = Some(source_range(10, 20));
+            edge
+        };
+        let facts = ArtifactFacts::new(
+            vec![
+                body(owner, vec![make_call(0, 1), make_call(1, 2)]),
+                body(left, vec![make_call(0, 2), make_call(1, 2)]),
+                body(right, vec![make_call(0, 3)]),
+            ],
+            vec![source_file()],
+        );
+        let graph = graph_for_all_bodies(&facts).unwrap();
+        let site = |caller, id| {
+            graph.canonical_source_site(
+                graph
+                    .invocation_for_raw_call(caller, CallId::new(id))
+                    .unwrap(),
+            )
+        };
+        assert_ne!(site(owner, 0), site(owner, 1));
+        assert_ne!(site(owner, 0), site(left, 0));
+        assert_ne!(site(owner, 1), site(left, 0));
+        assert_eq!(site(left, 0), site(left, 1));
+        assert_eq!(site(left, 0), site(right, 0));
     }
 
     #[test]

@@ -26,12 +26,7 @@ use super::{
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum SourceEffectGroup {
-    Invocation(crate::trace::InvocationId, crate::artifact::CallId),
-    /// One source call across concrete instantiations of its caller.
-    SourceInvocation(
-        crate::namespace::StableDefPathHash,
-        crate::artifact::CallSiteId,
-    ),
+    SourceInvocation(crate::compiler::invocations::SourceInvocationId),
     Operation(StableFunctionId, crate::artifact::EffectGroupId),
     StandaloneOperation(StableFunctionId, EffectId),
     SourceOperation {
@@ -594,7 +589,7 @@ fn effect_groups(
                         .map(|fact| fact.effect_group)
                 })
                 .map_or_else(
-                    || invocation_group(graph, invocation, graph.invocation(invocation).edge().id),
+                    || invocation_group(graph, invocation),
                     |group| {
                         SourceEffectGroup::Operation(
                             StableFunctionId::generic(owner.def_path_hash),
@@ -633,12 +628,12 @@ fn obligation_effect_groups(
         .filter_map(|call| Some(graph.invocation(invocation).edge()).filter(|edge| edge.id == call))
         .map(|edge| {
             if concrete.invocation_source(invocation).is_none() {
-                return invocation_group(graph, invocation, edge.id);
+                return invocation_group(graph, invocation);
             }
             edge.invocation_effects
                 .iter()
                 .find(|fact| &fact.effect == effect_key)
-                .map_or(invocation_group(graph, invocation, edge.id), |fact| {
+                .map_or(invocation_group(graph, invocation), |fact| {
                     SourceEffectGroup::Operation(
                         StableFunctionId::generic(owner.def_path_hash),
                         fact.effect_group,
@@ -684,15 +679,8 @@ fn standalone_operation_group(
 fn invocation_group(
     graph: &InvocationGraph,
     invocation: crate::trace::InvocationId,
-    call: crate::artifact::CallId,
 ) -> SourceEffectGroup {
-    let owner = graph.stable_function(graph.invocation(invocation).caller());
-    Some(graph.invocation(invocation).edge())
-        .filter(|edge| edge.id == call)
-        .filter(|edge| edge.source_range.is_some())
-        .map_or(SourceEffectGroup::Invocation(invocation, call), |edge| {
-            SourceEffectGroup::SourceInvocation(owner.def_path_hash, edge.call_site)
-        })
+    SourceEffectGroup::SourceInvocation(graph.canonical_source_site(invocation))
 }
 
 fn concrete_source_owner(graph: &InvocationGraph, origin: ConcreteSource) -> Option<FunctionId> {

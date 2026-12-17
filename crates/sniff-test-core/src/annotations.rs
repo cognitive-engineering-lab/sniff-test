@@ -537,7 +537,10 @@ impl AnnotationIndex {
             let AnnotationTarget::Invocation { invocation, .. } = comment.target else {
                 continue;
             };
-            for alias in graph.invocation_aliases(invocation) {
+            for &alias in graph.invocation_aliases(invocation) {
+                if alias == invocation {
+                    continue;
+                }
                 let mut projected = comment.clone();
                 projected.target = AnnotationTarget::Invocation {
                     invocation: alias,

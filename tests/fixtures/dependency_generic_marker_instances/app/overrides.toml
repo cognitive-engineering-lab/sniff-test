@@ -1,0 +1,7 @@
+[overrides.crates."marker_instances_dep"."0.1.0"]
+"src/lib.rs:5:5" = "PANIC: never panics."
+"src/lib.rs:9:9" = "PANIC: a Rust type's size cannot exceed isize::MAX."
+"src/lib.rs:10:10" = """
+PANIC: the input iterator contains only two elements.
+PANIC: the index of either element fits in usize.
+"""
