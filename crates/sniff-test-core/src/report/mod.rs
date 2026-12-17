@@ -1431,8 +1431,7 @@ fn obligation_node_findings<C>(
         return None;
     }
     if let Some(source) = sites.source.as_mut()
-        && invocation.provenance().shim.is_some()
-        && invocation.provenance().callback.is_some()
+        && invocation.invokes_callable_parameter()
     {
         if let Some(edge) = supplier {
             let target = graph.invocation(edge).function_targets().next()?;
@@ -1810,7 +1809,11 @@ impl SiteRenderer {
                 let edge = graph.invocation(invocation).edge();
                 let caller = graph.stable_function(graph.caller(invocation));
                 let mut presentation = render_call_site(artifact, caller, edge);
-                Arc::make_mut(&mut presentation.source).target = Some(target);
+                let source = Arc::make_mut(&mut presentation.source);
+                source.target = Some(target);
+                if graph.invocation(invocation).invokes_callable_parameter() {
+                    source.kind = InterpretedSiteKind::CallbackInvocation;
+                }
                 if edge.macro_expansions.is_empty() {
                     presentation.sink = Arc::clone(&presentation.source);
                 }

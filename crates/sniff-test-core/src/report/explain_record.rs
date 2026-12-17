@@ -224,9 +224,25 @@ impl<'t> ExplainRecordBuilder<'t> {
         let ends = ends
             .iter()
             .filter_map(|&end| {
-                let origin = *self.trace.node(end)?.origin();
+                let endpoint = self.trace.node(end)?;
+                let origin = *endpoint.origin();
+                let source = endpoint.sites.source;
                 let node = self.node(end, context);
-                Some(RecordedEnd(node, self.origin(origin, finding, context)))
+                // Supplier attribution is for the diagnostic. The execution
+                // path ends at the consumer's actual invocation of the callback.
+                let last = match source {
+                    Some(site)
+                        if matches!(origin, TrackedOrigin::DocumentedInvocation { .. })
+                            && context
+                                .graph
+                                .invocation(site.edge)
+                                .invokes_callable_parameter() =>
+                    {
+                        self.hop(site, context)
+                    }
+                    _ => self.origin(origin, finding, context),
+                };
+                Some(RecordedEnd(node, last))
             })
             .collect();
         let mut finding = finding.clone();

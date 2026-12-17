@@ -1,4 +1,4 @@
-use crate::artifact::CallbackBoundary;
+use crate::artifact::{CallableOrigin, CallableParameter, CallbackBoundary};
 use crate::compiler::invocations::InvocationGraph;
 use crate::trace::{FunctionId, InvocationId};
 
@@ -12,7 +12,7 @@ pub struct EffectProvenance {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum CallbackSupplier {
-    Parameter(u32),
+    Parameter(CallableParameter),
     Site(InvocationId),
 }
 
@@ -50,7 +50,7 @@ impl EffectProvenance {
     pub fn new(graph: &InvocationGraph, origin: FunctionId) -> Self {
         Self {
             effective_crate: graph
-                .shim_consumer(origin)
+                .adapter_consumer(origin)
                 .unwrap_or_else(|| defining_crate(graph, origin)),
             pending_callbacks: Vec::new(),
             supplier: None,
@@ -71,7 +71,7 @@ impl EffectProvenance {
     }
 
     pub(crate) fn track_supplier(&mut self, boundary: Option<CallbackBoundary>) {
-        if let Some(CallbackBoundary::FunctionParameter(index)) = boundary {
+        if let Some(CallbackBoundary::Parameter(index)) = boundary {
             self.supplier = Some(CallbackSupplier::Parameter(index));
         }
     }
@@ -85,19 +85,20 @@ impl EffectProvenance {
 
     pub fn cross_invocation(&mut self, graph: &InvocationGraph, invocation: InvocationId) {
         let site = graph.invocation(invocation);
-        if let Some(shim) = site.provenance().shim {
-            self.effective_crate = graph.body_context(shim);
+        if let Some(&adapter) = site.provenance().adapters.first() {
+            self.effective_crate = graph.body_context(adapter);
         }
         let binding = |index| {
             site.edge()
                 .callable_arguments
                 .iter()
                 .find(|arg| arg.callee_parameter == index)
+                .map(|arg| arg.origin)
         };
         if let Some(CallbackSupplier::Parameter(index)) = self.supplier {
-            self.supplier = binding(index).map(|arg| match arg.caller_parameter {
-                Some(parameter) => CallbackSupplier::Parameter(parameter),
-                None => CallbackSupplier::Site(invocation),
+            self.supplier = binding(index).map(|origin| match origin {
+                CallableOrigin::Forwarded(parameter) => CallbackSupplier::Parameter(parameter),
+                CallableOrigin::Local => CallbackSupplier::Site(invocation),
             });
         }
         if self.pending_callbacks.is_empty() && !site.invokes_callable_parameter() {
@@ -110,11 +111,11 @@ impl EffectProvenance {
         for boundary in self.pending_callbacks.drain(..) {
             match boundary {
                 CallbackBoundary::ClosureOwner(def) if def == owner => {}
-                CallbackBoundary::FunctionParameter(index) => match binding(index) {
-                    Some(arg) => pending.extend(
-                        arg.caller_parameter
-                            .map(CallbackBoundary::FunctionParameter),
-                    ),
+                CallbackBoundary::Parameter(index) => match binding(index) {
+                    Some(CallableOrigin::Forwarded(param)) => {
+                        pending.push(CallbackBoundary::Parameter(param));
+                    }
+                    Some(CallableOrigin::Local) => {}
                     None => pending.push(CallbackBoundary::Unknown),
                 },
                 boundary => pending.push(boundary),
@@ -127,8 +128,8 @@ impl EffectProvenance {
     }
 
     pub fn enter(&mut self, graph: &InvocationGraph, function: FunctionId, trusted: bool) {
-        // The instantiating crate supplies the callable adapted by this shim.
-        if let Some(consumer) = graph.shim_consumer(function) {
+        // The instantiating crate supplies the callable adapted by this body.
+        if let Some(consumer) = graph.adapter_consumer(function) {
             self.effective_crate = consumer;
         } else if !trusted {
             self.effective_crate = defining_crate(graph, function);

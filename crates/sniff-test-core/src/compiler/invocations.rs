@@ -2,7 +2,10 @@ use crate::error::AnalysisError;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
-use crate::artifact::SourceRangeFact;
+use crate::artifact::{
+    CallableAdapter, CallableArgument, CallableOrigin, CallableParameter, CallbackBoundary,
+    SourceRangeFact,
+};
 use crate::effects::concrete::ConcreteSource;
 use crate::trace::{FunctionId, InvocationId};
 
@@ -52,11 +55,11 @@ pub struct Invocation {
     macro_provenance: Arc<[MacroExpansionFact]>,
 }
 
-/// Physical caller of this raw call and the adapter crossed by its runtime target.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Physical caller and transparent adapters in caller-to-target order.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvocationProvenance {
     pub caller: FunctionId,
-    pub shim: Option<FunctionId>,
+    pub adapters: Box<[FunctionId]>,
     pub callback: Option<crate::artifact::CallbackBoundary>,
 }
 
@@ -72,8 +75,8 @@ impl Invocation {
     }
 
     #[must_use]
-    pub const fn provenance(&self) -> InvocationProvenance {
-        self.provenance
+    pub const fn provenance(&self) -> &InvocationProvenance {
+        &self.provenance
     }
 
     #[must_use]
@@ -204,7 +207,7 @@ pub struct InvocationGraph {
     local_marker_ranges: BTreeMap<ConcreteSource, SourceRangeFact>,
     dependency_crates: BTreeMap<u64, BTreeSet<u64>>,
     body_contexts: Vec<u64>,
-    fn_ptr_shims: Vec<bool>,
+    callable_adapters: Vec<bool>,
 }
 
 impl InvocationGraph {
@@ -276,8 +279,8 @@ impl InvocationGraph {
     }
 
     #[must_use]
-    pub(crate) fn shim_consumer(&self, function: FunctionId) -> Option<u64> {
-        self.fn_ptr_shims[function.index()].then(|| self.body_context(function))
+    pub(crate) fn adapter_consumer(&self, function: FunctionId) -> Option<u64> {
+        self.callable_adapters[function.index()].then(|| self.body_context(function))
     }
 
     /// Index only bodies transitively invoked by the selected report roots.
@@ -314,7 +317,7 @@ impl InvocationGraph {
             raw_call_invocations: BTreeMap::new(),
             local_marker_ranges: BTreeMap::new(),
             dependency_crates: BTreeMap::new(),
-            fn_ptr_shims: vec![false; function_count],
+            callable_adapters: vec![false; function_count],
             body_contexts: function_lookup
                 .stable_functions
                 .iter()
@@ -333,29 +336,15 @@ impl InvocationGraph {
         for &position in &included_positions {
             let body = &artifact.functions[position];
             if let Some(function) = graph.function_lookup.exact_function(body.function) {
-                if body.is_fn_ptr_shim
-                    && !has_contract(body.function.def_path_hash)
-                    && body.contract_declaration.is_none()
+                graph.callable_adapters[function.index()] = body.callable_adapter.is_some();
+                if body.callable_adapter.is_some()
                     && !roots
                         .iter()
                         .any(|root| root.def_path_hash == body.function.def_path_hash)
-                    && body.effects.is_empty()
-                    && body.markers.is_empty()
-                    && let [forward] = body.calls.as_slice()
-                    && forward.kind == CallKindFact::DirectCall
-                    && forward.invocation_effects.is_empty()
-                    && forward.indirect_kind.is_none()
-                    && forward.declaration_target.is_none()
-                    && !forward.suppressed_by_compiler_context
-                    && let Some(target) = concrete_target(forward)
-                    && !function_lookup
-                        .body_positions
-                        .get(&target)
-                        .is_some_and(|&pos| artifact.functions[pos].is_fn_ptr_shim)
+                    && transparent(body, &has_contract)
                 {
-                    forwarders.insert(body.function, (function, forward));
+                    forwarders.insert(body.function, (function, body));
                 }
-                graph.fn_ptr_shims[function.index()] = body.is_fn_ptr_shim;
                 graph.body_contexts[function.index()] = match body.provenance {
                     crate::artifact::FunctionFactProvenance::DefiningArtifact => {
                         body.function.def_path_hash.stable_crate_id()
@@ -375,14 +364,33 @@ impl InvocationGraph {
                 }
             }
         }
+        // Resolve leaves first. Cycles and chains leading into them stay explicit.
+        let mut resolved = BTreeMap::new();
+        while !forwarders.is_empty() {
+            let ready: Vec<_> = forwarders
+                .iter()
+                .filter_map(|(&key, (_, body))| {
+                    body.calls
+                        .iter()
+                        .all(|c| !concrete_target(c).is_some_and(|id| forwarders.contains_key(&id)))
+                        .then_some(key)
+                })
+                .collect();
+            if ready.is_empty() {
+                break;
+            }
+            for key in ready {
+                resolved.insert(key, forwarders.remove(&key).expect("known adapter"));
+            }
+        }
         for &position in &included_positions {
             let body = &artifact.functions[position];
             graph.included_bodies.insert(body.function);
             graph
                 .contract_definitions
                 .insert(body.function.def_path_hash);
-            if !forwarders.contains_key(&body.function) {
-                graph.collect_body(body.function, &body.calls, &forwarders)?;
+            if !resolved.contains_key(&body.function) {
+                graph.collect_body(body, &resolved)?;
             }
         }
         graph.canonicalize_sites();
@@ -690,10 +698,11 @@ impl InvocationGraph {
 
     fn collect_body(
         &mut self,
-        stable_caller: StableFunctionId,
-        calls: &[CallFact],
-        forwarders: &BTreeMap<StableFunctionId, (FunctionId, &CallFact)>,
+        body: &FunctionFact,
+        forwarders: &BTreeMap<StableFunctionId, (FunctionId, &FunctionFact)>,
     ) -> Result<(), AnalysisError> {
+        let stable_caller = body.function;
+        let calls = &body.calls;
         let caller = self.function(stable_caller).ok_or_else(|| {
             AnalysisError::new(format!("missing caller function {stable_caller:?}"))
         })?;
@@ -713,22 +722,40 @@ impl InvocationGraph {
             }
             let provenance: Arc<[_]> = collect_macro_provenance_aliases(&edges).into();
             let start = self.invocations.len();
+            let mut pending = Vec::new();
             for edge in edges {
-                let mut call = edge.clone();
-                let adapter = concrete_target(edge).and_then(|id| forwarders.get(&id));
-                if let Some((_, forwarded)) = adapter {
-                    call.target = forwarded.target.clone();
+                let mut initial = edge.clone();
+                initial.callback_boundary = forwarding_boundary(body, edge);
+                let mut current = Some((initial, Vec::new()));
+                while let Some((call, mut adapters)) = current.take().or_else(|| pending.pop()) {
+                    if let Some(&(id, adapter)) =
+                        concrete_target(&call).and_then(|id| forwarders.get(&id))
+                    {
+                        adapters.push(id);
+                        let (first, rest) = adapter
+                            .calls
+                            .split_first()
+                            .expect("verified forwarding body");
+                        for next in rest.iter().rev() {
+                            pending.push((
+                                compose_call(call.clone(), adapter, next),
+                                adapters.clone(),
+                            ));
+                        }
+                        current = Some((compose_call(call, adapter, first), adapters));
+                        continue;
+                    }
+                    self.add_invocation(
+                        InvocationProvenance {
+                            caller,
+                            adapters: adapters.into_boxed_slice(),
+                            callback: call.callback_boundary,
+                        },
+                        stable_caller,
+                        call,
+                        Arc::clone(&provenance),
+                    )?;
                 }
-                self.add_invocation(
-                    InvocationProvenance {
-                        caller,
-                        shim: adapter.map(|(id, _)| *id),
-                        callback: edge.callback_boundary,
-                    },
-                    stable_caller,
-                    call,
-                    Arc::clone(&provenance),
-                )?;
             }
             let local = start..self.invocations.len();
             let first = InvocationId::from_index(start);
@@ -769,7 +796,7 @@ impl InvocationGraph {
                     .as_ref()
                     .map(|target| target.function)
                 {
-                    if call.kind == CallKindFact::DropInPlace || provenance.shim.is_some() {
+                    if call.kind == CallKindFact::DropInPlace || !provenance.adapters.is_empty() {
                         let api = self.function(declaration).ok_or_else(|| {
                             AnalysisError::new(format!(
                                 "missing invocation declaration function {declaration:?}"
@@ -810,7 +837,8 @@ impl InvocationGraph {
         }
         let id = InvocationId::from_index(self.invocations.len());
         self.raw_call_invocations
-            .insert((stable_caller, call.id), id);
+            .entry((stable_caller, call.id))
+            .or_insert(id);
         let invocation = Invocation {
             id,
             provenance,
@@ -838,6 +866,91 @@ impl InvocationGraph {
         self.invocations.push(invocation);
         Ok(())
     }
+}
+
+/// Several resolved RTA candidates at one dispatch site are alternatives,
+/// whereas two separate calls would make this a non-transparent body.
+fn transparent(body: &FunctionFact, has_contract: &impl Fn(StableDefPathHash) -> bool) -> bool {
+    let Some(first) = body.calls.first() else {
+        return false;
+    };
+    let safe_declaration = |target: &crate::artifact::FunctionTargetFact| {
+        target.contracts.effects.is_empty() && !has_contract(target.function.def_path_hash)
+    };
+    !has_contract(body.function.def_path_hash)
+        && body
+            .contract_declaration
+            .as_ref()
+            .is_none_or(safe_declaration)
+        && body.effects.is_empty()
+        && body.markers.is_empty()
+        && body.calls.iter().all(|call| {
+            call.call_site == first.call_site
+                && (body.calls.len() == 1
+                    || call.indirect_kind == Some(IndirectCallKindFact::DynamicDispatch))
+                && matches!(
+                    (call.kind, call.indirect_kind),
+                    (CallKindFact::DirectCall, None)
+                        | (
+                            CallKindFact::IndirectCall,
+                            Some(IndirectCallKindFact::DynamicDispatch)
+                        )
+                )
+                && call.invocation_effects.is_empty()
+                && call.declaration_target.is_none()
+                && !call.suppressed_by_compiler_context
+                && call.macro_expansions.is_empty()
+                && concrete_target(call).is_some()
+        })
+}
+
+fn forwarding_boundary(body: &FunctionFact, call: &CallFact) -> Option<CallbackBoundary> {
+    // Standard callable adapters invoke self, even when MIR projects through
+    // the internal representation of a Box to access the pointee.
+    if body.callable_adapter == Some(CallableAdapter::Receiver)
+        && call.callback_boundary == Some(CallbackBoundary::Unknown)
+    {
+        Some(CallbackBoundary::Parameter(CallableParameter::Value(0)))
+    } else {
+        call.callback_boundary
+    }
+}
+
+/// Keep the user's call identity and express the forwarded receiver and
+/// arguments in the caller's parameter space. Missing evidence stays unknown.
+fn compose_call(mut call: CallFact, adapter: &FunctionFact, inner: &CallFact) -> CallFact {
+    call.target = inner.target.clone();
+    let binding = |parameter| {
+        call.callable_arguments
+            .iter()
+            .find(|arg| arg.callee_parameter == parameter)
+            .map(|arg| arg.origin)
+    };
+    if call.callback_boundary.is_none() {
+        call.callback_boundary = match forwarding_boundary(adapter, inner) {
+            Some(CallbackBoundary::Parameter(parameter)) => match binding(parameter) {
+                Some(CallableOrigin::Forwarded(p)) => Some(CallbackBoundary::Parameter(p)),
+                Some(CallableOrigin::Local) => None,
+                None => Some(CallbackBoundary::Unknown),
+            },
+            boundary => boundary,
+        };
+    }
+    call.callable_arguments = inner
+        .callable_arguments
+        .iter()
+        .filter_map(|arg| {
+            let origin = match arg.origin {
+                CallableOrigin::Forwarded(p) => binding(p)?,
+                CallableOrigin::Local => CallableOrigin::Local,
+            };
+            Some(CallableArgument {
+                callee_parameter: arg.callee_parameter,
+                origin,
+            })
+        })
+        .collect();
+    call
 }
 
 fn collect_macro_provenance_aliases(raw_edges: &[&CallFact]) -> Vec<MacroExpansionFact> {
@@ -1028,7 +1141,7 @@ mod tests {
         FunctionFact {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
-            is_fn_ptr_shim: false,
+            callable_adapter: None,
             display_path: format!("function-{}", function.def_path_hash),
             attributes: attributes(),
             contract_declaration: None,
@@ -1052,7 +1165,7 @@ mod tests {
                 shim,
                 vec![direct(if resolved { target(callback) } else { opaque() })],
             );
-            adapter.is_fn_ptr_shim = true;
+            adapter.callable_adapter = Some(super::CallableAdapter::FunctionPointerShim);
             let facts = artifact(vec![
                 body(root, vec![direct(target(wrapper))]),
                 body(wrapper, vec![direct(target(shim))]),
@@ -1071,10 +1184,10 @@ mod tests {
                 edge(root).provenance().caller,
                 graph.function(root).unwrap()
             );
-            assert_eq!(edge(root).provenance().shim, None);
+            assert!(edge(root).provenance().adapters.is_empty());
             assert_eq!(
-                edge(wrapper).provenance().shim,
-                resolved.then(|| graph.function(shim).unwrap())
+                edge(wrapper).provenance().adapters.as_ref(),
+                resolved.then(|| graph.function(shim).unwrap()).as_slice()
             );
             assert_eq!(
                 edge(wrapper).function_targets().next(),
@@ -1086,6 +1199,107 @@ mod tests {
                     .is_none(),
                 resolved
             );
+        }
+    }
+
+    #[test]
+    fn fold_receiver_and_shim_per_dispatch_target() {
+        use super::{
+            CallableAdapter, CallableArgument, CallableOrigin, CallableParameter::Value,
+            CallbackBoundary,
+        };
+        let [root, receiver, shim, first, second] = [1, 2, 3, 4, 5].map(stable_function);
+        let direct = |id, to| call(id, id, CallKindFact::DirectCall, target(to));
+        let mut outer = direct(0, receiver);
+        outer.source_range = Some(source_range(10, 20));
+        outer.callable_arguments.push(CallableArgument {
+            callee_parameter: Value(0),
+            origin: CallableOrigin::Forwarded(Value(2)),
+        });
+        let dispatch = |id, to| {
+            let mut edge = call(id, 0, CallKindFact::IndirectCall, target(to));
+            edge.indirect_kind = Some(IndirectCallKindFact::DynamicDispatch);
+            edge.callback_boundary = Some(CallbackBoundary::Parameter(Value(0)));
+            edge
+        };
+        let mut wrapper = body(receiver, vec![dispatch(0, shim), dispatch(1, second)]);
+        wrapper.callable_adapter = Some(CallableAdapter::Receiver);
+        let mut adapter = body(shim, vec![direct(0, first)]);
+        adapter.callable_adapter = Some(CallableAdapter::FunctionPointerShim);
+        let facts = artifact(vec![
+            body(root, vec![outer, direct(1, first)]),
+            wrapper,
+            adapter,
+            body(first, vec![]),
+            body(second, vec![]),
+        ]);
+        let graph = InvocationGraph::from_artifact_roots(&facts, &[root]).unwrap();
+        let edges = graph.invocations().collect::<Vec<_>>();
+        assert_eq!(edges.len(), 3);
+        let receiver_id = graph.function(receiver).unwrap();
+        assert_eq!(
+            &*edges[0].provenance().adapters,
+            &[receiver_id, graph.function(shim).unwrap()]
+        );
+        assert_eq!(&*edges[1].provenance().adapters, &[receiver_id]);
+        for (edge, to) in edges.iter().zip([first, second]) {
+            assert_eq!(edge.function_targets().next(), graph.function(to));
+            assert_eq!(
+                edge.provenance().callback,
+                Some(CallbackBoundary::Parameter(Value(2)))
+            );
+            assert_eq!(edge.edge().source_range, Some(source_range(10, 20)));
+            assert_eq!(edge.edge().id, CallId::new(0));
+        }
+        assert_eq!(graph.invocation_aliases(edges[0].id()).len(), 2);
+        assert!(!edges[2].invokes_callable_parameter());
+        assert_eq!(edges[2].function_targets().next(), graph.function(first));
+    }
+
+    #[test]
+    fn retain_cycles_effects_contracts_and_suppressed_adapters() {
+        let [root, a, b, end] = [1, 2, 3, 4].map(stable_function);
+        let direct = |to| call(0, 0, CallKindFact::DirectCall, target(to));
+        let adapter = |from, to| {
+            let mut item = body(from, vec![direct(to)]);
+            item.callable_adapter = Some(super::CallableAdapter::Receiver);
+            item
+        };
+        let mut effectful = adapter(a, end);
+        effectful.effects.push(EffectFact {
+            marker_anchor_ranges: Vec::new(),
+            id: EffectId::new(0),
+            effect: EffectKey::new("panic"),
+            effect_group: None,
+            source_range: None,
+            expanded_range: None,
+            macro_expansions: Vec::new(),
+            kind: EffectKind::new("bounds-check"),
+        });
+        let mut suppressed = adapter(a, end);
+        suppressed.calls[0].suppressed_by_compiler_context = true;
+        for (item, contract) in [
+            (adapter(a, b), false),
+            (effectful, false),
+            (suppressed, false),
+            (adapter(a, end), true),
+        ] {
+            let facts = artifact(vec![
+                body(root, vec![direct(a)]),
+                item,
+                adapter(b, a),
+                body(end, vec![]),
+            ]);
+            let lookup = std::sync::Arc::new(FunctionLookup::new(&facts));
+            let graph =
+                InvocationGraph::from_function_lookup_roots(&facts, &lookup, &[root], |def| {
+                    contract && def == a.def_path_hash
+                })
+                .unwrap();
+            let edge =
+                graph.invocation(graph.invocation_for_raw_call(root, CallId::new(0)).unwrap());
+            assert_eq!(edge.function_targets().next(), graph.function(a));
+            assert!(edge.provenance().adapters.is_empty());
         }
     }
 

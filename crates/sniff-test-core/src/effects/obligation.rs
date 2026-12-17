@@ -81,7 +81,7 @@ impl TrackedState {
         site: PropagatedSite,
     ) {
         let call = graph.invocation(site.edge);
-        if call.provenance().shim.is_some()
+        if call.invokes_callable_parameter()
             && call.function_targets().any(|target| target == site.target)
         {
             self.provenance.track_supplier(call.provenance().callback);

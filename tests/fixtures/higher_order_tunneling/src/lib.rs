@@ -174,3 +174,58 @@ pub fn supplied_erased() {
     let callback: &dyn Fn() = &documented;
     invoke_erased(callback);
 }
+
+pub fn justified_erased() {
+    let callback: &dyn Fn() = &documented;
+    // PANIC: The supplied callback panic is accepted here.
+    invoke_erased(callback);
+}
+
+fn invoke_boxed(callback: Box<dyn Fn()>) {
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback();
+}
+
+pub fn justified_boxed() {
+    // PANIC: The selected callback panic is accepted here.
+    invoke_boxed(Box::new(documented));
+}
+
+fn forward_boxed(callback: Box<dyn Fn()>) {
+    // PANIC: Forwarding does not select the callback.
+    invoke_boxed(callback);
+}
+
+pub fn supplied_boxed() {
+    forward_boxed(Box::new(documented));
+}
+
+fn invoke_second(_first: &dyn Fn(), second: &dyn Fn()) {
+    invoke_erased(second);
+}
+
+fn forward_erased(callback: &dyn Fn()) {
+    let unrelated: &dyn Fn() = &documented;
+    // PANIC: The unrelated coercion does not supply this callback.
+    invoke_second(unrelated, callback);
+}
+
+pub fn forwarded_erased() {
+    forward_erased(&documented);
+}
+
+fn invoke_by_value<F: Fn()>(callback: F) {
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback();
+}
+
+pub fn supplied_ref_boxed() {
+    let callback: Box<dyn Fn()> = Box::new(documented);
+    invoke_by_value(&callback);
+}
+
+pub fn justified_ref_boxed() {
+    let callback: Box<dyn Fn()> = Box::new(documented);
+    // PANIC: The chosen callback panic is accepted here.
+    invoke_by_value(&callback);
+}

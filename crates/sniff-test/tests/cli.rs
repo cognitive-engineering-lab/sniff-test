@@ -39,6 +39,46 @@ fn trace_ids(stderr: &str) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn callback_explanation_keeps_the_consumer_and_folds_adapters() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = temp.path().join("callbacks");
+    copy_fixture_dir(
+        &repo_root().join("tests/fixtures/higher_order_tunneling"),
+        &app,
+    )
+    .unwrap();
+    let _guard = lock_nested_cargo();
+    let report = run_fixture_copy(&app, &["-e", "panic"]);
+    assert!(report.status.success(), "{}", report.stderr);
+    for (supplier, consumer) in [
+        ("supplied_ref_boxed", "invoke_by_value"),
+        ("supplied_erased", "invoke_erased"),
+    ] {
+        let warning = report
+            .stderr
+            .lines()
+            .find(|line| line.contains(&format!("function `{supplier}` may have panic effect")))
+            .unwrap();
+        let id = &trace_ids(warning)[0];
+        let explanation = run_fixture_copy(&app, &["-e", "panic", "--explain", id]);
+        assert!(explanation.status.success(), "{}", explanation.stderr);
+        assert!(
+            explanation
+                .stderr
+                .contains(&format!("`{supplier}` supplies `documented`"))
+        );
+        let steps = explanation
+            .stderr
+            .lines()
+            .filter(|line| line.starts_with("note: execution path "))
+            .collect::<Vec<_>>();
+        assert_eq!(steps.len(), 2, "{}", explanation.stderr);
+        assert!(steps[0].ends_with(&format!("`{supplier}` --direct-call-> `{consumer}`")));
+        assert!(steps[1].ends_with(&format!("`{consumer}` --callback-call-> `documented`")));
+    }
+}
+
 /// An `assert!` inside a macro from another crate is the panic source itself:
 /// each generated function's assertion is reported at its own line in the
 /// macro definition, not at the expanding `impl_wrap!` call.

@@ -452,6 +452,7 @@ fn render_path_step(step: &InterpretedSite) -> String {
             CallKindFact::Assert => "assert",
             CallKindFact::IndirectCall => "indirect-call",
         },
+        InterpretedSiteKind::CallbackInvocation => "callback-call",
         InterpretedSiteKind::CallbackSupplier => "callback-supplier",
         InterpretedSiteKind::UnresolvedCallbackSupplier => "unresolved-callback-supplier",
         InterpretedSiteKind::EffectOperation => "effect-operation",

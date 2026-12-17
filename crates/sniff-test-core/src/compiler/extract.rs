@@ -18,6 +18,8 @@ use reachability::{
 };
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
+use rustc_middle::mir;
+use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{
     self, AssocContainer, EarlyBinder, GenericArgs, Instance, InstanceKind, TyCtxt, TyKind,
     TypeVisitableExt,
@@ -28,9 +30,10 @@ use super::source::{source_filename, stable_source_file_id};
 use crate::artifact::{
     AnnotationFact, AnnotationFactKind, AnnotationProbingFact, AnnotationRole,
     AnnotationSatisfactionFact, AnnotationTargetFact, ArtifactFacts, CallFact, CallId,
-    CallKindFact, CallSiteId, CallTargetFact, CallableArgument, CallbackBoundary, ContractFact,
-    ContractRequirementFact, DefinitionSourceFact, EffectContractFact, EffectFact, EffectGroupId,
-    EffectId, EffectKey, EffectKind, FunctionAttributesFact, FunctionContractsFact, FunctionFact,
+    CallKindFact, CallSiteId, CallTargetFact, CallableAdapter, CallableArgument, CallableOrigin,
+    CallableParameter, CallbackBoundary, ContractFact, ContractRequirementFact,
+    DefinitionSourceFact, EffectContractFact, EffectFact, EffectGroupId, EffectId, EffectKey,
+    EffectKind, FunctionAttributesFact, FunctionContractsFact, FunctionFact,
     FunctionFactProvenance, FunctionId, FunctionTargetFact, IndirectCallKindFact,
     InvocationEffectFact, MacroExpansionFact, MarkerId, SourceFileFact, SourceFileId,
     SourceRangeFact, StableDefPathHash, StableInstanceHash, UnverifiedMarkerProbeFact,
@@ -110,7 +113,7 @@ pub fn extract_artifact_facts<'tcx>(
             function,
             owner.to_def_id(),
             FunctionFactProvenance::DefiningArtifact,
-            false,
+            None,
             &effects,
         )?;
     }
@@ -466,16 +469,19 @@ fn callback_facts<'tcx>(
     if location.statement_index != block.statements.len() {
         return (None, Vec::new());
     }
-    let rustc_middle::mir::TerminatorKind::Call { func, .. } = &block.terminator().kind else {
+    let mir::TerminatorKind::Call {
+        func,
+        args: operands,
+        ..
+    } = &block.terminator().kind
+    else {
         return (None, Vec::new());
     };
     let callee = func.ty(&body.local_decls, tcx);
     let TyKind::FnDef(def, args) = *callee.kind() else {
         return (None, Vec::new());
     };
-    let lang = tcx.lang_items();
-    let is_callable = [lang.fn_trait(), lang.fn_mut_trait(), lang.fn_once_trait()]
-        .contains(&Some(tcx.parent(def)));
+    let is_callable = tcx.is_fn_trait(tcx.parent(def));
     // A direct closure call targets the closure body. Its parameter indices refer
     // to the inherited generics, not the Fn* method's Self and argument tuple.
     if is_callable && let TyKind::Closure(_, closure_args) = args.type_at(0).peel_refs().kind() {
@@ -484,18 +490,31 @@ fn callback_facts<'tcx>(
             callable_bindings(closure_args.as_closure().parent_args()),
         );
     }
-    let bindings = callable_bindings(args.as_slice());
+    let mut bindings = callable_bindings(args.as_slice());
+    for (index, operand) in operands.iter().enumerate() {
+        let ty = operand.node.ty(&body.local_decls, tcx);
+        if is_erased_callable(tcx, origin, ty)
+            && let Some(source) = erased_origin(tcx, body, block, &operand.node)
+        {
+            bindings.push(CallableArgument {
+                callee_parameter: CallableParameter::Value(
+                    u32::try_from(index).expect("MIR argument index fits in u32"),
+                ),
+                origin: source,
+            });
+        }
+    }
     if !is_callable {
         return (None, bindings);
     }
     let receiver = args.type_at(0);
+    let uninstantiated = callable_inner(receiver);
     if !matches!(
-        receiver.peel_refs().kind(),
-        TyKind::Param(_) | TyKind::Alias(..)
+        uninstantiated.kind(),
+        TyKind::Param(_) | TyKind::Alias(..) | TyKind::Dynamic(..)
     ) {
         return (None, bindings);
     }
-    let uninstantiated = receiver.peel_refs();
     let receiver = EarlyBinder::bind(receiver);
     let concrete = if origin.args.has_param() {
         receiver.instantiate(tcx, origin.args).skip_norm_wip()
@@ -506,16 +525,94 @@ fn callback_facts<'tcx>(
             receiver,
         )
     };
-    let boundary = match *concrete.peel_refs().kind() {
+    let boundary = match *callable_inner(concrete).kind() {
         TyKind::Closure(def, _) => {
             CallbackBoundary::ClosureOwner(StableDefPathHash::from_def_id(tcx, tcx.parent(def)))
         }
         TyKind::FnDef(..) if let TyKind::Param(param) = uninstantiated.kind() => {
-            CallbackBoundary::FunctionParameter(param.index)
+            CallbackBoundary::Parameter(CallableParameter::Generic(param.index))
+        }
+        TyKind::Dynamic(..) => {
+            let receiver_origin = operands
+                .first()
+                .and_then(|op| erased_origin(tcx, body, block, &op.node));
+            match receiver_origin {
+                Some(CallableOrigin::Forwarded(parameter)) => {
+                    CallbackBoundary::Parameter(parameter)
+                }
+                Some(CallableOrigin::Local) => return (None, bindings),
+                None => CallbackBoundary::Unknown,
+            }
         }
         _ => CallbackBoundary::Unknown,
     };
     (Some(boundary), bindings)
+}
+
+fn callable_inner(mut ty: ty::Ty<'_>) -> ty::Ty<'_> {
+    while let Some(inner) = ty.builtin_deref(false) {
+        ty = inner;
+    }
+    ty
+}
+
+fn is_erased_callable<'tcx>(tcx: TyCtxt<'tcx>, origin: Instance<'tcx>, ty: ty::Ty<'tcx>) -> bool {
+    let mut inner = callable_inner(ty);
+    if let TyKind::Param(param) = inner.kind() {
+        inner = callable_inner(origin.args.type_at(param.index as usize));
+    }
+    matches!(inner.kind(), TyKind::Dynamic(predicates, _)
+        if predicates.principal_def_id().is_some_and(|id| tcx.is_fn_trait(id)))
+}
+
+/// Follow only the operand being passed, stopping at the start of this block.
+/// A coercion elsewhere in the body says nothing about this particular value.
+fn erased_origin<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    body: &mir::Body<'tcx>,
+    block: &mir::BasicBlockData<'tcx>,
+    operand: &mir::Operand<'tcx>,
+) -> Option<CallableOrigin> {
+    let plain = |place: mir::Place<'tcx>| {
+        place
+            .projection
+            .iter()
+            .all(|p| matches!(p, mir::ProjectionElem::Deref))
+    };
+    let mut place = operand.place()?;
+    for statement in block.statements.iter().rev() {
+        let mir::StatementKind::Assign(assignment) = &statement.kind else {
+            continue;
+        };
+        let (dest, value) = &**assignment;
+        if dest.local != place.local {
+            continue;
+        }
+        dest.as_local()?;
+        if !plain(place) {
+            return None;
+        }
+        place = match value {
+            mir::Rvalue::Use(op) => op.place()?,
+            mir::Rvalue::Ref(_, _, source) => *source,
+            mir::Rvalue::Cast(
+                mir::CastKind::PointerCoercion(PointerCoercion::Unsize, _),
+                source,
+                _,
+            ) => {
+                let ty = source.ty(&body.local_decls, tcx);
+                return matches!(callable_inner(ty).kind(), TyKind::FnDef(..))
+                    .then_some(CallableOrigin::Local);
+            }
+            _ => return None,
+        };
+    }
+    let index = place.local.as_usize().checked_sub(1)?;
+    (index < body.arg_count && plain(place)).then(|| {
+        CallableOrigin::Forwarded(CallableParameter::Value(
+            u32::try_from(index).expect("MIR argument index fits in u32"),
+        ))
+    })
 }
 
 fn callable_bindings(args: &[ty::GenericArg<'_>]) -> Vec<CallableArgument> {
@@ -523,15 +620,18 @@ fn callable_bindings(args: &[ty::GenericArg<'_>]) -> Vec<CallableArgument> {
         .enumerate()
         .filter_map(|(index, arg)| {
             let ty = arg.as_type()?;
-            let caller_parameter = match ty.peel_refs().kind() {
-                TyKind::FnDef(..) => None,
-                TyKind::Param(param) => Some(param.index),
+            let origin = match callable_inner(ty).kind() {
+                TyKind::FnDef(..) => CallableOrigin::Local,
+                TyKind::Param(param) => {
+                    CallableOrigin::Forwarded(CallableParameter::Generic(param.index))
+                }
                 _ => return None,
             };
             Some(CallableArgument {
-                callee_parameter: u32::try_from(index)
-                    .expect("rustc generic parameter indices fit in u32"),
-                caller_parameter,
+                callee_parameter: CallableParameter::Generic(
+                    u32::try_from(index).expect("rustc generic parameter indices fit in u32"),
+                ),
+                origin,
             })
         })
         .collect()
@@ -1415,6 +1515,27 @@ fn contract_requirements(
         .collect()
 }
 
+fn callable_adapter<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> Option<CallableAdapter> {
+    if matches!(instance.def, InstanceKind::FnPtrShim(..)) {
+        return Some(CallableAdapter::FunctionPointerShim);
+    }
+    let InstanceKind::Item(def) = instance.def else {
+        return None;
+    };
+    let implementation = tcx.trait_impl_of_assoc(def)?;
+    if !tcx.is_fn_trait(tcx.impl_trait_ref(implementation).skip_binder().def_id) {
+        return None;
+    }
+    // Only the standard blanket implementations forward their receiver.
+    // A user implementation for &MyType or Box<MyType> may run arbitrary code.
+    let receiver = tcx
+        .type_of(implementation)
+        .instantiate_identity()
+        .skip_normalization();
+    let pointee = receiver.builtin_deref(false)?;
+    matches!(pointee.kind(), TyKind::Param(_)).then_some(CallableAdapter::Receiver)
+}
+
 fn ensure_instance_body<'tcx>(
     tcx: TyCtxt<'tcx>,
     sources: &mut SourceTable,
@@ -1438,7 +1559,7 @@ fn ensure_instance_body<'tcx>(
         function,
         def_id,
         body_provenance(tcx, drop_owner.unwrap_or(def_id)),
-        matches!(instance.def, InstanceKind::FnPtrShim(..)),
+        callable_adapter(tcx, instance),
         body_effects,
     )?;
     if let Some(attributes) = new_drop_attributes {
@@ -1461,11 +1582,11 @@ fn ensure_body(
     function: FunctionId,
     def_id: DefId,
     provenance: FunctionFactProvenance,
-    is_fn_ptr_shim: bool,
+    callable_adapter: Option<CallableAdapter>,
     effects: &[EffectMetadata],
 ) -> Result<(), AnalysisError> {
     if let Some(body) = bodies.get(&function) {
-        return if body.provenance == provenance && body.is_fn_ptr_shim == is_fn_ptr_shim {
+        return if body.provenance == provenance && body.callable_adapter == callable_adapter {
             Ok(())
         } else {
             Err(AnalysisError::new(format!(
@@ -1485,7 +1606,7 @@ fn ensure_body(
     let mut body = PendingBody {
         function,
         provenance,
-        is_fn_ptr_shim,
+        callable_adapter,
         display_path: canonical_namespace(tcx, def_id),
         attributes,
         contract_declaration,
@@ -1921,7 +2042,7 @@ fn attach_source_operations(
                 function,
                 local.to_def_id(),
                 FunctionFactProvenance::DefiningArtifact,
-                false,
+                None,
                 effects,
             )?;
             body_ids.push(function);
@@ -2149,7 +2270,7 @@ fn push_unique<T: PartialEq>(values: &mut Vec<T>, value: T) {
 struct PendingBody {
     function: FunctionId,
     provenance: FunctionFactProvenance,
-    is_fn_ptr_shim: bool,
+    callable_adapter: Option<CallableAdapter>,
     display_path: String,
     attributes: FunctionAttributesFact,
     contract_declaration: Option<FunctionTargetFact>,
@@ -2244,7 +2365,7 @@ impl PendingBody {
         Ok(FunctionFact {
             function: self.function,
             provenance: self.provenance,
-            is_fn_ptr_shim: self.is_fn_ptr_shim,
+            callable_adapter: self.callable_adapter,
             display_path: self.display_path,
             attributes: self.attributes,
             contract_declaration: self.contract_declaration,

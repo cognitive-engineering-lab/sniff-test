@@ -320,6 +320,15 @@ impl FunctionId {
     }
 }
 
+/// Candidate transparent bodies. The invocation graph verifies each body
+/// and its contract surface before folding it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CallableAdapter {
+    FunctionPointerShim,
+    Receiver,
+}
+
 /// Complete extracted body facts for one function identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -327,9 +336,8 @@ pub struct FunctionFact {
     pub function: FunctionId,
     /// Why this artifact owns the serialized body facts.
     pub provenance: FunctionFactProvenance,
-    /// A callable adapter whose effect attribution follows its instantiation context.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_fn_ptr_shim: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callable_adapter: Option<CallableAdapter>,
     pub display_path: String,
     pub attributes: FunctionAttributesFact,
     /// Trait/interface declaration whose contract is the fallback for this
@@ -528,16 +536,30 @@ local_index!(MarkerId);
 #[serde(rename_all = "kebab-case")]
 pub enum CallbackBoundary {
     ClosureOwner(StableDefPathHash),
-    FunctionParameter(u32),
+    Parameter(CallableParameter),
     Unknown,
 }
 
-/// How a type argument binds a named callable before caller substitution.
+/// Generic indices and zero-based MIR argument positions are separate namespaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CallableParameter {
+    Generic(u32),
+    Value(u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CallableOrigin {
+    Local,
+    Forwarded(CallableParameter),
+}
+
+/// A known callback binding. Missing bindings leave the origin unresolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CallableArgument {
-    pub callee_parameter: u32,
-    /// A forwarded type parameter, or None for an explicitly selected function item.
-    pub caller_parameter: Option<u32>,
+    pub callee_parameter: CallableParameter,
+    pub origin: CallableOrigin,
 }
 
 /// One graph edge emitted while expanding a function body.
@@ -548,10 +570,10 @@ pub struct CallFact {
     /// These preserve source-local override lookup across cached dependencies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub marker_anchor_ranges: Vec<SourceRangeFact>,
-    /// Invocation of behavior supplied through a callable type parameter.
+    /// Invocation of behavior supplied through a callable parameter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub callback_boundary: Option<CallbackBoundary>,
-    /// Generic arguments that select a function item or forward a caller parameter.
+    /// Generic and value arguments that select or forward a callable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub callable_arguments: Vec<CallableArgument>,
     pub id: CallId,

@@ -178,6 +178,7 @@ pub enum InterpretedSiteKind {
     CallbackSupplier,
     UnresolvedCallbackSupplier,
     EffectOperation,
+    CallbackInvocation,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

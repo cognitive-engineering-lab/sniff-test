@@ -58,11 +58,13 @@ impl EffectBoundaries {
             .invocations()
             .filter(|invocation| {
                 invocation.is_suppressed_by_compiler_context()
-                    || invocation.provenance().shim.is_some_and(|shim| {
-                        let definition = graph.stable_function(shim).def_path_hash;
+                    || invocation.provenance().adapters.iter().any(|&adapter| {
+                        let definition = graph.stable_function(adapter).def_path_hash;
                         trusted_definitions.contains(&definition)
-                            && EffectProvenance::new(graph, shim)
-                                .allows(graph, EvidenceContext::TrustedBoundary { function: shim })
+                            && EffectProvenance::new(graph, adapter).allows(
+                                graph,
+                                EvidenceContext::TrustedBoundary { function: adapter },
+                            )
                     })
                     || invocation
                         .macro_provenance()

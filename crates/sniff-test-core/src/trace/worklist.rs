@@ -183,7 +183,7 @@ impl Tracer<'_, '_, '_, '_> {
                 routes
                     .parents(target, EdgeScope::Signature)
                     .filter(|&(edge, caller)| {
-                        graph.invocation(edge).provenance().shim.is_some()
+                        graph.invocation(edge).invokes_callable_parameter()
                             || obligations.caller_selected(caller)
                     })
                     .map(move |(edge, caller)| {
