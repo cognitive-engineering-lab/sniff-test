@@ -1,6 +1,15 @@
 fn boom() { panic!("callback"); }
 
 /// # Panics
+/// Panics if `flag` is true.
+pub fn example(flag: bool) {
+    if flag {
+        // PANIC: By assumption.
+        boom();
+    }
+}
+
+/// # Panics
 /// Panics unless flag is true.
 fn call_hof(f: impl FnOnce(), flag: bool) {
     assert!(flag);
@@ -122,4 +131,46 @@ fn documented_upstream() {
 
 pub fn open_upstream_contract() {
     documented_upstream();
+}
+
+fn capture(f: impl FnMut()) {
+    let mut f = f;
+    let mut invoke = || f();
+    invoke();
+}
+
+pub fn captured_callback() {
+    capture(documented);
+}
+
+pub fn justified_capture() {
+    // PANIC: The supplied callback panic is accepted here.
+    capture(documented);
+}
+
+struct Handler(Box<dyn Fn()>);
+
+/// # Panics
+/// Panics if the stored handler panics.
+fn run_handler(handler: Handler) {
+    (handler.0)();
+}
+
+pub fn stored_callback() {
+    run_handler(Handler(Box::new(documented)));
+}
+
+pub fn open_stored_callback() {
+    let handler = Handler(Box::new(documented));
+    (handler.0)();
+}
+
+fn invoke_erased<F: Fn() + ?Sized>(callback: &F) {
+    // PANIC: The adapter cannot justify an arbitrary callback.
+    callback();
+}
+
+pub fn supplied_erased() {
+    let callback: &dyn Fn() = &documented;
+    invoke_erased(callback);
 }

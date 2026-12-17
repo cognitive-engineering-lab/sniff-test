@@ -473,27 +473,19 @@ fn callback_facts<'tcx>(
     let TyKind::FnDef(def, args) = *callee.kind() else {
         return (None, Vec::new());
     };
-    let bindings = args
-        .iter()
-        .enumerate()
-        .filter_map(|(index, arg)| {
-            let ty = arg.as_type()?;
-            let caller_parameter = match ty.peel_refs().kind() {
-                TyKind::FnDef(..) => None,
-                TyKind::Param(param) => Some(param.index),
-                _ => return None,
-            };
-            Some(CallableArgument {
-                callee_parameter: u32::try_from(index)
-                    .expect("rustc generic parameter indices fit in u32"),
-                caller_parameter,
-            })
-        })
-        .collect();
     let lang = tcx.lang_items();
-    if ![lang.fn_trait(), lang.fn_mut_trait(), lang.fn_once_trait()]
-        .contains(&Some(tcx.parent(def)))
-    {
+    let is_callable = [lang.fn_trait(), lang.fn_mut_trait(), lang.fn_once_trait()]
+        .contains(&Some(tcx.parent(def)));
+    // A direct closure call targets the closure body. Its parameter indices refer
+    // to the inherited generics, not the Fn* method's Self and argument tuple.
+    if is_callable && let TyKind::Closure(_, closure_args) = args.type_at(0).peel_refs().kind() {
+        return (
+            None,
+            callable_bindings(closure_args.as_closure().parent_args()),
+        );
+    }
+    let bindings = callable_bindings(args.as_slice());
+    if !is_callable {
         return (None, bindings);
     }
     let receiver = args.type_at(0);
@@ -524,6 +516,25 @@ fn callback_facts<'tcx>(
         _ => CallbackBoundary::Unknown,
     };
     (Some(boundary), bindings)
+}
+
+fn callable_bindings(args: &[ty::GenericArg<'_>]) -> Vec<CallableArgument> {
+    args.iter()
+        .enumerate()
+        .filter_map(|(index, arg)| {
+            let ty = arg.as_type()?;
+            let caller_parameter = match ty.peel_refs().kind() {
+                TyKind::FnDef(..) => None,
+                TyKind::Param(param) => Some(param.index),
+                _ => return None,
+            };
+            Some(CallableArgument {
+                callee_parameter: u32::try_from(index)
+                    .expect("rustc generic parameter indices fit in u32"),
+                caller_parameter,
+            })
+        })
+        .collect()
 }
 
 fn exact_instance_id<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> FunctionId {

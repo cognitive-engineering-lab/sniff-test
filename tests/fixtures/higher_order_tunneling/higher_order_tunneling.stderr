@@ -1,9 +1,28 @@
+warning: [TRACE-ID] function `captured_callback` may have panic effect
+   --> src/lib.rs:142:1
+    |
+142 | pub fn captured_callback() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+143 |     capture(documented);
+    |     ------------------- this may have panic effect (`captured_callback` supplies `documented` as a callback here)
+    |
+note: `documented` has documented `# Panics` obligation
+   --> src/lib.rs:37:5
+    |
+ 37 |   /// # Panics
+    |  _____^
+ 38 | | /// This callback deliberately panics.
+ 39 | | fn documented() { panic!("documented callback"); }
+    | |_______________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `captured_callback` can have panic effect, add a `# Panics` section
+
 warning: [TRACE-ID] function `distinct_callbacks` may have panic effect
-  --> src/lib.rs:75:1
+  --> src/lib.rs:84:1
    |
-75 | pub fn distinct_callbacks() {
+84 | pub fn distinct_callbacks() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-76 |     pair(boom, || panic!("second callback"));
+85 |     pair(boom, || panic!("second callback"));
    |     ---------------------------------------- this may have panic effect
    |
 note: `boom` reaches panic effect operation here
@@ -15,27 +34,27 @@ note: `boom` reaches panic effect operation here
    = help: if `distinct_callbacks` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `distinct_callbacks` may have panic effect
-  --> src/lib.rs:75:1
+  --> src/lib.rs:84:1
    |
-75 | pub fn distinct_callbacks() {
+84 | pub fn distinct_callbacks() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-76 |     pair(boom, || panic!("second callback"));
+85 |     pair(boom, || panic!("second callback"));
    |     ---------------------------------------- this may have panic effect
    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:76:19
+  --> src/lib.rs:85:19
    |
-76 |     pair(boom, || panic!("second callback"));
+85 |     pair(boom, || panic!("second callback"));
    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `distinct_callbacks` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `open_callback` may have panic effect
-  --> src/lib.rs:79:1
+  --> src/lib.rs:88:1
    |
-79 | pub fn open_callback() {
+88 | pub fn open_callback() {
    | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-80 |     forward(|| boom());
+89 |     forward(|| boom());
    |     ------------------ this may have panic effect
    |
 note: `boom` reaches panic effect operation here
@@ -47,68 +66,96 @@ note: `boom` reaches panic effect operation here
    = help: if `open_callback` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `open_callback` may have panic effect
-  --> src/lib.rs:79:1
+  --> src/lib.rs:88:1
    |
-79 | pub fn open_callback() {
+88 | pub fn open_callback() {
    | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-80 |     forward(|| boom());
+89 |     forward(|| boom());
    |     ------------------ this may have panic effect
    |
 note: `forward` has documented `# Panics` obligation
-  --> src/lib.rs:32:5
+  --> src/lib.rs:41:5
    |
-32 |   /// # Panics
+41 |   /// # Panics
    |  _____^
-33 | | /// The flag must be true.
-34 | | fn forward(f: impl FnOnce()) {
+42 | | /// The flag must be true.
+43 | | fn forward(f: impl FnOnce()) {
    | |____________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `open_callback` can have panic effect, add a `# Panics` section
 
+warning: [TRACE-ID] function `open_stored_callback` may have panic effect
+    --> src/lib.rs:163:1
+     |
+ 163 | pub fn open_stored_callback() {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 164 |     let handler = Handler(Box::new(documented));
+ 165 |     (handler.0)();
+     |     ------------- this may have panic effect
+     |
+note: this invokes `documented` through a callback whose supplier could not be identified
+    --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2285:9
+     |
+2285 |         <F as Fn<Args>>::call(self, args)
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+    --> src/lib.rs:37:5
+     |
+  37 |   /// # Panics
+     |  _____^
+  38 | | /// This callback deliberately panics.
+  39 | | fn documented() { panic!("documented callback"); }
+     | |_______________^
+help: document this function's obligations with `/// # Panics` here
+    --> src/lib.rs:163:1
+     |
+ 163 | pub fn open_stored_callback() {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 warning: [TRACE-ID] function `open_supplier_contract` may have panic effect
-   --> src/lib.rs:99:1
+   --> src/lib.rs:108:1
     |
- 99 | pub fn open_supplier_contract() {
+108 | pub fn open_supplier_contract() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-100 |     documented_supplier();
+109 |     documented_supplier();
     |     --------------------- this may have panic effect
     |
 note: `documented_supplier` has documented `# Panics` obligation
-   --> src/lib.rs:93:5
+   --> src/lib.rs:102:5
     |
- 93 |   /// # Panics
+102 |   /// # Panics
     |  _____^
- 94 | | /// Invokes a callback that can panic.
- 95 | | fn documented_supplier() {
+103 | | /// Invokes a callback that can panic.
+104 | | fn documented_supplier() {
     | |________________________^
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `open_supplier_contract` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `open_upstream_contract` may have panic effect
-   --> src/lib.rs:123:1
+   --> src/lib.rs:132:1
     |
-123 | pub fn open_upstream_contract() {
+132 | pub fn open_upstream_contract() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-124 |     documented_upstream();
+133 |     documented_upstream();
     |     --------------------- this may have panic effect
     |
 note: `documented_upstream` has documented `# Panics` obligation
-   --> src/lib.rs:117:5
+   --> src/lib.rs:126:5
     |
-117 |   /// # Panics
+126 |   /// # Panics
     |  _____^
-118 | | /// The supplied callback can panic.
-119 | | fn documented_upstream() {
+127 | | /// The supplied callback can panic.
+128 | | fn documented_upstream() {
     | |________________________^
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `open_upstream_contract` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `same_item_in_both_slots` may have panic effect
-   --> src/lib.rs:113:1
+   --> src/lib.rs:122:1
     |
-113 | pub fn same_item_in_both_slots() {
+122 | pub fn same_item_in_both_slots() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-114 |     forward_with_own_item(boom);
+123 |     forward_with_own_item(boom);
     |     --------------------------- this may have panic effect
     |
 note: `boom` reaches panic effect operation here
@@ -119,5 +166,79 @@ note: `boom` reaches panic effect operation here
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `same_item_in_both_slots` can have panic effect, add a `# Panics` section
 
+warning: [TRACE-ID] function `stored_callback` may have panic effect
+    --> src/lib.rs:159:1
+     |
+ 159 | pub fn stored_callback() {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 160 |     run_handler(Handler(Box::new(documented)));
+     |     ------------------------------------------ this may have panic effect
+     |
+note: this invokes `documented` through a callback whose supplier could not be identified
+    --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2285:9
+     |
+2285 |         <F as Fn<Args>>::call(self, args)
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+    --> src/lib.rs:37:5
+     |
+  37 |   /// # Panics
+     |  _____^
+  38 | | /// This callback deliberately panics.
+  39 | | fn documented() { panic!("documented callback"); }
+     | |_______________^
+help: document this function's obligations with `/// # Panics` here
+    --> src/lib.rs:159:1
+     |
+ 159 | pub fn stored_callback() {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `stored_callback` may have panic effect
+   --> src/lib.rs:159:1
+    |
+159 | pub fn stored_callback() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+160 |     run_handler(Handler(Box::new(documented)));
+    |     ------------------------------------------ this may have panic effect
+    |
+note: `run_handler` has documented `# Panics` obligation
+   --> src/lib.rs:153:5
+    |
+153 |   /// # Panics
+    |  _____^
+154 | | /// Panics if the stored handler panics.
+155 | | fn run_handler(handler: Handler) {
+    | |________________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `stored_callback` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `supplied_erased` may have panic effect
+   --> src/lib.rs:173:1
+    |
+173 | pub fn supplied_erased() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+174 |     let callback: &dyn Fn() = &documented;
+175 |     invoke_erased(callback);
+    |     ----------------------- this may have panic effect
+    |
+note: this invokes `documented` through a callback whose supplier could not be identified
+   --> src/lib.rs:170:5
+    |
+170 |     callback();
+    |     ^^^^^^^^^^
+note: `documented` has documented `# Panics` obligation
+   --> src/lib.rs:37:5
+    |
+ 37 |   /// # Panics
+    |  _____^
+ 38 | | /// This callback deliberately panics.
+ 39 | | fn documented() { panic!("documented callback"); }
+    | |_______________^
+help: document this function's obligations with `/// # Panics` here
+   --> src/lib.rs:173:1
+    |
+173 | pub fn supplied_erased() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `higher-order-tunneling` (lib) generated 7 warnings
+warning: `higher-order-tunneling` (lib) generated 12 warnings
