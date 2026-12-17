@@ -1,0 +1,49 @@
+name: sniff-test
+description: Run sniff-test on the current workspace.
+
+inputs:
+  effects:
+    description: Comma-separated list of effects to check
+    required: false
+    default: 'panic'
+
+runs:
+  using: composite
+  steps:
+    - name: Extract metadta
+      id: meta
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        TOOLCHAIN=$(python3 -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])")
+        echo "toolchain=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
+
+    - name: Cache sniff-test
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cargo/bin/cargo-sniff-test
+          ~/.cargo/bin/sniff-test-driver
+        key: sniff-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.meta.outputs.toolchain }}-${{ steps.source.outputs.hash }}
+
+    - name: Install toolchain
+      uses: actions-rust-lang/setup-rust-toolchain@v1
+      with:
+        toolchain: ${{ steps.meta.outputs.toolchain }}
+        components: rust-src, rustc-dev, llvm-tools-preview
+
+    - name: Install sniff-test
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo +${{ steps.meta.outputs.toolchain }} install --locked --path "$GITHUB_ACTION_PATH/crates/sniff-test"
+
+    - name: Run sniff-test
+      shell: bash
+      run: |
+        args=()
+        IFS=', ' read -ra effects <<< "${{ inputs.effects }}"
+        for effect in "${effects[@]}"; do
+          [[ -n "$effect" ]] && args+=(--effect "$effect")
+        done
+        cargo +${{ steps.meta.outputs.toolchain }} sniff-test "${args[@]}"
