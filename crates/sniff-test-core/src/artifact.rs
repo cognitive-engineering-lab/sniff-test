@@ -532,7 +532,7 @@ local_index!(EffectId);
 local_index!(MarkerId);
 
 /// Evidence for a supplied callback becomes eligible when its provider is reached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CallbackBoundary {
     ClosureOwner(StableDefPathHash),
@@ -541,14 +541,76 @@ pub enum CallbackBoundary {
 }
 
 /// Generic indices and zero-based MIR argument positions are separate namespaces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CallableParameter {
     Generic(u32),
     Value(u32),
+    Projected(u32, Vec<CallableField>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Closure identity keeps captures from unrelated dynamic dispatch targets distinct.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum CallableField {
+    Field(u32),
+    Capture(StableDefPathHash, u32),
+}
+
+impl CallableParameter {
+    pub(crate) fn value(index: u32, fields: Vec<CallableField>) -> Self {
+        if fields.is_empty() {
+            Self::Value(index)
+        } else {
+            Self::Projected(index, fields)
+        }
+    }
+
+    fn parts(&self) -> Option<(u32, &[CallableField])> {
+        match self {
+            Self::Value(i) => Some((*i, &[])),
+            Self::Projected(i, fields) => Some((*i, fields)),
+            Self::Generic(_) => None,
+        }
+    }
+
+    pub(crate) fn resolve(&self, bindings: &[CallableArgument]) -> Option<CallableOrigin> {
+        if let Some(arg) = bindings.iter().find(|arg| arg.callee_parameter == *self) {
+            return Some(arg.origin.clone());
+        }
+        // An erased receiver hides its environment. Carry the capture path
+        // through forwarding edges until the concrete closure is supplied.
+        let (index, fields) = self.parts()?;
+        let (prefix, origin) = bindings
+            .iter()
+            .filter_map(|arg| {
+                let (i, path) = arg.callee_parameter.parts()?;
+                (i == index && fields.starts_with(path)).then_some((path, &arg.origin))
+            })
+            .max_by_key(|(path, _)| path.len())?;
+        let suffix = &fields[prefix.len()..];
+        let CallableOrigin::Forwarded(param) = origin else {
+            return None;
+        };
+        let (i, path) = param.parts()?;
+        if !matches!(suffix.first(), Some(CallableField::Capture(..))) {
+            return None;
+        }
+        // Recursive dynamic dispatch can prepend the same environment
+        // indefinitely. Stop when the supplier would depend on that cycle.
+        if path
+            .iter()
+            .any(|field| matches!(field, CallableField::Capture(..)) && suffix.contains(field))
+        {
+            return None;
+        }
+        Some(CallableOrigin::Forwarded(Self::Projected(
+            i,
+            [path, suffix].concat(),
+        )))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CallableOrigin {
     Local,
@@ -556,7 +618,7 @@ pub enum CallableOrigin {
 }
 
 /// A known callback binding. Missing bindings leave the origin unresolved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CallableArgument {
     pub callee_parameter: CallableParameter,
     pub origin: CallableOrigin,

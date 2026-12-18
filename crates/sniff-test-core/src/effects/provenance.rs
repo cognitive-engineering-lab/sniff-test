@@ -10,7 +10,7 @@ pub struct EffectProvenance {
     supplier: Option<CallbackSupplier>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum CallbackSupplier {
     Parameter(CallableParameter),
     Site(InvocationId),
@@ -88,14 +88,8 @@ impl EffectProvenance {
         if let Some(&adapter) = site.provenance().adapters.first() {
             self.effective_crate = graph.body_context(adapter);
         }
-        let binding = |index| {
-            site.edge()
-                .callable_arguments
-                .iter()
-                .find(|arg| arg.callee_parameter == index)
-                .map(|arg| arg.origin)
-        };
-        if let Some(CallbackSupplier::Parameter(index)) = self.supplier {
+        let binding = |index: &CallableParameter| index.resolve(&site.edge().callable_arguments);
+        if let Some(CallbackSupplier::Parameter(index)) = &self.supplier {
             self.supplier = binding(index).map(|origin| match origin {
                 CallableOrigin::Forwarded(parameter) => CallbackSupplier::Parameter(parameter),
                 CallableOrigin::Local => CallbackSupplier::Site(invocation),
@@ -111,7 +105,7 @@ impl EffectProvenance {
         for boundary in self.pending_callbacks.drain(..) {
             match boundary {
                 CallbackBoundary::ClosureOwner(def) if def == owner => {}
-                CallbackBoundary::Parameter(index) => match binding(index) {
+                CallbackBoundary::Parameter(index) => match binding(&index) {
                     Some(CallableOrigin::Forwarded(param)) => {
                         pending.push(CallbackBoundary::Parameter(param));
                     }
@@ -121,7 +115,7 @@ impl EffectProvenance {
                 boundary => pending.push(boundary),
             }
         }
-        pending.extend(site.provenance().callback);
+        pending.extend(site.provenance().callback.clone());
         pending.sort_unstable();
         pending.dedup();
         self.pending_callbacks = pending;

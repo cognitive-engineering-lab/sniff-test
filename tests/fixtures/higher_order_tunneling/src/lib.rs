@@ -282,3 +282,91 @@ fn wrap_forwarded(callback: &dyn Fn(i16)) {
 pub fn wrapped_supplier() {
     wrap_forwarded(&documented_with::<i16>);
 }
+
+pub fn justified_wrapped_supplier() {
+    // PANIC: The original callback is accepted here.
+    wrap_forwarded(&documented_with::<i16>);
+}
+
+pub fn justified_local_field() {
+    let handler = Handler(Box::new(documented));
+    // PANIC: This local handler was chosen here.
+    (handler.0)();
+}
+
+struct Routes<'a> {
+    handlers: (&'a dyn Fn(u64), &'a dyn Fn(u64)),
+}
+
+fn select_route(routes: Routes<'_>) {
+    // PANIC: A consumer cannot justify the supplied first handler.
+    (routes.handlers.0)(0);
+}
+
+fn reverse_routes(routes: Routes<'_>) {
+    let (first, second) = routes.handlers;
+    // PANIC: Rearranging the handlers does not select a callback.
+    select_route(Routes { handlers: (second, first) });
+}
+
+fn forward_routes(routes: Routes<'_>) {
+    reverse_routes(routes);
+}
+
+fn build_routes(callback: &dyn Fn(u64)) {
+    // PANIC: Only the first handler was chosen here.
+    forward_routes(Routes { handlers: (&documented_with::<u64>, callback) });
+}
+
+pub fn projected_supplier() {
+    build_routes(&documented_with::<u64>);
+}
+
+pub fn justified_projected_supplier() {
+    // PANIC: The supplied handler is accepted here.
+    build_routes(&documented_with::<u64>);
+}
+
+fn overwrite_route(mut routes: Routes<'_>) {
+    routes.handlers.0 = &documented_with::<u64>;
+    // PANIC: The replacement was selected locally.
+    select_route(routes);
+}
+
+pub fn justified_overwrite() {
+    overwrite_route(Routes { handlers: (&documented_with::<u64>, &documented_with::<u64>) });
+}
+
+fn invoke_i32(callback: &dyn Fn(i32)) {
+    // PANIC: This consumer cannot justify the captures.
+    callback(0);
+}
+
+fn capture_pair(callback: &dyn Fn(i64)) {
+    let local: &dyn Fn(i64) = &documented_with::<i64>;
+    let wrapped = |x: i32| {
+        local(x.into());
+        callback(x.into());
+    };
+    // PANIC: Only the local capture is accepted here.
+    invoke_i32(&wrapped);
+}
+
+pub fn second_capture_supplier() {
+    capture_pair(&documented_with::<i64>);
+}
+
+pub fn justified_second_capture() {
+    // PANIC: The forwarded capture is accepted here.
+    capture_pair(&documented_with::<i64>);
+}
+
+fn choose_callback(flag: bool, first: &dyn Fn(u128), second: &dyn Fn(u128)) {
+    let chosen = if flag { first } else { second };
+    // PANIC: There is no unique supplier at this merge.
+    chosen(0);
+}
+
+pub fn ambiguous_supplier(flag: bool) {
+    choose_callback(flag, &documented_with::<u128>, &documented_with::<u128>);
+}

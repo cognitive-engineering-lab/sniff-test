@@ -84,7 +84,8 @@ impl TrackedState {
         if call.invokes_callable_parameter()
             && call.function_targets().any(|target| target == site.target)
         {
-            self.provenance.track_supplier(call.provenance().callback);
+            self.provenance
+                .track_supplier(call.provenance().callback.clone());
         }
     }
 

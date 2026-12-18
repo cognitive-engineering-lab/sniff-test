@@ -749,7 +749,7 @@ impl InvocationGraph {
                         InvocationProvenance {
                             caller,
                             adapters: adapters.into_boxed_slice(),
-                            callback: call.callback_boundary,
+                            callback: call.callback_boundary.clone(),
                         },
                         stable_caller,
                         call,
@@ -912,7 +912,7 @@ fn forwarding_boundary(body: &FunctionFact, call: &CallFact) -> Option<CallbackB
     {
         Some(CallbackBoundary::Parameter(CallableParameter::Value(0)))
     } else {
-        call.callback_boundary
+        call.callback_boundary.clone()
     }
 }
 
@@ -920,15 +920,10 @@ fn forwarding_boundary(body: &FunctionFact, call: &CallFact) -> Option<CallbackB
 /// arguments in the caller's parameter space. Missing evidence stays unknown.
 fn compose_call(mut call: CallFact, adapter: &FunctionFact, inner: &CallFact) -> CallFact {
     call.target = inner.target.clone();
-    let binding = |parameter| {
-        call.callable_arguments
-            .iter()
-            .find(|arg| arg.callee_parameter == parameter)
-            .map(|arg| arg.origin)
-    };
+    let binding = |parameter: &CallableParameter| parameter.resolve(&call.callable_arguments);
     if call.callback_boundary.is_none() {
         call.callback_boundary = match forwarding_boundary(adapter, inner) {
-            Some(CallbackBoundary::Parameter(parameter)) => match binding(parameter) {
+            Some(CallbackBoundary::Parameter(parameter)) => match binding(&parameter) {
                 Some(CallableOrigin::Forwarded(p)) => Some(CallbackBoundary::Parameter(p)),
                 Some(CallableOrigin::Local) => None,
                 None => Some(CallbackBoundary::Unknown),
@@ -936,20 +931,33 @@ fn compose_call(mut call: CallFact, adapter: &FunctionFact, inner: &CallFact) ->
             boundary => boundary,
         };
     }
-    call.callable_arguments = inner
+    let mut composed: Vec<_> = inner
         .callable_arguments
         .iter()
         .filter_map(|arg| {
-            let origin = match arg.origin {
+            let origin = match &arg.origin {
                 CallableOrigin::Forwarded(p) => binding(p)?,
                 CallableOrigin::Local => CallableOrigin::Local,
             };
             Some(CallableArgument {
-                callee_parameter: arg.callee_parameter,
+                callee_parameter: arg.callee_parameter.clone(),
                 origin,
             })
         })
         .collect();
+    if adapter.callable_adapter == Some(CallableAdapter::Receiver) {
+        // The blanket implementation forwards self unchanged. Its erased
+        // receiver (or Box internals) can hide the caller's capture bindings.
+        let receiver = |arg: &CallableArgument| {
+            matches!(
+                arg.callee_parameter,
+                CallableParameter::Value(0) | CallableParameter::Projected(0, _)
+            )
+        };
+        composed.retain(|arg| !receiver(arg));
+        composed.extend(call.callable_arguments.into_iter().filter(receiver));
+    }
+    call.callable_arguments = composed;
     call
 }
 
@@ -1203,6 +1211,66 @@ mod tests {
     }
 
     #[test]
+    fn compose_reordered_fields_without_guessing_missing_bindings() {
+        use crate::artifact::{
+            CallableArgument,
+            CallableField::Field,
+            CallableOrigin::{Forwarded, Local},
+            CallableParameter::Projected,
+        };
+        let field = |i| Projected(0, vec![Field(1), Field(i)]);
+        let mut outer = call(0, 0, CallKindFact::DirectCall, target(stable_function(2)));
+        outer.callable_arguments = vec![
+            CallableArgument {
+                callee_parameter: field(0),
+                origin: Local,
+            },
+            CallableArgument {
+                callee_parameter: field(1),
+                origin: Forwarded(field(2)),
+            },
+        ];
+        let mut inner = call(1, 1, CallKindFact::DirectCall, target(stable_function(3)));
+        inner.callable_arguments = [1, 0, 2]
+            .into_iter()
+            .enumerate()
+            .map(|(i, source)| CallableArgument {
+                callee_parameter: field(u32::try_from(i).unwrap()),
+                origin: Forwarded(field(source)),
+            })
+            .collect();
+        let composed = super::compose_call(outer, &body(stable_function(2), vec![]), &inner);
+        assert_eq!(
+            field(0).resolve(&composed.callable_arguments),
+            Some(Forwarded(field(2)))
+        );
+        assert_eq!(field(1).resolve(&composed.callable_arguments), Some(Local));
+        assert_eq!(field(2).resolve(&composed.callable_arguments), None);
+    }
+
+    #[test]
+    fn forward_hidden_capture_through_an_erased_field() {
+        use crate::artifact::{
+            CallableArgument,
+            CallableField::{Capture, Field},
+            CallableOrigin::{Forwarded, Local},
+            CallableParameter::{Projected, Value},
+        };
+        let capture = Capture(stable_function(1).def_path_hash, 0);
+        let mut arg = CallableArgument {
+            callee_parameter: Value(0),
+            origin: Forwarded(Projected(2, vec![Field(1)])),
+        };
+        let requested = Projected(0, vec![capture, Field(0)]);
+        assert_eq!(
+            requested.resolve(std::slice::from_ref(&arg)),
+            Some(Forwarded(Projected(2, vec![Field(1), capture, Field(0)])))
+        );
+        arg.origin = Local;
+        assert_eq!(requested.resolve(&[arg]), None);
+    }
+
+    #[test]
     fn fold_receiver_and_shim_per_dispatch_target() {
         use super::{
             CallableAdapter, CallableArgument, CallableOrigin, CallableParameter::Value,
@@ -1215,6 +1283,17 @@ mod tests {
         outer.callable_arguments.push(CallableArgument {
             callee_parameter: Value(0),
             origin: CallableOrigin::Forwarded(Value(2)),
+        });
+        let capture = super::CallableParameter::Projected(
+            0,
+            vec![crate::artifact::CallableField::Capture(
+                second.def_path_hash,
+                0,
+            )],
+        );
+        outer.callable_arguments.push(CallableArgument {
+            callee_parameter: capture.clone(),
+            origin: CallableOrigin::Forwarded(Value(3)),
         });
         let dispatch = |id, to| {
             let mut edge = call(id, 0, CallKindFact::IndirectCall, target(to));
@@ -1251,6 +1330,10 @@ mod tests {
             assert_eq!(edge.edge().source_range, Some(source_range(10, 20)));
             assert_eq!(edge.edge().id, CallId::new(0));
         }
+        assert_eq!(
+            capture.resolve(&edges[1].edge().callable_arguments),
+            Some(CallableOrigin::Forwarded(Value(3)))
+        );
         assert_eq!(graph.invocation_aliases(edges[0].id()).len(), 2);
         assert!(!edges[2].invokes_callable_parameter());
         assert_eq!(edges[2].function_targets().next(), graph.function(first));

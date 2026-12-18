@@ -6,6 +6,8 @@
 //! Dyn calls use query-local cast evidence. Foreign resolved bodies are stored
 //! as consumer overlays, never as replacements in the dependency artifact.
 
+mod callable;
+
 use crate::error::AnalysisError;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -19,7 +21,6 @@ use reachability::{
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE, LocalDefId};
 use rustc_middle::mir;
-use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{
     self, AssocContainer, EarlyBinder, GenericArgs, Instance, InstanceKind, TyCtxt, TyKind,
     TypeVisitableExt,
@@ -484,25 +485,25 @@ fn callback_facts<'tcx>(
     let is_callable = tcx.is_fn_trait(tcx.parent(def));
     // A direct closure call targets the closure body. Its parameter indices refer
     // to the inherited generics, not the Fn* method's Self and argument tuple.
-    if is_callable && let TyKind::Closure(_, closure_args) = args.type_at(0).peel_refs().kind() {
-        return (
-            None,
-            callable_bindings(closure_args.as_closure().parent_args()),
-        );
-    }
-    let mut bindings = callable_bindings(args.as_slice());
+    let mut bindings = if is_callable
+        && let TyKind::Closure(_, closure_args) = args.type_at(0).peel_refs().kind()
+    {
+        callable_bindings(closure_args.as_closure().parent_args())
+    } else {
+        callable_bindings(args.as_slice())
+    };
+    let resolver = callable::Resolver {
+        tcx,
+        body,
+        origin,
+        block: mir::BasicBlock::from_usize(location.basic_block),
+    };
     for (index, operand) in operands.iter().enumerate() {
-        let ty = operand.node.ty(&body.local_decls, tcx);
-        if is_erased_callable(tcx, origin, ty)
-            && let Some(source) = erased_origin(tcx, body, block, &operand.node)
-        {
-            bindings.push(CallableArgument {
-                callee_parameter: CallableParameter::Value(
-                    u32::try_from(index).expect("MIR argument index fits in u32"),
-                ),
-                origin: source,
-            });
-        }
+        resolver.bind(
+            u32::try_from(index).expect("MIR argument index fits in u32"),
+            &operand.node,
+            &mut bindings,
+        );
     }
     if !is_callable {
         return (None, bindings);
@@ -532,18 +533,11 @@ fn callback_facts<'tcx>(
         TyKind::FnDef(..) if let TyKind::Param(param) = uninstantiated.kind() => {
             CallbackBoundary::Parameter(CallableParameter::Generic(param.index))
         }
-        TyKind::Dynamic(..) => {
-            let receiver_origin = operands
-                .first()
-                .and_then(|op| erased_origin(tcx, body, block, &op.node));
-            match receiver_origin {
-                Some(CallableOrigin::Forwarded(parameter)) => {
-                    CallbackBoundary::Parameter(parameter)
-                }
-                Some(CallableOrigin::Local) => return (None, bindings),
-                None => CallbackBoundary::Unknown,
-            }
-        }
+        TyKind::Dynamic(..) => match CallableParameter::Value(0).resolve(&bindings) {
+            Some(CallableOrigin::Forwarded(parameter)) => CallbackBoundary::Parameter(parameter),
+            Some(CallableOrigin::Local) => return (None, bindings),
+            None => CallbackBoundary::Unknown,
+        },
         _ => CallbackBoundary::Unknown,
     };
     (Some(boundary), bindings)
@@ -554,71 +548,6 @@ fn callable_inner(mut ty: ty::Ty<'_>) -> ty::Ty<'_> {
         ty = inner;
     }
     ty
-}
-
-fn is_erased_callable<'tcx>(tcx: TyCtxt<'tcx>, origin: Instance<'tcx>, ty: ty::Ty<'tcx>) -> bool {
-    let mut inner = callable_inner(ty);
-    if let TyKind::Param(param) = inner.kind() {
-        inner = callable_inner(origin.args.type_at(param.index as usize));
-    }
-    matches!(inner.kind(), TyKind::Dynamic(predicates, _)
-        if predicates.principal_def_id().is_some_and(|id| tcx.is_fn_trait(id)))
-}
-
-/// Follow only the operand being passed, stopping at the start of this block.
-/// A coercion elsewhere in the body says nothing about this particular value.
-fn erased_origin<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    body: &mir::Body<'tcx>,
-    block: &mir::BasicBlockData<'tcx>,
-    operand: &mir::Operand<'tcx>,
-) -> Option<CallableOrigin> {
-    let plain = |place: mir::Place<'tcx>| {
-        place
-            .projection
-            .iter()
-            .all(|p| matches!(p, mir::ProjectionElem::Deref))
-    };
-    let mut place = operand.place()?;
-    for statement in block.statements.iter().rev() {
-        let mir::StatementKind::Assign(assignment) = &statement.kind else {
-            continue;
-        };
-        let (dest, value) = &**assignment;
-        if dest.local != place.local {
-            continue;
-        }
-        dest.as_local()?;
-        if !plain(place) {
-            return None;
-        }
-        place = match value {
-            mir::Rvalue::Use(op) => op.place()?,
-            mir::Rvalue::Ref(_, _, source) => *source,
-            mir::Rvalue::Cast(
-                mir::CastKind::PointerCoercion(PointerCoercion::Unsize, _),
-                source,
-                _,
-            ) => {
-                // Erasing a concrete function item or closure selects that
-                // callable here. Behavior captured by a closure keeps its own
-                // boundary inside the closure body.
-                let ty = source.ty(&body.local_decls, tcx);
-                return matches!(
-                    callable_inner(ty).kind(),
-                    TyKind::FnDef(..) | TyKind::Closure(..)
-                )
-                .then_some(CallableOrigin::Local);
-            }
-            _ => return None,
-        };
-    }
-    let index = place.local.as_usize().checked_sub(1)?;
-    (index < body.arg_count && plain(place)).then(|| {
-        CallableOrigin::Forwarded(CallableParameter::Value(
-            u32::try_from(index).expect("MIR argument index fits in u32"),
-        ))
-    })
 }
 
 fn callable_bindings(args: &[ty::GenericArg<'_>]) -> Vec<CallableArgument> {
