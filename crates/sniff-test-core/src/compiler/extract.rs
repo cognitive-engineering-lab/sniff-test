@@ -550,18 +550,21 @@ fn callable_inner(mut ty: ty::Ty<'_>) -> ty::Ty<'_> {
     ty
 }
 
+fn callable_origin(ty: ty::Ty<'_>) -> Option<CallableOrigin> {
+    match callable_inner(ty).kind() {
+        TyKind::FnDef(..) => Some(CallableOrigin::Local),
+        TyKind::Param(param) => Some(CallableOrigin::Forwarded(CallableParameter::Generic(
+            param.index,
+        ))),
+        _ => None,
+    }
+}
+
 fn callable_bindings(args: &[ty::GenericArg<'_>]) -> Vec<CallableArgument> {
     args.iter()
         .enumerate()
         .filter_map(|(index, arg)| {
-            let ty = arg.as_type()?;
-            let origin = match callable_inner(ty).kind() {
-                TyKind::FnDef(..) => CallableOrigin::Local,
-                TyKind::Param(param) => {
-                    CallableOrigin::Forwarded(CallableParameter::Generic(param.index))
-                }
-                _ => return None,
-            };
+            let origin = callable_origin(arg.as_type()?)?;
             Some(CallableArgument {
                 callee_parameter: CallableParameter::Generic(
                     u32::try_from(index).expect("rustc generic parameter indices fit in u32"),

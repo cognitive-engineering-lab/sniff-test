@@ -15,9 +15,9 @@ use serde::{Deserialize, Deserializer as _, Serialize};
 
 use crate::artifact::ArtifactFacts;
 
-pub const CACHE_FORMAT_VERSION: u32 = 53;
+pub const CACHE_FORMAT_VERSION: u32 = 54;
 pub const CACHE_DIR_NAME: &str = "sniff-test-cache";
-pub const CACHE_VERSION_DIR: &str = "v53";
+pub const CACHE_VERSION_DIR: &str = "v54";
 
 /// Cached policy-neutral analysis for one exact rustc output artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

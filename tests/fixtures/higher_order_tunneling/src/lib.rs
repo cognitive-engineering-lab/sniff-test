@@ -370,3 +370,37 @@ fn choose_callback(flag: bool, first: &dyn Fn(u128), second: &dyn Fn(u128)) {
 pub fn ambiguous_supplier(flag: bool) {
     choose_callback(flag, &documented_with::<u128>, &documented_with::<u128>);
 }
+
+fn erase_borrowed<F: Fn(usize)>(f: F) {
+    let callback = &f as &dyn Fn(usize);
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback(0);
+}
+
+pub fn supplied_generic_borrowed() {
+    erase_borrowed(documented_with::<usize>);
+}
+
+pub fn justified_generic_borrowed() {
+    // PANIC: The supplied callback panic is accepted here.
+    erase_borrowed(documented_with::<usize>);
+}
+
+fn erase_boxed<T, F: Fn(isize)>(_: T, f: F) {
+    let callback = Box::new(f) as Box<dyn Fn(isize)>;
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback(0);
+}
+
+fn forward_generic_boxed<F: Fn(isize)>(f: F) {
+    erase_boxed((), f);
+}
+
+pub fn supplied_generic_boxed() {
+    forward_generic_boxed(documented_with::<isize>);
+}
+
+pub fn justified_generic_boxed() {
+    // PANIC: The supplied callback panic is accepted here.
+    forward_generic_boxed(documented_with::<isize>);
+}

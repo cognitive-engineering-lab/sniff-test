@@ -201,11 +201,18 @@ impl<'tcx> Resolver<'_, 'tcx> {
                     ) => {
                         let ty = callable_inner(source.ty(&self.body.local_decls, self.tcx));
                         if fields.is_empty() {
-                            return match ty.kind() {
-                                TyKind::FnDef(..) => Some((CallableOrigin::Local, None)),
-                                TyKind::Closure(..) => Some((CallableOrigin::Local, Some(ty))),
-                                _ => None,
-                            };
+                            if matches!(ty.kind(), TyKind::Closure(..)) {
+                                return Some((CallableOrigin::Local, Some(ty)));
+                            }
+                            // Check the concrete callable, but keep the original F
+                            // so the supplier can be followed across the erasure.
+                            if matches!(
+                                callable_inner(self.instantiate(ty)).kind(),
+                                TyKind::FnDef(..)
+                            ) {
+                                return Some((super::callable_origin(ty)?, None));
+                            }
+                            return None;
                         }
                         source.place()?
                     }

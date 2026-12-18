@@ -344,6 +344,44 @@ note: `documented` has documented `# Panics` obligation
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `supplied_erased` can have panic effect, add a `# Panics` section
 
+warning: [TRACE-ID] function `supplied_generic_borrowed` may have panic effect
+   --> src/lib.rs:380:1
+    |
+380 | pub fn supplied_generic_borrowed() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+381 |     erase_borrowed(documented_with::<usize>);
+    |     ---------------------------------------- this may have panic effect (`supplied_generic_borrowed` supplies `documented_with` as a callback here)
+    |
+note: `documented_with` has documented `# Panics` obligation
+   --> src/lib.rs:236:5
+    |
+236 |   /// # Panics
+    |  _____^
+237 | | /// This callback deliberately panics.
+238 | | fn documented_with<T>(_: T) { panic!("documented argument callback"); }
+    | |___________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `supplied_generic_borrowed` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `supplied_generic_boxed` may have panic effect
+   --> src/lib.rs:399:1
+    |
+399 | pub fn supplied_generic_boxed() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+400 |     forward_generic_boxed(documented_with::<isize>);
+    |     ----------------------------------------------- this may have panic effect (`supplied_generic_boxed` supplies `documented_with` as a callback here)
+    |
+note: `documented_with` has documented `# Panics` obligation
+   --> src/lib.rs:236:5
+    |
+236 |   /// # Panics
+    |  _____^
+237 | | /// This callback deliberately panics.
+238 | | fn documented_with<T>(_: T) { panic!("documented argument callback"); }
+    | |___________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `supplied_generic_boxed` can have panic effect, add a `# Panics` section
+
 warning: [TRACE-ID] function `supplied_ref_boxed` may have panic effect
    --> src/lib.rs:222:1
     |
@@ -384,4 +422,4 @@ note: `documented_with` has documented `# Panics` obligation
     = help: if `wrapped_supplier` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `higher-order-tunneling` (lib) generated 20 warnings
+warning: `higher-order-tunneling` (lib) generated 22 warnings
