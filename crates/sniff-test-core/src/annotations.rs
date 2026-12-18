@@ -50,8 +50,8 @@ impl FunctionContractAnnotation {
     }
 
     #[must_use]
-    pub const fn effect(&self) -> &EffectKey {
-        &self.effect
+    pub const fn effect(&self) -> EffectKey {
+        self.effect
     }
 
     #[must_use]
@@ -60,8 +60,8 @@ impl FunctionContractAnnotation {
     }
 
     #[must_use]
-    pub fn source_range(&self) -> Option<&SourceRangeFact> {
-        self.source_range.as_ref()
+    pub const fn source_range(&self) -> Option<SourceRangeFact> {
+        self.source_range
     }
 }
 
@@ -87,8 +87,8 @@ impl SiteCommentAnnotation {
     }
 
     #[must_use]
-    pub const fn effect(&self) -> &EffectKey {
-        &self.effect
+    pub const fn effect(&self) -> EffectKey {
+        self.effect
     }
 
     #[must_use]
@@ -97,8 +97,8 @@ impl SiteCommentAnnotation {
     }
 
     #[must_use]
-    pub fn source_range(&self) -> Option<&SourceRangeFact> {
-        self.source_range.as_ref()
+    pub const fn source_range(&self) -> Option<SourceRangeFact> {
+        self.source_range
     }
 }
 
@@ -145,16 +145,16 @@ impl ContractSelection {
         self.by_definition
             .entry(record.owner.def_path_hash)
             .or_default()
-            .entry(record.effect.clone())
+            .entry(record.effect)
             .or_default()
             .push(position);
         self.by_id.entry(record.id).or_default().push(position);
     }
 
-    fn function(&self, function: FunctionId, effect: &EffectKey) -> &[usize] {
+    fn function(&self, function: FunctionId, effect: EffectKey) -> &[usize] {
         self.by_definition
             .get(&function.def_path_hash)
-            .and_then(|effects| effects.get(effect))
+            .and_then(|effects| effects.get(&effect))
             .map_or(&[], Vec::as_slice)
     }
 
@@ -224,8 +224,8 @@ impl AnnotationWorkspaceIndex {
                 positions.push(contracts.push(
                     id,
                     owner,
-                    &marker.kind.effect,
-                    marker.source_range.as_ref(),
+                    marker.kind.effect,
+                    marker.source_range,
                     &marker.requirements,
                 ));
             }
@@ -248,7 +248,7 @@ impl AnnotationWorkspaceIndex {
             .filter_map(|(definition, candidates)| {
                 overrides
                     .markdown_for_candidates(candidates)
-                    .map(|markdown| (*definition, (markdown, None)))
+                    .map(|markdown| (definition, (markdown, None)))
             })
             .collect::<BTreeMap<_, _>>();
         for (definition, source_override) in source_overrides {
@@ -256,7 +256,7 @@ impl AnnotationWorkspaceIndex {
                 *definition,
                 (
                     source_override.markdown(),
-                    Some(source_override.source_range().clone()),
+                    Some(source_override.source_range()),
                 ),
             );
         }
@@ -269,7 +269,7 @@ impl AnnotationWorkspaceIndex {
                     .flatten()
                     .map(|&position| &artifact.functions[position])
                     .min_by_key(|body| body.function)
-                    .and_then(|body| body.source_range.clone())
+                    .and_then(|body| body.source_range)
             });
             let mut selected = BTreeMap::new();
             for effect in effects {
@@ -277,11 +277,11 @@ impl AnnotationWorkspaceIndex {
                     &mut ids,
                     &mut contracts,
                     FunctionId::generic(definition),
-                    source_range.as_ref(),
+                    source_range,
                     contract_doc_summary_from_markdown(markdown, effect.obligation),
-                    &effect.key,
+                    effect.key,
                 ) {
-                    selected.insert(effect.key.clone(), position);
+                    selected.insert(effect.key, position);
                 }
             }
             // An empty replacement still masks all original effects for this definition.
@@ -309,7 +309,7 @@ impl AnnotationWorkspaceIndex {
     fn visible_body_positions(&self, graph: &InvocationGraph) -> Vec<usize> {
         let mut positions = graph
             .contract_definitions()
-            .filter_map(|definition| self.bodies_by_definition.get(definition))
+            .filter_map(|definition| self.bodies_by_definition.get(&definition))
             .flatten()
             .copied()
             .collect::<Vec<_>>();
@@ -389,16 +389,16 @@ impl ContractAccumulator {
         &mut self,
         id: AnnotationId,
         owner: FunctionId,
-        effect: &EffectKey,
-        source_range: Option<&SourceRangeFact>,
+        effect: EffectKey,
+        source_range: Option<SourceRangeFact>,
         requirements: &[ContractRequirementFact],
     ) -> usize {
         if let Some(position) = self.by_id.get(&id).and_then(|positions| {
             positions.iter().copied().find(|&position| {
                 let existing = &self.contracts[position];
                 existing.owner == owner
-                    && &existing.effect == effect
-                    && existing.source_range.as_ref() == source_range
+                    && existing.effect == effect
+                    && existing.source_range == source_range
                     && existing.requirements == requirements
             })
         }) {
@@ -409,8 +409,8 @@ impl ContractAccumulator {
         self.contracts.push(FunctionContractAnnotation {
             id,
             owner,
-            effect: effect.clone(),
-            source_range: source_range.cloned(),
+            effect,
+            source_range,
             requirements: requirements.to_vec(),
         });
         position
@@ -469,7 +469,6 @@ impl AnnotationIndex {
         let overridden = graph
             .contract_definitions()
             .filter(|definition| workspace.overrides.contains_key(definition))
-            .copied()
             .collect::<BTreeSet<_>>();
         for position in workspace.visible_body_positions(graph) {
             for &record in workspace.body_contracts[position]
@@ -513,9 +512,9 @@ impl AnnotationIndex {
                 site_comments.push(SiteCommentAnnotation {
                     justification_count: marker.justification_count,
                     id,
-                    effect: marker.kind.effect.clone(),
+                    effect: marker.kind.effect,
                     target,
-                    source_range: marker.source_range.clone(),
+                    source_range: marker.source_range,
                     satisfactions: marker.satisfactions.clone(),
                 });
             }
@@ -608,7 +607,7 @@ impl AnnotationIndex {
     pub fn function_contracts(
         &self,
         function: FunctionId,
-        effect: &EffectKey,
+        effect: EffectKey,
     ) -> impl Iterator<Item = &FunctionContractAnnotation> {
         self.active_records(
             self.body_contracts.function(function, effect),
@@ -626,7 +625,7 @@ impl AnnotationIndex {
         &self,
         graph: &InvocationGraph,
         function: crate::trace::FunctionId,
-        effect: &EffectKey,
+        effect: EffectKey,
     ) -> Option<&FunctionContractAnnotation> {
         let stable_function = graph.stable_function(function);
         self.function_contracts(stable_function, effect)
@@ -638,12 +637,12 @@ impl AnnotationIndex {
             })
     }
 
-    pub fn comments_at_raw_call<'a>(
-        &'a self,
+    pub fn comments_at_raw_call(
+        &self,
         invocation: InvocationId,
         call: CallId,
-        effect: &EffectKey,
-    ) -> impl Iterator<Item = &'a SiteCommentAnnotation> + use<'a> {
+        effect: EffectKey,
+    ) -> impl Iterator<Item = &SiteCommentAnnotation> {
         self.comments_at_target(&AnnotationTarget::Invocation { invocation, call }, effect)
     }
 
@@ -651,7 +650,7 @@ impl AnnotationIndex {
         &self,
         owner: FunctionId,
         effect: EffectId,
-        effect_key: &EffectKey,
+        effect_key: EffectKey,
     ) -> impl Iterator<Item = &SiteCommentAnnotation> {
         self.comments_at_target(&AnnotationTarget::Effect { owner, effect }, effect_key)
     }
@@ -659,11 +658,11 @@ impl AnnotationIndex {
     pub(crate) fn comments_at_target<'a>(
         &'a self,
         target: &AnnotationTarget,
-        effect: &EffectKey,
+        effect: EffectKey,
     ) -> impl Iterator<Item = &'a SiteCommentAnnotation> + use<'a> {
         self.comments_by_target
             .get(target)
-            .and_then(|effects| effects.get(effect))
+            .and_then(|effects| effects.get(&effect))
             .into_iter()
             .flatten()
             .map(|&position| &self.site_comments[position])
@@ -678,7 +677,7 @@ fn index_site_comments(
         index
             .entry(comment.target.clone())
             .or_default()
-            .entry(comment.effect.clone())
+            .entry(comment.effect)
             .or_default()
             .push(position);
     }
@@ -713,9 +712,9 @@ fn push_override_contract_for_owner(
     ids: &mut BTreeMap<String, AnnotationId>,
     contracts: &mut ContractAccumulator,
     owner: FunctionId,
-    source_range: Option<&SourceRangeFact>,
+    source_range: Option<SourceRangeFact>,
     summary: ContractDocSummary,
-    effect: &EffectKey,
+    effect: EffectKey,
 ) -> Option<usize> {
     if !summary.has_docs {
         return None;
@@ -740,7 +739,7 @@ fn push_call_contract(
     contracts: &mut ContractAccumulator,
     target: &FunctionTargetFact,
     contract: &ContractFact,
-    effect: &EffectKey,
+    effect: EffectKey,
 ) -> usize {
     let identity = format!(
         "call-contract:{effect:?}:{:?}:{:?}",
@@ -751,7 +750,7 @@ fn push_call_contract(
         id,
         target.function,
         effect,
-        contract.source_range.as_ref(),
+        contract.source_range,
         &contract.requirements,
     )
 }
@@ -771,7 +770,7 @@ fn push_target_contracts(
                 contracts,
                 target,
                 &effect_contract.contract,
-                &effect_contract.effect,
+                effect_contract.effect,
             )
         })
         .collect()

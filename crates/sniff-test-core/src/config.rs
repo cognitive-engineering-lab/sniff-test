@@ -14,6 +14,7 @@
 //! names in patterns, such as `proc_macro2`, not package names like
 //! `proc-macro2`.
 
+use itertools::Itertools;
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Range;
@@ -370,7 +371,6 @@ fn normalize_override_markdown(markdown: &str) -> String {
     lines
         .iter()
         .map(|line| line.get(indent..).unwrap_or(""))
-        .collect::<Vec<_>>()
         .join("\n")
 }
 

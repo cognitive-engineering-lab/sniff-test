@@ -176,7 +176,8 @@ fn report_root(tcx: TyCtxt<'_>, local: LocalDefId) -> ReportRoot<'_> {
 }
 
 fn find_local_fn_by_path(tcx: TyCtxt<'_>, path: &str) -> Option<LocalDefId> {
-    analyzable_local_fn_defs(tcx).find(|local| canonical_namespace(tcx, local.to_def_id()) == path)
+    analyzable_local_fn_defs(tcx)
+        .find(|local| canonical_namespace(tcx, local.to_def_id()).as_str() == path)
 }
 
 fn public_local_fn_defs(tcx: TyCtxt<'_>) -> impl Iterator<Item = LocalDefId> + '_ {

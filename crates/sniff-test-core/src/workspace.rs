@@ -75,7 +75,7 @@ impl ArtifactAnalysisGraph {
             stable_crate_indices.insert(analysis.artifact.id.stable_crate_id, artifact);
             for (source, file) in analysis.facts.source_files.iter().enumerate() {
                 sources
-                    .entry(file.id.clone())
+                    .entry(file.id)
                     .or_insert(SourceLocation { artifact, source });
             }
         }
@@ -103,9 +103,9 @@ impl ArtifactAnalysisGraph {
     #[must_use]
     pub fn source_file(
         &self,
-        source_file: &SourceFileId,
+        source_file: SourceFileId,
     ) -> Option<(&ArtifactInfo, &SourceFileFact)> {
-        let location = self.sources.get(source_file)?;
+        let location = self.sources.get(&source_file)?;
         let artifact = &self.artifacts[location.artifact];
         Some((
             &artifact.artifact,
@@ -124,6 +124,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use internment::Intern;
     use tempfile::tempdir;
 
     use super::{ArtifactAnalysisGraph, artifact_cache_path};
@@ -366,7 +367,7 @@ mod tests {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
             is_fn_ptr_shim: false,
-            display_path: display_path.clone(),
+            display_path: Intern::from_ref(&display_path),
             attributes: FunctionAttributesFact {
                 is_unsafe: false,
                 is_exported: false,

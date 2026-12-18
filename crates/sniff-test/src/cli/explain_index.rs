@@ -1,6 +1,7 @@
 //! What a normal run records about each workspace unit, so `--explain` can
 //! replay only the unit that reported a trace ID instead of the whole workspace.
 
+use itertools::Itertools;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::SourceFileHash;
 use sniff_test_core::analysis::{AnalyzedArtifact, dependency_inputs, local_source_ids};
@@ -108,18 +109,17 @@ impl ExplainUnit {
 
     /// The most recently recorded unit that reported `id` with this tool build.
     pub(crate) fn find(dir: &Path, id: &str) -> Option<(Self, ExplainTarget)> {
-        let mut records = std::fs::read_dir(dir)
+        std::fs::read_dir(dir)
             .ok()?
             .filter_map(Result::ok)
             .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
             .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-            .collect::<Vec<_>>();
-        records.sort_by_key(|record| std::cmp::Reverse(record.0));
-        records.into_iter().find_map(|(_, path)| {
-            let unit: Self = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-            let target = unit.traces.get(id)?.clone();
-            (unit.tool == TOOL_STAMP).then_some((unit, target))
-        })
+            .sorted_by_key(|record| std::cmp::Reverse(record.0))
+            .find_map(|(_, path)| {
+                let unit: Self = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+                let target = unit.traces.get(id)?.clone();
+                (unit.tool == TOOL_STAMP).then_some((unit, target))
+            })
     }
 
     /// Run the driver on this unit alone, explaining `id` at `target`.
@@ -204,10 +204,10 @@ impl ExplainBundle {
         let mut disk_hashes = BTreeMap::new();
         for file in sources.files() {
             if !Path::new(&file.filename).is_file() {
-                disk_hashes.insert(file.id.clone(), None);
+                disk_hashes.insert(file.id, None);
             } else if file.byte_len == 0 {
                 disk_hashes.insert(
-                    file.id.clone(),
+                    file.id,
                     Some(stable_hash(&std::fs::read(&file.filename).ok()?)),
                 );
             }
@@ -216,7 +216,7 @@ impl ExplainBundle {
             version: RECORD_VERSION,
             compiler: analysis.rustc_version.clone(),
             config: config_stamp(args, config).ok()?,
-            local: analysis.local_sources.iter().cloned().collect(),
+            local: analysis.local_sources.iter().copied().collect(),
             dependencies: analysis.dependencies.direct_dependency_ids().collect(),
             disk_hashes,
             sources,

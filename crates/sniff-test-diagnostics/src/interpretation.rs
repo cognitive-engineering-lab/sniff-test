@@ -10,8 +10,8 @@ use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{BytePos, Span};
 use sniff_test_core::artifact::{
-    CallKindFact, ContractRequirementFact, EffectKey, FunctionId, SourceFileFact, SourceRangeFact,
-    StableDefPathHash, StableInstanceHash,
+    CallKindFact, ContractRequirementFact, EffectKey, FunctionId, SourceFileFact, SourceFileId,
+    SourceRangeFact, StableDefPathHash, StableInstanceHash,
 };
 use sniff_test_core::artifact_cache::{ArtifactInfo, ArtifactScope};
 use sniff_test_core::compiler::source::{CachedSourceMap, stable_source_file_id};
@@ -147,7 +147,7 @@ pub struct ExplainSources {
     owners: BTreeMap<u64, ArtifactInfo>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Declaration {
     function: FunctionId,
     range: SourceRangeFact,
@@ -169,7 +169,7 @@ impl ExplainSources {
                 let (range, exported) = declaration(analysis, function)?;
                 Some(Declaration {
                     function,
-                    range: range.clone(),
+                    range,
                     exported,
                 })
             })
@@ -206,14 +206,14 @@ impl ExplainSources {
 fn declaration(
     analysis: &AnalyzedArtifact,
     function: FunctionId,
-) -> Option<(&SourceRangeFact, bool)> {
+) -> Option<(SourceRangeFact, bool)> {
     let body = analysis.facts.function_body(function).or_else(|| {
         analysis
             .dependencies
             .artifacts()
             .find_map(|artifact| artifact.facts.defining_function_body(function))
     })?;
-    Some((body.source_range.as_ref()?, body.attributes.is_exported))
+    Some((body.source_range?, body.attributes.is_exported))
 }
 
 pub enum SourceFacts<'a> {
@@ -247,7 +247,7 @@ fn interpretation_root<'tcx>(tcx: TyCtxt<'tcx>, root: ReportRoot<'tcx>) -> Inter
         };
     InterpretationRoot {
         function,
-        path: canonical_namespace(tcx, root.def_id()),
+        path: canonical_namespace(tcx, root.def_id()).to_string(),
         kind: root.kind(),
     }
 }
@@ -270,7 +270,7 @@ fn adapt_result(
                     sources,
                     &root.root,
                     FindingKind::Effect {
-                        effect: effect.as_str().to_owned(),
+                        effect,
                         finding: EffectFindingClass::AnalysisIncomplete,
                         operation: None,
                     },
@@ -297,12 +297,12 @@ fn adapt_finding(
     let source_evidence = finding.marker_evidence.map(SourceEvidence::from);
     let (kind, reason, message) =
         finding_description(finding, root, target.as_deref(), &owner, source_evidence);
-    let (recorded_span, source_error) = sources.resolve(finding.source_range.as_ref());
+    let (recorded_span, source_error) = sources.resolve(finding.source_range);
     let ambiguity_range = ambiguity_primary_range(finding);
     let effect_span = sources.resolve(ambiguity_range).0.or(recorded_span);
     let source_order_range = ambiguity_range
         .or_else(|| expanded_operation(finding).map(|(_, range)| range))
-        .or(finding.source_range.as_ref());
+        .or(finding.source_range);
     let root_span = sources.function_span(root.function);
     let diagnostic_span = if is_source_kind(&finding.kind) {
         root_span.or(effect_span)
@@ -331,7 +331,7 @@ fn adapt_finding(
         .sites
         .sink
         .as_ref()
-        .and_then(|site| sources.resolve(site.source_range.as_ref()).0);
+        .and_then(|site| sources.resolve(site.source_range).0);
     add_sink_note(&mut diagnostic, root, finding, sink, effect_span);
     let justification_marker = decorate_finding(
         sources,
@@ -353,7 +353,7 @@ fn adapt_finding(
 
     Finding {
         justification_span: sources
-            .resolve(finding.sites.justification.as_ref())
+            .resolve(finding.sites.justification)
             .0
             .map(|span| render_span(sources.tcx, span)),
         sink_span: sink.map(|span| render_span(sources.tcx, span)),
@@ -375,7 +375,7 @@ fn adapt_finding(
         ..Finding::new(kind, reason, diagnostic)
     }
     .with_source_order(
-        source_order_range.and_then(|range| sources.source_file(range)),
+        source_order_range.and_then(|range| sources.source_file(range.file)),
         source_order_range,
     )
 }
@@ -403,14 +403,14 @@ fn rendered_requirements(
 }
 
 /// The macro that contains the operation and its definition-site range.
-fn expanded_operation(finding: &InterpretedFinding) -> Option<(&str, &SourceRangeFact)> {
+fn expanded_operation(finding: &InterpretedFinding) -> Option<(&str, SourceRangeFact)> {
     if !matches!(finding.kind, InterpretedFindingKind::Operation { .. }) {
         return None;
     }
     let site = finding.sites.source.as_ref()?;
     let path = site.presenting_macro()?;
-    let range = site.source_range.as_ref()?;
-    (Some(range) != finding.source_range.as_ref()).then_some((path, range))
+    let range = site.source_range?;
+    (Some(range) != finding.source_range).then_some((path, range))
 }
 
 /// One note per call on every explained execution path, root first.
@@ -431,7 +431,7 @@ fn add_execution_path_notes(
             );
             diagnostic
                 .messages
-                .push(match sources.resolve(step.source_range.as_ref()).0 {
+                .push(match sources.resolve(step.source_range).0 {
                     Some(span) => DiagnosticMessage::SpanNote(span, note),
                     None => DiagnosticMessage::Note(note),
                 });
@@ -465,7 +465,11 @@ fn render_path_step(step: &InterpretedSite) -> String {
     format!(
         "`{}` --{label}-> `{}`",
         display(&step.caller_path),
-        display(step.target_path.as_deref().unwrap_or("unknown target")),
+        display(
+            step.target_path
+                .as_ref()
+                .map_or("unknown target", |path| path.as_str())
+        ),
     )
 }
 
@@ -498,12 +502,12 @@ fn public_function_path(finding: &InterpretedFinding) -> Option<String> {
             .callee
             .as_ref()
             .map(|callee| callee.path.clone())
-            .or_else(|| Some(finding.function_path.clone())),
-        _ => Some(finding.function_path.clone()),
+            .or_else(|| Some(finding.function_path.to_string())),
+        _ => Some(finding.function_path.to_string()),
     }
 }
 
-fn ambiguity_primary_range(finding: &InterpretedFinding) -> Option<&SourceRangeFact> {
+fn ambiguity_primary_range(finding: &InterpretedFinding) -> Option<SourceRangeFact> {
     matches!(
         &finding.kind,
         InterpretedFindingKind::AmbiguousRequirement { .. }
@@ -512,7 +516,7 @@ fn ambiguity_primary_range(finding: &InterpretedFinding) -> Option<&SourceRangeF
         finding
             .requirements
             .first()
-            .and_then(|requirement| requirement.source_range.as_ref())
+            .and_then(|requirement| requirement.source_range)
     })
     .flatten()
 }
@@ -527,8 +531,8 @@ fn finding_description(
     let effect = &finding.effect;
     let effect_name = effect.key.as_str();
     let obligation = effect.obligation;
-    let class = |operation: Option<String>| FindingKind::Effect {
-        effect: effect_name.to_owned(),
+    let class = |operation| FindingKind::Effect {
+        effect: effect.key,
         finding: finding.kind.class(),
         operation,
     };
@@ -537,7 +541,7 @@ fn finding_description(
         InterpretedFindingKind::Operation { operation } => {
             let subject = operation.as_str().replace('-', " ");
             source_marker_description(
-                class(Some(operation.as_str().to_owned())),
+                class(Some(*operation)),
                 &subject,
                 effect,
                 owner,
@@ -551,7 +555,7 @@ fn finding_description(
                 |target| format!("{effect_name} invocation to `{target}`"),
             );
             source_marker_description(
-                class(Some(operation.as_str().to_owned())),
+                class(Some(*operation)),
                 &subject,
                 effect,
                 owner,
@@ -867,7 +871,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                 self.sources,
                 self.diagnostic,
                 target,
-                self.finding.contract_source_range.as_ref(),
+                self.finding.contract_source_range,
                 &self.finding.requirements,
                 effect.obligation,
             );
@@ -947,7 +951,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             .sites
             .sink
             .as_ref()
-            .and_then(|site| self.sources.resolve(site.source_range.as_ref()).0)
+            .and_then(|site| self.sources.resolve(site.source_range).0)
             .or(self.effect_span);
         if let Some(span) = label_span {
             let shared = self
@@ -1032,9 +1036,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
     /// Core drops the site when an external source with verified marker
     /// evidence already identifies where to audit.
     fn local_placement_span(&self) -> Option<Span> {
-        self.sources
-            .resolve(self.finding.sites.justification.as_ref())
-            .0
+        self.sources.resolve(self.finding.sites.justification).0
     }
 
     fn available_source_help(&mut self, effect: &EffectMetadata) {
@@ -1137,15 +1139,15 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
             )));
         let mut kinds_by_range = HashMap::new();
         for site in effects {
-            if let Some(range) = &site.source_range {
+            if let Some(range) = site.source_range {
                 kinds_by_range
                     .entry(range)
                     .or_insert_with(BTreeSet::new)
-                    .insert((&site.effect, site.operation.as_ref()));
+                    .insert((site.effect, site.operation));
             }
         }
         for (index, site) in effects.iter().enumerate() {
-            let span = self.sources.resolve(site.source_range.as_ref()).0;
+            let span = self.sources.resolve(site.source_range).0;
             let number = index + 1;
             let shared_with_another_kind = site
                 .source_range
@@ -1174,7 +1176,7 @@ impl EffectDiagnosticWriter<'_, '_, '_> {
                     self.sources,
                     self.diagnostic,
                     target,
-                    site.contract_source_range.as_ref(),
+                    site.contract_source_range,
                     &[],
                     effect.obligation,
                 );
@@ -1353,7 +1355,7 @@ fn add_contract_note(
     sources: &SourceResolver<'_, '_>,
     diagnostic: &mut FindingDiagnostic,
     target: &InterpretedCallee,
-    contract_range: Option<&SourceRangeFact>,
+    contract_range: Option<SourceRangeFact>,
     requirements: &[ContractRequirementFact],
     heading: &str,
 ) {
@@ -1366,7 +1368,7 @@ fn add_contract_note(
         .and_then(|function| sources.function_span(function));
     let declaration_span = sources.resolve(contract_range).0.or(invoked_span);
     let declaration_file = contract_range
-        .and_then(|range| sources.source_file(range))
+        .and_then(|range| sources.source_file(range.file))
         .map(|file| Path::new(&file.filename));
     match declaration_span
         .and_then(|span| obligation_doc_source(sources, span, declaration_file, heading))
@@ -1413,7 +1415,7 @@ fn add_contract_note(
             if let Some(span) = invoked_span.or(declaration_span).or_else(|| {
                 requirements
                     .first()
-                    .and_then(|requirement| sources.resolve(requirement.source_range.as_ref()).0)
+                    .and_then(|requirement| sources.resolve(requirement.source_range).0)
             }) {
                 diagnostic
                     .messages
@@ -1599,7 +1601,7 @@ fn add_ambiguous_requirement_notes(
             "`{}` normalizes to `{normalized_name}`",
             render_requirement(requirement)
         );
-        if let Some(span) = sources.resolve(requirement.source_range.as_ref()).0 {
+        if let Some(span) = sources.resolve(requirement.source_range).0 {
             diagnostic
                 .messages
                 .push(DiagnosticMessage::SpanLabel(span, label));
@@ -1679,7 +1681,7 @@ fn adapt_incomplete(
     } = reason;
     let message = missing_body_diagnostic_message(&root.path, &path, domain);
     let reason = format!("{domain} analysis could not load the body for `{path}`");
-    let (effect_span, source_error) = sources.resolve(range.as_ref());
+    let (effect_span, source_error) = sources.resolve(range);
     let root_span = sources.function_span(root.function);
     let mut diagnostic = FindingDiagnostic {
         span: if source_error.is_some() {
@@ -1713,13 +1715,13 @@ fn adapt_incomplete(
         sink_span: sites
             .sink
             .as_ref()
-            .and_then(|site| sources.resolve(site.source_range.as_ref()).0)
+            .and_then(|site| sources.resolve(site.source_range).0)
             .map(|span| render_span(sources.tcx, span)),
         ..Finding::new(kind, reason, diagnostic)
     }
     .with_source_order(
-        range.as_ref().and_then(|range| sources.source_file(range)),
-        range.as_ref(),
+        range.and_then(|range| sources.source_file(range.file)),
+        range,
     )
 }
 
@@ -1841,7 +1843,7 @@ impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
         }
     }
 
-    fn declaration(&self, function: FunctionId) -> Option<(&SourceRangeFact, bool)> {
+    fn declaration(&self, function: FunctionId) -> Option<(SourceRangeFact, bool)> {
         match self.facts {
             SourceFacts::Live(analysis) => declaration(analysis, function),
             SourceFacts::Saved(saved) => {
@@ -1850,7 +1852,7 @@ impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
                     .binary_search_by_key(&function, |d| d.function)
                     .ok()?;
                 let body = &saved.declarations[i];
-                Some((&body.range, body.exported))
+                Some((body.range, body.exported))
             }
         }
     }
@@ -1860,11 +1862,11 @@ impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
         self.resolve(Some(range)).0
     }
 
-    fn resolve(&self, range: Option<&SourceRangeFact>) -> (Option<Span>, Option<String>) {
+    fn resolve(&self, range: Option<SourceRangeFact>) -> (Option<Span>, Option<String>) {
         let Some(range) = range else {
             return (None, None);
         };
-        let Some(source) = self.source_file(range) else {
+        let Some(source) = self.source_file(range.file) else {
             return (
                 None,
                 Some(format!(
@@ -1879,19 +1881,19 @@ impl<'tcx, 'analysis> SourceResolver<'tcx, 'analysis> {
         }
     }
 
-    fn source_file(&self, range: &SourceRangeFact) -> Option<&SourceFileFact> {
+    fn source_file(&self, file: SourceFileId) -> Option<&SourceFileFact> {
         let files = match self.facts {
             SourceFacts::Live(analysis) => &analysis.facts.source_files,
             SourceFacts::Saved(saved) => &saved.files,
         };
         files
-            .binary_search_by(|source| source.id.cmp(&range.file))
+            .binary_search_by(|source| source.id.cmp(&file))
             .ok()
             .map(|index| &files[index])
             .or_else(|| match self.facts {
                 SourceFacts::Live(analysis) => analysis
                     .dependencies
-                    .source_file(&range.file)
+                    .source_file(file)
                     .map(|(_, source)| source),
                 SourceFacts::Saved(_) => None,
             })

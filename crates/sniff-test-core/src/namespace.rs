@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hasher;
 
+use internment::Intern;
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::stable_hasher::{StableHasher, ToStableHashKey};
 use rustc_hir::def::DefKind;
@@ -35,7 +36,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 // lifetime. Rendering def paths is a hot cost: policy checks run per edge of
 // every per-root traversal, and `def_path_str` re-pretty-prints each time.
 thread_local! {
-    static NAMESPACE_CACHE: RefCell<HashMap<DefId, String>> = RefCell::new(HashMap::new());
+    static NAMESPACE_CACHE: RefCell<HashMap<DefId, Intern<String>>> = RefCell::new(HashMap::new());
     static CANDIDATES_CACHE: RefCell<HashMap<DefId, Vec<String>>> =
         RefCell::new(HashMap::new());
 }
@@ -210,7 +211,7 @@ pub fn namespace_candidates(tcx: TyCtxt<'_>, def_id: DefId) -> Vec<String> {
                     Some(crate_name),
                     Some(def_site),
                     self_type,
-                    Some(canonical_namespace(tcx, def_id)),
+                    Some(canonical_namespace(tcx, def_id).to_string()),
                 ]
                 .into_iter()
                 .flatten()
@@ -245,18 +246,15 @@ fn impl_self_type_path(tcx: TyCtxt<'_>, def_id: DefId, crate_name: &str) -> Opti
 }
 
 #[must_use]
-pub fn canonical_namespace(tcx: TyCtxt<'_>, def_id: DefId) -> String {
+pub fn canonical_namespace(tcx: TyCtxt<'_>, def_id: DefId) -> Intern<String> {
     NAMESPACE_CACHE.with_borrow_mut(|cache| {
-        cache
-            .entry(def_id)
-            .or_insert_with(|| {
-                let crate_name = tcx.crate_name(def_id.krate).to_string();
-                let definition_path = with_resolve_crate_name!(with_no_trimmed_paths!(
-                    with_no_visible_paths!(tcx.def_path_str(def_id))
-                ));
-                canonicalize_def_path(&crate_name, &definition_path)
-            })
-            .clone()
+        *cache.entry(def_id).or_insert_with(|| {
+            let crate_name = tcx.crate_name(def_id.krate).to_string();
+            let definition_path = with_resolve_crate_name!(with_no_trimmed_paths!(
+                with_no_visible_paths!(tcx.def_path_str(def_id))
+            ));
+            Intern::new(canonicalize_def_path(&crate_name, &definition_path))
+        })
     })
 }
 

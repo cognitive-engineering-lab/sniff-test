@@ -1,5 +1,6 @@
 //! Source-local analysis markers.
 
+use itertools::Itertools;
 use reachability::{ReachabilityEdge, ReachabilityGraph, ReachabilityNodeKind};
 use rustc_hir::def_id::LocalDefId;
 use rustc_middle::thir::visit::{self, Visitor};
@@ -721,8 +722,6 @@ fn preceding_outer_attribute_start(file: &SourceFile, line_index: usize) -> Opti
         if trimmed.starts_with("#[") {
             let source = (start_line..=end_line)
                 .filter_map(|line_index| file.get_line(line_index))
-                .map(|line| line.to_string())
-                .collect::<Vec<_>>()
                 .join("\n");
             return outer_attribute_occupies_source(&source).then_some(start_line);
         }
@@ -936,7 +935,7 @@ pub(crate) fn override_justifications(
                     effect.justification
                 ));
             }
-            parsed.push((effect.key.clone(), parsed_marker));
+            parsed.push((effect.key, parsed_marker));
         }
     }
     Ok(Some(parsed))

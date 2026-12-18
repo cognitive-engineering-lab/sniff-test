@@ -1,5 +1,6 @@
 //! Per-rustc-unit fact extraction, dependency binding, and cache preparation.
 
+use itertools::Itertools;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -250,21 +251,19 @@ pub fn dependency_inputs(tcx: TyCtxt<'_>) -> Result<Vec<RustcArtifactId>, String
                     .then_some(*crate_num)
             })
             .collect::<BTreeSet<_>>();
-        let supplied_paths = files
-            .iter()
-            .map(|file| file.original().display().to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let crate_num = match matching.iter().copied().collect::<Vec<_>>().as_slice() {
-            [crate_num] => *crate_num,
+        let crate_num = match matching.into_iter().at_most_one() {
+            Ok(Some(crate_num)) => crate_num,
             // rustc does not assign a CrateNum to a truly unused --extern.
             // Such an artifact cannot be reached from any body in this unit,
             // so it is intentionally absent from the composed artifact graph.
-            [] => continue,
-            candidates => {
-                let candidate_names = candidates
+            Ok(None) => continue,
+            Err(candidates) => {
+                let supplied_paths = files
                     .iter()
-                    .map(|crate_num| tcx.crate_name(*crate_num).to_string())
+                    .map(|file| file.original().display())
+                    .join(", ");
+                let candidate_names = candidates
+                    .map(|crate_num| tcx.crate_name(crate_num).to_string())
                     .collect::<Vec<_>>();
                 let candidates = describe_candidate_crates(&candidate_names);
                 return Err(format!(
@@ -289,9 +288,7 @@ pub fn describe_candidate_crates(names: &[String]) -> String {
     let count = names.len();
     let names = names
         .iter()
-        .map(|name| format!("`{name}`"))
-        .collect::<Vec<_>>()
-        .join(", ");
+        .format_with(", ", |name, f| f(&format_args!("`{name}`")));
     format!("matched {count} loaded crates: {names}")
 }
 

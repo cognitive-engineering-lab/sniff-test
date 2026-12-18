@@ -31,14 +31,14 @@ impl SourceJustificationOverrides {
         &mut self,
         owner: u64,
         selector: &SourceContractSelector,
-        range: &SourceRangeFact,
+        range: SourceRangeFact,
         markers: &OverrideJustifications,
     ) -> Result<(), AnalysisError> {
         let entries = self
             .by_crate
             .entry(owner)
             .or_default()
-            .entry(range.file.clone())
+            .entry(range.file)
             .or_default();
         for (effect, parsed) in markers {
             if entries.iter().any(|entry| {
@@ -59,8 +59,8 @@ impl SourceJustificationOverrides {
                     describe_selector(selector),
                     effect.as_str()
                 ),
-                range: range.clone(),
-                effect: effect.clone(),
+                range,
+                effect: *effect,
                 satisfactions: parsed
                     .satisfactions
                     .iter()
@@ -91,7 +91,8 @@ impl SourceJustificationOverrides {
                     owner,
                     call.marker_anchor_ranges
                         .iter()
-                        .chain(call.source_range.iter()),
+                        .copied()
+                        .chain(call.source_range),
                 ) {
                     selected.push((AnnotationTargetFact::Call(call.id), entry));
                 }
@@ -103,7 +104,8 @@ impl SourceJustificationOverrides {
                         effect
                             .marker_anchor_ranges
                             .iter()
-                            .chain(effect.source_range.iter()),
+                            .copied()
+                            .chain(effect.source_range),
                     )
                     .into_iter()
                     .filter(|entry| entry.effect == effect.effect)
@@ -123,8 +125,7 @@ impl SourceJustificationOverrides {
                         .map_err(|_| {
                             AnalysisError::new("too many injected markers in one function")
                         })?;
-                let kind =
-                    AnnotationFactKind::new(entry.effect.clone(), AnnotationRole::Justification);
+                let kind = AnnotationFactKind::new(entry.effect, AnnotationRole::Justification);
                 body.unverified_marker_probes
                     .retain(|probe| probe.kind != kind || probe.target != target);
                 body.markers.push(AnnotationFact {
@@ -132,7 +133,7 @@ impl SourceJustificationOverrides {
                     id: MarkerId::new(id),
                     identity: entry.identity.clone(),
                     kind,
-                    source_range: Some(entry.range.clone()),
+                    source_range: Some(entry.range),
                     target,
                     applicable_probing: vec![
                         AnnotationProbingFact::SourceCallsite,
@@ -146,11 +147,7 @@ impl SourceJustificationOverrides {
         Ok(())
     }
 
-    fn at<'a>(
-        &'a self,
-        owner: u64,
-        range: &SourceRangeFact,
-    ) -> impl Iterator<Item = &'a SourceJustification> + use<'a> {
+    fn at(&self, owner: u64, range: SourceRangeFact) -> impl Iterator<Item = &SourceJustification> {
         let start = range.byte_start;
         self.by_crate
             .get(&owner)
@@ -162,15 +159,15 @@ impl SourceJustificationOverrides {
 
     /// Keep only the first matching anchor for each effect. A method-specific
     /// override therefore shadows a broader call/statement override locally.
-    fn for_anchors<'a>(
-        &'a self,
+    fn for_anchors(
+        &self,
         owner: u64,
-        anchors: impl IntoIterator<Item = &'a SourceRangeFact>,
-    ) -> Vec<&'a SourceJustification> {
+        anchors: impl IntoIterator<Item = SourceRangeFact>,
+    ) -> Vec<&SourceJustification> {
         let mut selected = BTreeMap::new();
         for anchor in anchors {
             for entry in self.at(owner, anchor) {
-                selected.entry(&entry.effect).or_insert(entry);
+                selected.entry(entry.effect).or_insert(entry);
             }
         }
         selected.into_values().collect()

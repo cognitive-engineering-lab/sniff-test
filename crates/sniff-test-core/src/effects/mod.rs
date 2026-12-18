@@ -103,8 +103,8 @@ pub trait Effect: Send + Sync {
 
     fn register_passes(&self, registry: &mut EffectPassRegistry);
 
-    fn key(&self) -> &EffectKey {
-        &self.metadata().key
+    fn key(&self) -> EffectKey {
+        self.metadata().key
     }
 }
 
@@ -209,10 +209,10 @@ impl EffectSelection {
     }
 
     #[must_use]
-    pub fn selects(&self, effect: &EffectKey) -> bool {
+    pub fn selects(&self, effect: EffectKey) -> bool {
         self.only
             .as_ref()
-            .is_none_or(|selected| selected.contains(effect))
+            .is_none_or(|selected| selected.contains(&effect))
     }
 
     #[must_use]
@@ -222,8 +222,9 @@ impl EffectSelection {
 
         let mut selected = registered_keys
             .iter()
-            .filter(|key| self.selects(key))
-            .map(|key| key.as_str().to_owned())
+            .copied()
+            .filter(|&key| self.selects(key))
+            .map(EffectKey::as_str)
             .collect::<Vec<_>>();
         selected.sort_unstable();
         let hash = selected.iter().fold(FNV_OFFSET_BASIS, |mut hash, effect| {

@@ -3,5 +3,8 @@ name = "reachability"
 version.workspace = true
 edition.workspace = true
 
+[dependencies]
+itertools.workspace = true
+
 [package.metadata.rust-analyzer]
 rustc_private = true

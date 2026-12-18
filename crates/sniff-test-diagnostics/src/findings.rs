@@ -1,5 +1,6 @@
 //! Canonical findings and the single lint-policy resolution boundary.
 
+use itertools::Itertools;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
@@ -10,7 +11,8 @@ use rustc_middle::ty::TyCtxt;
 use rustc_span::Span;
 use serde::Serialize;
 use sniff_test_core::artifact::{
-    MarkerEvidenceState, SourceFileFact, SourceRangeFact, UnverifiedMarkerProbeReason,
+    EffectKey, EffectKind, MarkerEvidenceState, SourceFileFact, SourceRangeFact,
+    UnverifiedMarkerProbeReason,
 };
 use sniff_test_core::config::{LintLevel, ReportRootSet, SniffTestConfig};
 use sniff_test_core::effects::Effect;
@@ -70,7 +72,7 @@ pub struct Finding {
 impl Finding {
     /// The obligation represented by a finding that item lint levels may control.
     #[must_use]
-    pub fn unmet_item_effect(&self) -> Option<(&str, &str)> {
+    pub fn unmet_item_effect(&self) -> Option<(&str, EffectKey)> {
         match (&self.kind, self.root.as_deref()) {
             (
                 FindingKind::Effect {
@@ -82,7 +84,7 @@ impl Finding {
                     ..
                 },
                 Some(root),
-            ) => Some((root, effect)),
+            ) => Some((root, *effect)),
             _ => None,
         }
     }
@@ -118,7 +120,7 @@ impl Finding {
     pub fn with_source_order(
         mut self,
         source: Option<&SourceFileFact>,
-        range: Option<&SourceRangeFact>,
+        range: Option<SourceRangeFact>,
     ) -> Self {
         self.source_order = FindingSourceOrder::new(source, range);
         self
@@ -170,7 +172,7 @@ pub struct FindingSourceOrder {
 }
 
 impl FindingSourceOrder {
-    fn new(source: Option<&SourceFileFact>, range: Option<&SourceRangeFact>) -> Option<Self> {
+    fn new(source: Option<&SourceFileFact>, range: Option<SourceRangeFact>) -> Option<Self> {
         range.map(|range| Self {
             filename: source.map_or_else(
                 || range.file.as_str().to_owned(),
@@ -196,18 +198,18 @@ pub fn resolve_findings(
     findings: Vec<Finding>,
     config: &SniffTestConfig,
     effects: &[Box<dyn Effect + '_>],
-    item_lints: &BTreeMap<(String, String), LintLevel>,
+    item_lints: &BTreeMap<(String, EffectKey), LintLevel>,
 ) -> Vec<ResolvedFinding> {
     let effect_index = effects
         .iter()
-        .map(|effect| (effect.key().as_str(), effect.as_ref()))
+        .map(|effect| (effect.key(), effect.as_ref()))
         .collect::<BTreeMap<_, _>>();
     let mut resolved = findings
         .into_iter()
         .filter_map(|finding| {
             let level = match finding.unmet_item_effect() {
                 Some((root, effect)) => item_lints
-                    .get(&(root.to_owned(), effect.to_owned()))
+                    .get(&(root.to_owned(), effect))
                     .copied()
                     .unwrap_or_else(|| finding.lint_level(config, &effect_index)),
                 _ => finding.lint_level(config, &effect_index),
@@ -324,22 +326,27 @@ fn aggregate_human_findings_iter_with<'a>(
 }
 
 fn fold_operation_diagnostics(findings: &mut Vec<ResolvedFinding>) {
-    let mut groups = HashMap::new();
-    for (index, resolved) in findings.iter().enumerate() {
-        let finding = &resolved.finding;
-        if let FindingKind::Effect {
-            finding: EffectFindingClass::ConcreteOperation | EffectFindingClass::ConcreteInvocation,
-            operation: Some(operation),
-            ..
-        } = &finding.kind
-            && let Some(site) = &finding.source_order
-        {
-            groups
-                .entry((site, resolved.level, &finding.diagnostic))
-                .or_insert_with(Vec::new)
-                .push((index, operation.as_str()));
-        }
-    }
+    let groups = findings
+        .iter()
+        .enumerate()
+        .filter_map(|(index, resolved)| {
+            let finding = &resolved.finding;
+            let FindingKind::Effect {
+                finding:
+                    EffectFindingClass::ConcreteOperation | EffectFindingClass::ConcreteInvocation,
+                operation: Some(operation),
+                ..
+            } = &finding.kind
+            else {
+                return None;
+            };
+            let site = finding.source_order.as_ref()?;
+            Some((
+                (site, resolved.level, &finding.diagnostic),
+                (index, operation.as_str()),
+            ))
+        })
+        .into_group_map();
 
     let mut notes = Vec::new();
     let mut keep = vec![true; findings.len()];
@@ -621,10 +628,10 @@ impl DiagnosticMessage {
 )]
 pub enum FindingKind {
     Effect {
-        effect: String,
+        effect: EffectKey,
         finding: EffectFindingClass,
         #[serde(skip_serializing_if = "Option::is_none")]
-        operation: Option<String>,
+        operation: Option<EffectKind>,
     },
     EmptyReportRoots,
     MissingReportRoot,
@@ -640,28 +647,23 @@ impl FindingKind {
                 operation,
                 ..
             } => {
-                let lint = operation.clone().unwrap_or_else(|| match finding {
-                    EffectFindingClass::ConcreteOperation => String::from("operation"),
-                    EffectFindingClass::ConcreteInvocation => String::from("invocation"),
-                    EffectFindingClass::UndocumentedInvocation => {
-                        String::from("undocumented-invocation")
-                    }
-                    EffectFindingClass::DocumentedObligation => {
-                        String::from("documented-obligation")
-                    }
-                    EffectFindingClass::UnresolvedCallTarget => {
-                        String::from("unresolved-call-target")
-                    }
-                    EffectFindingClass::AmbiguousMarker => String::from("ambiguous-marker"),
-                    EffectFindingClass::AmbiguousRequirement => {
-                        String::from("ambiguous-requirement")
-                    }
-                    EffectFindingClass::AnalysisIncomplete => String::from("analysis-incomplete"),
-                });
+                let lint = operation.map_or(
+                    match finding {
+                        EffectFindingClass::ConcreteOperation => "operation",
+                        EffectFindingClass::ConcreteInvocation => "invocation",
+                        EffectFindingClass::UndocumentedInvocation => "undocumented-invocation",
+                        EffectFindingClass::DocumentedObligation => "documented-obligation",
+                        EffectFindingClass::UnresolvedCallTarget => "unresolved-call-target",
+                        EffectFindingClass::AmbiguousMarker => "ambiguous-marker",
+                        EffectFindingClass::AmbiguousRequirement => "ambiguous-requirement",
+                        EffectFindingClass::AnalysisIncomplete => "analysis-incomplete",
+                    },
+                    EffectKind::as_str,
+                );
                 (effect.as_str(), lint)
             }
-            Self::EmptyReportRoots => ("analysis", String::from("empty-report-roots")),
-            Self::MissingReportRoot => ("analysis", String::from("missing-report-root")),
+            Self::EmptyReportRoots => ("analysis", "empty-report-roots"),
+            Self::MissingReportRoot => ("analysis", "missing-report-root"),
         };
         format!("sniff-test::{domain}::{lint}")
     }
@@ -671,7 +673,7 @@ impl Finding {
     fn lint_level(
         &self,
         config: &SniffTestConfig,
-        effects: &BTreeMap<&str, &dyn Effect>,
+        effects: &BTreeMap<EffectKey, &dyn Effect>,
     ) -> LintLevel {
         match &self.kind {
             FindingKind::Effect {
@@ -680,12 +682,12 @@ impl Finding {
                 operation,
             } => {
                 let domain = effects
-                    .get(effect.as_str())
+                    .get(effect)
                     .unwrap_or_else(|| panic!("finding references unselected effect `{effect}`"));
                 let policy = domain.config();
                 match finding {
                     EffectFindingClass::ConcreteOperation => {
-                        policy.operation_lint(operation.as_deref())
+                        policy.operation_lint(operation.map(EffectKind::as_str))
                     }
                     EffectFindingClass::UndocumentedInvocation => {
                         config.analysis.lints.undocumented_effect_invocation

@@ -1,6 +1,7 @@
 //! Resolution of source-located synthetic contract documentation.
 
 use crate::error::AnalysisError;
+use itertools::Itertools;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -79,7 +80,7 @@ pub(crate) fn resolve_source_overrides_for_artifacts<'e>(
                 resolved.justifications.insert(
                     artifact.stable_crate_id,
                     selector,
-                    &range,
+                    range,
                     &justifications,
                 )?;
             }
@@ -122,8 +123,8 @@ impl ResolvedSourceContractOverride {
     }
 
     #[must_use]
-    pub const fn source_range(&self) -> &SourceRangeFact {
-        &self.source_range
+    pub const fn source_range(&self) -> SourceRangeFact {
+        self.source_range
     }
 }
 
@@ -179,8 +180,8 @@ fn source_start(
 ) -> Result<rustc_span::Span, CachedSourceError> {
     sources.span(
         source,
-        &SourceRangeFact {
-            file: source.id.clone(),
+        SourceRangeFact {
+            file: source.id,
             byte_start: 0,
             byte_end: 0,
         },
@@ -206,7 +207,7 @@ fn selected_lines(
         return Err(selector_error(selector, " is outside the source file"));
     }
     Ok(SourceRangeFact {
-        file: source.id.clone(),
+        file: source.id,
         byte_start: u64::from((file.line_bounds(start).start - file.start_pos).0),
         byte_end: u64::from((file.line_bounds(end).end - file.start_pos).0),
     })
@@ -279,7 +280,7 @@ fn insert_contract(
             ResolvedSourceContractOverride {
                 selector: selector.clone(),
                 markdown: markdown.to_owned(),
-                source_range: candidate.definition.source_range.clone(),
+                source_range: candidate.definition.source_range,
             },
         );
     }
@@ -351,7 +352,7 @@ pub(crate) fn describe_selector(selector: &SourceContractSelector) -> String {
 }
 
 fn describe_candidates(candidates: &[DefinitionCandidate<'_>]) -> String {
-    let mut descriptions = candidates
+    candidates
         .iter()
         .map(|candidate| {
             format!(
@@ -365,16 +366,16 @@ fn describe_candidates(candidates: &[DefinitionCandidate<'_>]) -> String {
                 candidate.definition.start_line
             )
         })
-        .collect::<Vec<_>>();
-    descriptions.sort();
-    descriptions.dedup();
-    descriptions.join(", ")
+        .sorted()
+        .dedup()
+        .join(", ")
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
+    use internment::Intern;
     use rustc_span::source_map::{FilePathMapping, SourceMap};
 
     use super::{
@@ -393,9 +394,9 @@ mod tests {
             .expect("stable definition hash")
     }
 
-    fn source_range(file: &SourceFileId, start: u64, end: u64) -> SourceRangeFact {
+    fn source_range(file: SourceFileId, start: u64, end: u64) -> SourceRangeFact {
         SourceRangeFact {
-            file: file.clone(),
+            file,
             byte_start: start,
             byte_end: end,
         }
@@ -411,7 +412,7 @@ mod tests {
         ArtifactFacts::with_definitions(
             Vec::new(),
             vec![SourceFileFact {
-                id: file.clone(),
+                id: file,
                 filename: format!("/checkout/{stable_crate_id}/{path}"),
                 logical_path: Some(path.to_owned()),
                 content_hash: content_hash.to_owned(),
@@ -422,8 +423,8 @@ mod tests {
                 .map(
                     |(display_path, local_hash, line, start, end)| DefinitionSourceFact {
                         definition: definition(stable_crate_id, *local_hash),
-                        display_path: (*display_path).to_owned(),
-                        source_range: source_range(&file, *start, *end),
+                        display_path: Intern::from_ref(*display_path),
+                        source_range: source_range(file, *start, *end),
                         start_line: *line,
                     },
                 )
@@ -564,7 +565,7 @@ mod tests {
                 ("sample::second", 11, 12, 100, 140),
             ],
         );
-        source.definitions[1].display_path = source.definitions[0].display_path.clone();
+        source.definitions[1].display_path = source.definitions[0].display_path;
         let artifacts = [ContractSourceArtifact::new(
             1,
             "sample",

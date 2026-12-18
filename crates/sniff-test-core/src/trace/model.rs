@@ -50,8 +50,8 @@ pub struct TraceNode {
 
 impl TraceNode {
     #[must_use]
-    pub const fn origin(&self) -> &TrackedOrigin {
-        &self.origin
+    pub const fn origin(&self) -> TrackedOrigin {
+        self.origin
     }
 
     #[must_use]
@@ -90,8 +90,8 @@ pub struct HandledTrace {
 
 impl HandledTrace {
     #[must_use]
-    pub const fn origin(&self) -> &TrackedOrigin {
-        &self.origin
+    pub const fn origin(&self) -> TrackedOrigin {
+        self.origin
     }
 
     #[must_use]
@@ -105,8 +105,8 @@ impl HandledTrace {
     }
 
     #[must_use]
-    pub const fn termination(&self) -> &TrackedTermination {
-        &self.termination
+    pub const fn termination(&self) -> TrackedTermination {
+        self.termination
     }
 }
 
@@ -121,8 +121,8 @@ pub struct UnknownTrace {
 
 impl UnknownTrace {
     #[must_use]
-    pub const fn origin(&self) -> &TrackedOrigin {
-        &self.origin
+    pub const fn origin(&self) -> TrackedOrigin {
+        self.origin
     }
 
     #[must_use]
@@ -187,8 +187,8 @@ impl EffectTrace {
     }
 
     #[must_use]
-    pub fn escaped(&self) -> impl ExactSizeIterator<Item = (&TrackedOrigin, TraceNodeId)> {
-        self.escaped.iter().map(|(origin, node)| (origin, *node))
+    pub fn escaped(&self) -> impl ExactSizeIterator<Item = (TrackedOrigin, TraceNodeId)> {
+        self.escaped.iter().copied()
     }
 
     #[must_use]

@@ -1,4 +1,5 @@
 use crate::error::AnalysisError;
+use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
@@ -207,20 +208,17 @@ impl InvocationGraph {
         &mut self,
         artifact: &ArtifactFacts,
         crate_id: u64,
-        usable_span: impl Fn(&SourceRangeFact) -> bool,
+        usable_span: impl Fn(SourceRangeFact) -> bool,
     ) {
         let mut ranges = BTreeMap::new();
-        let mut record = |site,
-                          anchors: &[SourceRangeFact],
-                          preferred: Option<&SourceRangeFact>| {
+        let mut record = |site, anchors: &[SourceRangeFact], preferred: Option<SourceRangeFact>| {
             let usable =
-                |range: &&SourceRangeFact| range.byte_start < range.byte_end && usable_span(range);
+                |&range: &SourceRangeFact| range.byte_start < range.byte_end && usable_span(range);
             if let Some(range) = preferred
-                .filter(|range| anchors.contains(range))
-                .filter(usable)
-                .or_else(|| anchors.iter().find(usable))
+                .filter(|range| anchors.contains(range) && usable(range))
+                .or_else(|| anchors.iter().copied().find(usable))
             {
-                ranges.insert(site, range.clone());
+                ranges.insert(site, range);
             }
         };
         for invocation in self.invocations() {
@@ -236,7 +234,7 @@ impl InvocationGraph {
                         invocation: invocation.id(),
                     },
                     &edge.marker_anchor_ranges,
-                    edge.source_range.as_ref(),
+                    edge.source_range,
                 );
             }
         }
@@ -251,15 +249,15 @@ impl InvocationGraph {
                         effect: fact.id,
                     },
                     &fact.marker_anchor_ranges,
-                    fact.source_range.as_ref(),
+                    fact.source_range,
                 );
             }
         }
         self.local_marker_ranges = ranges;
     }
 
-    pub(crate) fn local_marker_range(&self, site: ConcreteSource) -> Option<&SourceRangeFact> {
-        self.local_marker_ranges.get(&site)
+    pub(crate) fn local_marker_range(&self, site: ConcreteSource) -> Option<SourceRangeFact> {
+        self.local_marker_ranges.get(&site).copied()
     }
 
     /// The context that owns execution of this body, independent of its `DefId`.
@@ -448,8 +446,8 @@ impl InvocationGraph {
         self.contract_definitions.contains(&function.def_path_hash)
     }
 
-    pub(crate) fn contract_definitions(&self) -> impl Iterator<Item = &StableDefPathHash> {
-        self.contract_definitions.iter()
+    pub(crate) fn contract_definitions(&self) -> impl Iterator<Item = StableDefPathHash> {
+        self.contract_definitions.iter().copied()
     }
 
     /// Bodies and callable surfaces visible from this root, without scanning
@@ -763,17 +761,15 @@ fn collect_macro_provenance_aliases(raw_edges: &[&CallFact]) -> Vec<MacroExpansi
     let Some(first) = raw_edges.first() else {
         return Vec::new();
     };
-    let mut provenance = Vec::new();
-    for index in 0..first.macro_expansions.len() {
-        let mut aliases = raw_edges
-            .iter()
-            .map(|edge| edge.macro_expansions[index].clone())
-            .collect::<Vec<_>>();
-        aliases.sort_by(|left, right| left.display_path.cmp(&right.display_path));
-        aliases.dedup();
-        provenance.extend(aliases);
-    }
-    provenance
+    (0..first.macro_expansions.len())
+        .flat_map(|index| {
+            raw_edges
+                .iter()
+                .map(|edge| edge.macro_expansions[index])
+                .sorted_by_key(|frame| frame.display_path)
+                .dedup()
+        })
+        .collect()
 }
 
 impl InvocationGraph {
@@ -850,6 +846,8 @@ fn graph_target(call: &CallFact) -> Option<StableFunctionId> {
 mod tests {
     use std::sync::Arc;
 
+    use internment::Intern;
+
     use crate::annotations::AnnotationIndex;
     use crate::artifact::{
         ArtifactFacts, CallFact, CallId, CallKindFact, CallSiteId, CallTargetFact, EffectFact,
@@ -895,7 +893,7 @@ mod tests {
     fn target(function: StableFunctionId) -> CallTargetFact {
         CallTargetFact::Function(FunctionTargetFact {
             function,
-            display_path: format!("function-{}", function.def_path_hash),
+            display_path: Intern::new(format!("function-{}", function.def_path_hash)),
             attributes: attributes(),
             contracts: FunctionContractsFact::default(),
         })
@@ -906,7 +904,7 @@ mod tests {
             description: String::from("indirect call"),
             target: Some(FunctionTargetFact {
                 function: stable_function(99),
-                display_path: String::from("opaque declaration"),
+                display_path: Intern::from_ref("opaque declaration"),
                 attributes: attributes(),
                 contracts: FunctionContractsFact::default(),
             }),
@@ -948,7 +946,7 @@ mod tests {
             function,
             provenance: FunctionFactProvenance::DefiningArtifact,
             is_fn_ptr_shim: false,
-            display_path: format!("function-{}", function.def_path_hash),
+            display_path: Intern::new(format!("function-{}", function.def_path_hash)),
             attributes: attributes(),
             contract_declaration: None,
             source_range: None,
@@ -1215,14 +1213,14 @@ mod tests {
             &graph,
             &annotations,
             config.analysis.effect_doc_matching,
-            [(key.clone(), &panic_boundaries)],
+            [(key, &panic_boundaries)],
         );
         let tracked =
             crate::effects::obligation::TrackedEffect::new(&panic, &obligations, &panic_boundaries);
         let trace = crate::trace::trace_effect(
             &graph,
             &tracked,
-            &key,
+            key,
             &crate::trace::RootRoutes::new(&graph, &[graph.function(root).expect("root")]),
         );
         assert!(
@@ -1453,7 +1451,7 @@ mod tests {
         let mut invoked = call(0, 0, CallKindFact::DirectCall, target(invoked_function));
         invoked.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
-            display_path: String::from("sample::wrapper"),
+            display_path: String::from("sample::wrapper").into(),
             source_range: None,
         });
         let facts = artifact(vec![
@@ -1476,13 +1474,13 @@ mod tests {
         let mut first_call = call(0, 7, CallKindFact::IndirectCall, target(first));
         first_call.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
-            display_path: String::from("core::wrapper"),
+            display_path: String::from("core::wrapper").into(),
             source_range: None,
         });
         let mut second_call = call(1, 7, CallKindFact::IndirectCall, target(second));
         second_call.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
-            display_path: String::from("core::dependency::reexport::core::wrapper"),
+            display_path: String::from("core::dependency::reexport::core::wrapper").into(),
             source_range: None,
         });
         let facts = artifact(vec![
@@ -1523,13 +1521,13 @@ mod tests {
         let mut panicking_call = call(0, 7, CallKindFact::DirectCall, target(panicking));
         panicking_call.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
-            display_path: macro_path(0).to_owned(),
+            display_path: macro_path(0).to_owned().into(),
             source_range: None,
         });
         let mut sibling_call = call(1, 7, CallKindFact::DirectCall, target(sibling));
         sibling_call.macro_expansions.push(MacroExpansionFact {
             macro_def: macro_definition,
-            display_path: macro_path(1).to_owned(),
+            display_path: macro_path(1).to_owned().into(),
             source_range: None,
         });
         let mut panicking_body = body(panicking, Vec::new());
@@ -1579,11 +1577,14 @@ mod tests {
         let trace = crate::trace::trace_effect(
             &graph,
             &tracked,
-            &EffectKey::new("panic"),
+            EffectKey::new("panic"),
             &crate::trace::RootRoutes::new(&graph, &[graph.function(caller).expect("caller")]),
         );
 
-        trace.handled().next().map(|handled| *handled.termination())
+        trace
+            .handled()
+            .next()
+            .map(crate::trace::HandledTrace::termination)
     }
 
     #[test]

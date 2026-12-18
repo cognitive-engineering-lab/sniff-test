@@ -33,7 +33,7 @@ use super::{
 pub fn trace_effect(
     graph: &InvocationGraph,
     tracked: &TrackedEffect<'_, '_, ConcreteEffect<'_>>,
-    effect: &EffectKey,
+    effect: EffectKey,
     routes: &RootRoutes<'_>,
 ) -> EffectTrace {
     let measure = std::env::var_os("SNIFF_PROPAGATION_STATS").is_some();
@@ -121,7 +121,7 @@ impl TransitionCache {
         &mut self,
         tracker: &ObligationTracker<'_>,
         boundaries: &crate::effects::boundaries::EffectBoundaries,
-        effect: &EffectKey,
+        effect: EffectKey,
         state: &Arc<TrackedState>,
         site: PropagatedSite,
     ) -> Propagation<CachedTransition> {
@@ -155,7 +155,7 @@ struct CachedTransition {
 struct Tracer<'t, 'e, 'a, 'c> {
     graph: &'t InvocationGraph,
     tracked: &'t TrackedEffect<'e, 'a, ConcreteEffect<'c>>,
-    effect: &'t EffectKey,
+    effect: EffectKey,
     routes: &'t RootRoutes<'t>,
     trace: EffectTrace,
     queue: VecDeque<TraceNodeId>,
@@ -302,7 +302,7 @@ impl Tracer<'_, '_, '_, '_> {
     fn step_to_callers(&mut self, node: TraceNodeId) {
         let routes = self.routes;
         let current = &self.trace.nodes[node.index()];
-        let (origin, function) = (*current.origin(), current.function());
+        let (origin, function) = (current.origin(), current.function());
         let scope = current.state().scope();
         let mut parents = routes.parents(function, scope).peekable();
         if parents.peek().is_none() && !routes.is_root(function) {
@@ -315,7 +315,7 @@ impl Tracer<'_, '_, '_, '_> {
 
     fn step(&mut self, node: TraceNodeId, edge: InvocationId) {
         let current = &self.trace.nodes[node.index()];
-        let (origin, function, sites) = (*current.origin(), current.function(), current.sites);
+        let (origin, function, sites) = (current.origin(), current.function(), current.sites);
         self.trace.expanded_hops += 1;
         let site = PropagatedSite {
             edge,

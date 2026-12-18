@@ -28,7 +28,7 @@ pub fn build_report_with_item_lints(
     config: &SniffTestConfig,
     effects: &[Box<dyn Effect + '_>],
     findings: Vec<Finding>,
-    item_lints: &BTreeMap<(String, String), LintLevel>,
+    item_lints: &BTreeMap<(String, EffectKey), LintLevel>,
 ) -> AnalysisArtifactReport {
     AnalysisArtifactReport {
         reason: String::from("sniff-test-artifact"),

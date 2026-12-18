@@ -7,9 +7,11 @@
 //! as consumer overlays, never as replacements in the dependency artifact.
 
 use crate::error::AnalysisError;
+use itertools::Itertools;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
+use internment::Intern;
 use reachability::{
     ArtifactScope, CallableEdgeInfo, DynDispatchVTableEdges, FnPointerEdges, ReachabilityEdge,
     ReachabilityEdgeKind, ReachabilityGraph, ReachabilityHalt, ReachabilityHooks,
@@ -598,7 +600,7 @@ fn collect_edge<'tcx>(
     let macro_expansions = edge_macro_expansions(tcx, reached, sources)?;
     let source_range = sources
         .range(tcx, edge.span.source_callsite())?
-        .or_else(|| expanded_range.clone());
+        .or(expanded_range);
     let callee_range = edge
         .callee_span
         .map(|span| sources.range(tcx, span))
@@ -649,14 +651,7 @@ fn collect_edge<'tcx>(
         groups.declaration_callee
     };
     let declaration_target = declaration_call_target(tcx, declaration_callee, sources, effects)?;
-    let key = edge_key(
-        tcx,
-        graph,
-        edge,
-        expanded_range.as_ref(),
-        callee_range.as_ref(),
-        &target,
-    );
+    let key = edge_key(tcx, graph, edge, expanded_range, callee_range, &target);
 
     let body = bodies
         .get_mut(&body_id)
@@ -674,8 +669,8 @@ fn collect_edge<'tcx>(
             kind: call_kind,
             invocation_effects: Vec::new(),
             suppressed_by_compiler_context: groups.suppressed_by_compiler_context,
-            source_range: source_range.clone(),
-            expanded_range: expanded_range.clone(),
+            source_range,
+            expanded_range,
             macro_expansions: macro_expansions.clone(),
             callee_range,
             indirect_kind: indirect_call_kind(graph, reached, call_kind),
@@ -700,20 +695,20 @@ fn collect_edge<'tcx>(
                 let (source_range, expanded_range, macro_expansions, marker_anchor_ranges) =
                     match &origin {
                         Some(origin) => (
-                            origin.source_range.as_ref(),
-                            origin.expanded_range.as_ref(),
+                            origin.source_range,
+                            origin.expanded_range,
                             origin.macro_expansions.as_slice(),
                             origin.marker_anchor_ranges.as_slice(),
                         ),
                         None => (
-                            source_range.as_ref(),
-                            expanded_range.as_ref(),
+                            source_range,
+                            expanded_range,
                             macro_expansions.as_slice(),
                             marker_anchor_ranges.as_slice(),
                         ),
                     };
                 if let Some(effect_key) = collect_mir_effect(
-                    seed.effect.clone(),
+                    seed.effect,
                     seed.kind,
                     body,
                     &key,
@@ -834,8 +829,8 @@ fn collect_mir_effect(
     kind: EffectKind,
     body: &mut PendingBody,
     call_key: &str,
-    source_range: Option<&SourceRangeFact>,
-    expanded_range: Option<&SourceRangeFact>,
+    source_range: Option<SourceRangeFact>,
+    expanded_range: Option<SourceRangeFact>,
     macro_expansions: &[MacroExpansionFact],
     marker_anchor_ranges: &[SourceRangeFact],
 ) -> Option<String> {
@@ -848,8 +843,8 @@ fn collect_mir_effect(
                 id: EffectId::new(0),
                 effect,
                 effect_group: None,
-                source_range: source_range.cloned(),
-                expanded_range: expanded_range.cloned(),
+                source_range,
+                expanded_range,
                 macro_expansions: macro_expansions.to_vec(),
                 kind,
             },
@@ -878,7 +873,7 @@ impl OriginRanges {
         Ok(Self {
             source_range: sources
                 .range(tcx, span.source_callsite())?
-                .or_else(|| expanded_range.clone()),
+                .or(expanded_range),
             macro_expansions: span_macro_expansions(tcx, span, sources)?,
             marker_anchor_ranges: source_override_anchor_ranges(tcx, owner, span, None, sources)?,
             expanded_range,
@@ -937,18 +932,16 @@ fn span_macro_expansions(
     span: Span,
     sources: &mut SourceTable,
 ) -> Result<Vec<MacroExpansionFact>, AnalysisError> {
-    let mut raw_frames = span
-        .macro_backtrace()
+    span.macro_backtrace()
         .filter_map(|expansion| {
             expansion
                 .macro_def_id
                 .map(|def_id| (def_id, expansion.call_site))
         })
-        .collect::<Vec<_>>();
-    raw_frames.reverse();
-    raw_frames.dedup_by(|left, right| left.0 == right.0 && left.1.source_equal(right.1));
-    raw_frames
+        .collect::<Vec<_>>()
         .into_iter()
+        .rev()
+        .dedup_by(|left, right| left.0 == right.0 && left.1.source_equal(right.1))
         .map(|(def_id, call_site)| {
             Ok(MacroExpansionFact {
                 macro_def: StableDefPathHash::from_def_id(tcx, def_id),
@@ -986,7 +979,7 @@ fn collect_edge_markers(
                     || {
                         (
                             PendingMarkerTarget::Call(call_key.to_owned()),
-                            effect_requirements(declaration_target, call_target, &effect.key),
+                            effect_requirements(declaration_target, call_target, effect.key),
                         )
                     },
                     |(effect_key, _)| (PendingMarkerTarget::Effect(effect_key.clone()), Vec::new()),
@@ -999,7 +992,7 @@ fn collect_edge_markers(
                 tcx,
                 sources,
                 body,
-                AnnotationFactKind::new(effect.key.clone(), AnnotationRole::Justification),
+                AnnotationFactKind::new(effect.key, AnnotationRole::Justification),
                 target,
                 effect_edge_marker_block(
                     tcx,
@@ -1054,8 +1047,8 @@ fn edge_key<'tcx>(
     tcx: TyCtxt<'tcx>,
     graph: &ReachabilityGraph<'tcx>,
     edge: &ReachabilityEdge,
-    expanded_range: Option<&SourceRangeFact>,
-    callee_range: Option<&SourceRangeFact>,
+    expanded_range: Option<SourceRangeFact>,
+    callee_range: Option<SourceRangeFact>,
     target: &CallTargetFact,
 ) -> String {
     let origin = graph
@@ -1363,7 +1356,7 @@ fn function_contracts(
             sources,
         )? {
             contracts.push(EffectContractFact {
-                effect: effect.key.clone(),
+                effect: effect.key,
                 contract,
             });
         }
@@ -1920,7 +1913,7 @@ fn attach_source_operations(
         let macro_expansions = span_macro_expansions(tcx, fact.span, sources)?;
         let source_range = sources
             .range(tcx, fact.span.source_callsite())?
-            .or_else(|| expanded_range.clone());
+            .or(expanded_range);
         let marker_anchor_ranges =
             source_override_anchor_ranges(tcx, Some(local), fact.span, None, sources)?;
         for body_id in body_ids {
@@ -1938,15 +1931,15 @@ fn attach_source_operations(
                 effect: EffectFact {
                     marker_anchor_ranges: marker_anchor_ranges.clone(),
                     id: EffectId::new(0),
-                    effect: registered.effect.clone(),
+                    effect: registered.effect,
                     effect_group: fact
                         .effect_group
                         .map(|group| raw_effect_group_id(group.id))
                         .transpose()?,
-                    source_range: source_range.clone(),
-                    expanded_range: expanded_range.clone(),
+                    source_range,
+                    expanded_range,
                     macro_expansions: macro_expansions.clone(),
-                    kind: fact.kind.clone(),
+                    kind: fact.kind,
                 },
             });
 
@@ -1974,10 +1967,7 @@ fn attach_source_operations(
                     tcx,
                     sources,
                     body,
-                    AnnotationFactKind::new(
-                        registered.effect.clone(),
-                        AnnotationRole::Justification,
-                    ),
+                    AnnotationFactKind::new(registered.effect, AnnotationRole::Justification),
                     PendingMarkerTarget::Effect(key.clone()),
                     probe,
                     applicable_probing,
@@ -2051,7 +2041,7 @@ fn record_effect_marker_probe(
     requirements: Vec<ContractRequirementFact>,
 ) -> Result<(), AnalysisError> {
     if let Some(unverified) =
-        pending_unverified_marker_probe(kind.clone(), target.clone(), applicable_probing, &probe)
+        pending_unverified_marker_probe(kind, target.clone(), applicable_probing, &probe)
     {
         push_unverified_marker_probe(body, unverified);
     }
@@ -2120,7 +2110,7 @@ fn push_effect_marker(
 fn effect_requirements(
     declaration_target: Option<&FunctionTargetFact>,
     runtime_target: &CallTargetFact,
-    effect: &EffectKey,
+    effect: EffectKey,
 ) -> Vec<ContractRequirementFact> {
     runtime_target
         .function_target()
@@ -2139,7 +2129,7 @@ struct PendingBody {
     function: FunctionId,
     provenance: FunctionFactProvenance,
     is_fn_ptr_shim: bool,
-    display_path: String,
+    display_path: Intern<String>,
     attributes: FunctionAttributesFact,
     contract_declaration: Option<FunctionTargetFact>,
     source_range: Option<SourceRangeFact>,
@@ -2373,7 +2363,7 @@ impl SourceTable {
             source_range,
             start_line,
         };
-        if let Some(previous) = self.definitions.insert(definition, fact.clone())
+        if let Some(previous) = self.definitions.insert(definition, fact)
             && previous != fact
         {
             return Err(AnalysisError::new(format!(
@@ -2411,20 +2401,18 @@ impl SourceTable {
 
     fn record_file(&mut self, file: &SourceFile) -> SourceFileId {
         if let Some(id) = self.source_ids.get(&file.stable_id) {
-            return id.clone();
+            return *id;
         }
         let id = stable_source_file_id(file);
         let logical_path = self.logical_path(file);
-        self.files
-            .entry(id.clone())
-            .or_insert_with(|| SourceFileFact {
-                id: id.clone(),
-                filename: source_filename(file),
-                logical_path,
-                content_hash: file.src_hash.to_string(),
-                byte_len: u64::from(file.normalized_source_len.to_u32()),
-            });
-        self.source_ids.insert(file.stable_id, id.clone());
+        self.files.entry(id).or_insert_with(|| SourceFileFact {
+            id,
+            filename: source_filename(file),
+            logical_path,
+            content_hash: file.src_hash.to_string(),
+            byte_len: u64::from(file.normalized_source_len.to_u32()),
+        });
+        self.source_ids.insert(file.stable_id, id);
         id
     }
 

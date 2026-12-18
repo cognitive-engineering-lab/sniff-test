@@ -207,14 +207,14 @@ impl<'annotations> ObligationTracker<'annotations> {
         let mut functions_by_annotation = BTreeMap::<_, BTreeSet<_>>::new();
         let mut boundary_contracts = policies
             .keys()
-            .map(|effect| (effect.clone(), vec![None; graph.function_count()]))
+            .map(|effect| (*effect, vec![None; graph.function_count()]))
             .collect::<BTreeMap<_, _>>();
         for function in graph.contract_visible_functions() {
             for (effect, boundaries) in &mut boundary_contracts {
                 if policies[effect].ignores_contract(function) {
                     continue;
                 }
-                if let Some(annotation) = annotations.effective_contract(graph, function, effect) {
+                if let Some(annotation) = annotations.effective_contract(graph, function, *effect) {
                     if graph
                         .function_aliases(annotation.owner())
                         .any(|owner| policies[effect].ignores_contract(owner))
@@ -244,7 +244,7 @@ impl<'annotations> ObligationTracker<'annotations> {
         // Preserve annotation order and distinct requirement variants sharing
         // an ID; selecting targets must not change obligation construction.
         for annotation in annotations.contracts() {
-            if !policies.contains_key(annotation.effect()) {
+            if !policies.contains_key(&annotation.effect()) {
                 continue;
             }
             let Some(functions) = functions_by_annotation.get(&annotation.id()) else {
@@ -255,7 +255,7 @@ impl<'annotations> ObligationTracker<'annotations> {
             contracts.push(ObligationContract {
                 id,
                 functions: functions.clone(),
-                effect: annotation.effect().clone(),
+                effect: annotation.effect(),
                 obligations: contract_obligations,
             });
         }
@@ -277,13 +277,13 @@ impl<'annotations> ObligationTracker<'annotations> {
 
     /// Every function carrying one of this effect's contracts, in contract
     /// order.
-    pub fn contract_sites<'a>(
-        &'a self,
-        effect: &'a EffectKey,
-    ) -> impl Iterator<Item = (&'a ObligationContract, FunctionId)> + 'a {
+    pub fn contract_sites(
+        &self,
+        effect: EffectKey,
+    ) -> impl Iterator<Item = (&ObligationContract, FunctionId)> {
         self.contracts
             .iter()
-            .filter(move |contract| &contract.effect == effect)
+            .filter(move |contract| contract.effect == effect)
             .flat_map(|contract| {
                 contract
                     .functions
@@ -304,22 +304,18 @@ impl<'annotations> ObligationTracker<'annotations> {
     }
 
     #[must_use]
-    pub fn boundary_contract(
-        &self,
-        function: FunctionId,
-        effect: &EffectKey,
-    ) -> Option<ContractId> {
+    pub fn boundary_contract(&self, function: FunctionId, effect: EffectKey) -> Option<ContractId> {
         self.boundary_contracts
-            .get(effect)
+            .get(&effect)
             .and_then(|boundaries| boundaries[function.index()])
     }
 
     #[must_use]
     #[cfg(test)]
-    pub fn contract_count(&self, effect: &EffectKey) -> usize {
+    pub fn contract_count(&self, effect: EffectKey) -> usize {
         self.contracts
             .iter()
-            .filter(|contract| &contract.effect == effect)
+            .filter(|contract| contract.effect == effect)
             .count()
     }
 
@@ -368,7 +364,7 @@ impl<'annotations> ObligationTracker<'annotations> {
 
     pub(crate) fn apply_call(
         &self,
-        effect: &EffectKey,
+        effect: EffectKey,
         mut next: TrackedState,
         invocation: InvocationId,
     ) -> TraceTransition {
@@ -444,7 +440,7 @@ impl ObligationTracker<'_> {
     pub(crate) fn propagate(
         &self,
         boundaries: &EffectBoundaries,
-        effect: &EffectKey,
+        effect: EffectKey,
         state: &TrackedState,
         site: PropagatedSite,
     ) -> Propagation<TraceTransition> {

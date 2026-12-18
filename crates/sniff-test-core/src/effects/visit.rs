@@ -292,9 +292,9 @@ impl EffectPassRegistry {
     /// Source-level HIR and THIR passes only visit bodies in their defining
     /// artifact. MIR passes can also inspect consumer instantiations.
     #[must_use]
-    pub fn requires_defining_body(&self, effect: &EffectKey) -> bool {
-        self.hir.iter().any(|pass| &pass.effect == effect)
-            || self.thir.iter().any(|pass| &pass.effect == effect)
+    pub fn requires_defining_body(&self, effect: EffectKey) -> bool {
+        self.hir.iter().any(|pass| pass.effect == effect)
+            || self.thir.iter().any(|pass| pass.effect == effect)
     }
 
     #[allow(
@@ -346,12 +346,12 @@ impl EffectPassRegistry {
         for pass in &mut self.hir {
             let mut local = HirEffectPassOutput::default();
             pass.pass.take_output(&mut local);
-            append_registered_output(&pass.effect, local, &mut output);
+            append_registered_output(pass.effect, local, &mut output);
         }
         for pass in &mut self.thir {
             let mut local = HirEffectPassOutput::default();
             pass.pass.take_output(&mut local);
-            append_registered_output(&pass.effect, local, &mut output);
+            append_registered_output(pass.effect, local, &mut output);
         }
         output
     }
@@ -374,12 +374,7 @@ impl EffectPassRegistry {
                 body,
             };
             for pass in &mut self.mir {
-                register_mir_seeds(
-                    &mut output,
-                    instance,
-                    &pass.effect,
-                    pass.pass.check_body(cx),
-                );
+                register_mir_seeds(&mut output, instance, pass.effect, pass.pass.check_body(cx));
             }
             for (block, data) in body.basic_blocks.iter_enumerated() {
                 let (TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. }) =
@@ -403,7 +398,7 @@ impl EffectPassRegistry {
                     register_mir_seed(
                         &mut output,
                         instance,
-                        &pass.effect,
+                        pass.effect,
                         pass.pass.check_call(cx, callee, callable_ty, location),
                     );
                 }
@@ -416,7 +411,7 @@ impl EffectPassRegistry {
 fn register_mir_seed<'tcx>(
     output: &mut RegisteredMirEffectPassOutput<'tcx>,
     instance: Instance<'tcx>,
-    effect: &EffectKey,
+    effect: EffectKey,
     seed: Option<MirEffectSeed>,
 ) {
     register_mir_seeds(output, instance, effect, seed);
@@ -425,7 +420,7 @@ fn register_mir_seed<'tcx>(
 fn register_mir_seeds<'tcx>(
     output: &mut RegisteredMirEffectPassOutput<'tcx>,
     instance: Instance<'tcx>,
-    effect: &EffectKey,
+    effect: EffectKey,
     seeds: impl IntoIterator<Item = MirEffectSeed>,
 ) {
     for seed in seeds {
@@ -434,7 +429,7 @@ fn register_mir_seeds<'tcx>(
             .entry((instance, seed.location.into()))
             .or_default()
             .push(RegisteredMirEffectSeed {
-                effect: effect.clone(),
+                effect,
                 kind: seed.kind,
                 source: seed.source,
                 suppress_in_compiler_context: seed.suppress_in_compiler_context,
@@ -444,7 +439,7 @@ fn register_mir_seeds<'tcx>(
 }
 
 fn append_registered_output(
-    effect: &EffectKey,
+    effect: EffectKey,
     mut local: HirEffectPassOutput,
     output: &mut RegisteredHirEffectPassOutput,
 ) {
@@ -506,12 +501,12 @@ fn append_registered_output(
                 .expect("too many effect groups");
         }
     }
-    output
-        .seeds
-        .extend(local.seeds.into_iter().map(|seed| RegisteredHirEffectSeed {
-            effect: effect.clone(),
-            seed,
-        }));
+    output.seeds.extend(
+        local
+            .seeds
+            .into_iter()
+            .map(|seed| RegisteredHirEffectSeed { effect, seed }),
+    );
     output.auxiliary.groups.extend(local.auxiliary.groups);
     output.auxiliary.calls.extend(local.auxiliary.calls);
 }
@@ -556,8 +551,8 @@ mod tests {
     fn registered_pass_outputs_receive_disjoint_local_id_namespaces() {
         let owner = CRATE_DEF_ID.to_def_id();
         let mut combined = RegisteredHirEffectPassOutput::default();
-        append_registered_output(&EffectKey::new("first"), output(owner), &mut combined);
-        append_registered_output(&EffectKey::new("second"), output(owner), &mut combined);
+        append_registered_output(EffectKey::new("first"), output(owner), &mut combined);
+        append_registered_output(EffectKey::new("second"), output(owner), &mut combined);
 
         assert_eq!(combined.auxiliary.groups[0].effect_group.id, 0);
         assert_eq!(combined.auxiliary.groups[1].effect_group.id, 1);

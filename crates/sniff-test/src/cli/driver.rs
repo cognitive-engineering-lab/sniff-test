@@ -87,7 +87,7 @@ pub(crate) fn analyze_crate(
             return;
         }
         if let Some(record) = bundle.records.get(&target.effect)
-            && let Some(effect) = effects.iter().find(|effect| effect.key() == &target.effect)
+            && let Some(effect) = effects.iter().find(|effect| effect.key() == target.effect)
             && let Some(findings) = explain_finding(
                 tcx,
                 SourceFacts::Saved(&bundle.sources),
@@ -102,20 +102,22 @@ pub(crate) fn analyze_crate(
         }
     }
     // A replayed explanation traces only the effect its trace ID belongs to.
-    let explained_effect = |key: &EffectKey| {
+    let explained_effect = |key: EffectKey| {
         args.explain_target
             .as_ref()
-            .is_none_or(|target| &target.effect == key)
+            .is_none_or(|target| target.effect == key)
     };
     let cli_effects = sniff_test_effects::registered_keys()
         .into_iter()
-        .filter(|key| args.effects.selects(key) && explained_effect(key))
+        .filter(|&key| args.effects.selects(key) && explained_effect(key))
         .collect::<BTreeSet<_>>();
     let mut item_effects: BTreeMap<String, BTreeSet<EffectKey>> = BTreeMap::new();
     for (root, effect) in item_lints.levels.keys() {
-        let effect = EffectKey::new(effect);
-        if explained_effect(&effect) {
-            item_effects.entry(root.clone()).or_default().insert(effect);
+        if explained_effect(*effect) {
+            item_effects
+                .entry(root.clone())
+                .or_default()
+                .insert(*effect);
         }
     }
     let extraction_effects = if output_scope == CrateOutputScope::Dependency {
@@ -123,8 +125,8 @@ pub(crate) fn analyze_crate(
     } else {
         let keys = cli_effects
             .iter()
-            .cloned()
-            .chain(item_effects.values().flatten().cloned());
+            .copied()
+            .chain(item_effects.values().flatten().copied());
         selected_effect_objects(&EffectSelection::only(keys), config)
     };
     let select_roots = || {
@@ -133,7 +135,7 @@ pub(crate) fn analyze_crate(
         if let Some(target) = &args.explain_target {
             selection
                 .roots
-                .retain(|root| canonical_namespace(tcx, root.def_id()) == target.root);
+                .retain(|root| canonical_namespace(tcx, root.def_id()).as_str() == target.root);
         }
         selection
     };
@@ -187,7 +189,7 @@ pub(crate) fn analyze_crate(
     };
     if let Some(id) = args.explain() {
         let findings = interpreted.explanations.iter().find_map(|(key, record)| {
-            let effect = effects.iter().find(|effect| effect.key() == key)?;
+            let effect = effects.iter().find(|effect| effect.key() == *key)?;
             explain_finding(
                 tcx,
                 SourceFacts::Live(&analysis),
@@ -260,7 +262,7 @@ fn record_explain_unit(
             };
             let target = ExplainTarget {
                 root: finding.root.clone()?,
-                effect: EffectKey::new(effect),
+                effect: *effect,
             };
             Some((finding.trace_id.clone()?, target))
         })

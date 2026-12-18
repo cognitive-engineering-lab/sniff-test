@@ -2,10 +2,12 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use internment::Intern;
+
 use crate::artifact::CallId;
 use crate::trace::{EffectTrace, FunctionId, TerminationSite, TraceNodeId};
 
-use crate::annotations::{AnnotationId, AnnotationIndex};
+use crate::annotations::{AnnotationId, AnnotationIndex, FunctionContractAnnotation};
 use crate::artifact::CallFact;
 use crate::artifact::{
     ArtifactFacts, EffectId, EffectKey, EffectKind, FunctionId as StableFunctionId, SourceRangeFact,
@@ -24,7 +26,7 @@ use super::{
     display_path, effect_fact, path_from_root_until, set_call_source, set_effect_source,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum SourceEffectGroup {
     Invocation(crate::trace::InvocationId, crate::artifact::CallId),
     /// One source call across concrete instantiations of its caller.
@@ -36,21 +38,19 @@ pub(super) enum SourceEffectGroup {
     StandaloneOperation(StableFunctionId, EffectId),
     SourceOperation {
         definition: crate::namespace::StableDefPathHash,
-        file: crate::artifact::SourceFileId,
-        start: u64,
-        end: u64,
+        range: SourceRangeFact,
         kind: crate::artifact::EffectKind,
         ordinal: usize,
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct MarkerEffectGroup {
     effect: EffectKey,
     source: SourceEffectGroup,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum MarkerWitness {
     Concrete {
         origin: ConcreteSource,
@@ -74,7 +74,7 @@ pub(super) enum MarkerTraceSite {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct MarkerUse {
     annotation: AnnotationId,
     group: MarkerEffectGroup,
@@ -87,7 +87,7 @@ pub(super) type MarkerClaims =
 struct MarkerProjection {
     evidence: MarkerEffectSite,
     function: StableFunctionId,
-    function_path: String,
+    function_path: Intern<String>,
     route: AuditedRoute,
 }
 
@@ -98,7 +98,7 @@ pub(super) fn marker_ambiguities(
     annotations: &AnnotationIndex,
     analyses: &BTreeMap<EffectKey, EffectAnalysis<'_>>,
     claims: &MarkerClaims,
-    selected: impl Fn(&EffectKey) -> bool,
+    selected: impl Fn(EffectKey) -> bool,
     root_function: FunctionId,
     renderer: &mut SiteRenderer,
 ) -> Vec<InterpretedFinding> {
@@ -110,7 +110,7 @@ pub(super) fn marker_ambiguities(
             }
             let mut projections = groups
                 .iter()
-                .filter(|(group, _)| selected(&group.effect))
+                .filter(|(group, _)| selected(group.effect))
                 .filter_map(|(group, witnesses)| {
                     let group_analysis = &analyses[&group.effect];
                     witnesses
@@ -149,22 +149,17 @@ pub(super) fn marker_ambiguities(
                 .iter()
                 .min_by(|a, b| marker_projection_order(a, b))?;
             let function = representative.function;
-            let function_path = representative.function_path.clone();
+            let function_path = representative.function_path;
             let sites = representative.route.sites.clone();
             distinguish_shared_call_sites(&mut projections);
-            projections.sort_by_key(|p| {
-                p.evidence
-                    .source_range
-                    .as_ref()
-                    .map(|r| (r.file.clone(), r.byte_start, r.byte_end))
-            });
+            projections.sort_by_key(|p| p.evidence.source_range);
             let effects = projections.into_iter().map(|p| p.evidence).collect();
             let effect = comment.effect();
             if !selected(effect) {
                 return None;
             }
             Some(InterpretedFinding {
-                effect: analyses.get(effect)?.domain.metadata().clone(),
+                effect: analyses.get(&effect)?.domain.metadata().clone(),
                 kind: InterpretedFindingKind::AmbiguousMarker {
                     justification_count,
                     effects,
@@ -172,7 +167,7 @@ pub(super) fn marker_ambiguities(
                 function,
                 function_path,
                 callee: None,
-                source_range: comment.source_range().cloned(),
+                source_range: comment.source_range(),
                 contract_source_range: None,
                 marker_evidence: None,
                 sites,
@@ -189,18 +184,15 @@ pub(super) fn marker_ambiguities(
 fn distinguish_shared_call_sites(projections: &mut [MarkerProjection]) {
     let mut expansions = HashMap::<_, HashSet<_>>::new();
     for projection in projections.iter() {
-        if let Some(range) = &projection.evidence.source_range
+        if let Some(range) = projection.evidence.source_range
             && let Some(expanded) = projection
                 .route
                 .sites
                 .source
                 .as_ref()
-                .and_then(|site| site.source_range.clone())
+                .and_then(|site| site.source_range)
         {
-            expansions
-                .entry(range.clone())
-                .or_default()
-                .insert(expanded);
+            expansions.entry(range).or_default().insert(expanded);
         }
     }
     for projection in projections {
@@ -211,9 +203,9 @@ fn distinguish_shared_call_sites(projections: &mut [MarkerProjection]) {
             .and_then(|range| expansions.get(range))
             .is_some_and(|ranges| ranges.len() > 1)
             && let Some(site) = &projection.route.sites.source
-            && let Some(expanded) = &site.source_range
+            && let Some(expanded) = site.source_range
         {
-            evidence.source_range = Some(expanded.clone());
+            evidence.source_range = Some(expanded);
         }
     }
 }
@@ -237,17 +229,16 @@ pub(super) fn collect_marker_claims(
             else {
                 continue;
             };
-            let origin = *origin;
             let Some(site) = marker_trace_site(handled.site(), handled.node()) else {
                 continue;
             };
             uses.extend(
-                effect_groups(artifact, graph, concrete, effect, origin)
+                effect_groups(artifact, graph, concrete, *effect, origin)
                     .into_iter()
                     .map(|group| MarkerUse {
-                        annotation: *annotation,
+                        annotation,
                         group: MarkerEffectGroup {
-                            effect: effect.clone(),
+                            effect: *effect,
                             source: group,
                         },
                         witness: MarkerWitness::Concrete { origin, site },
@@ -259,7 +250,7 @@ pub(super) fn collect_marker_claims(
             let groups = obligation_effect_groups(
                 graph,
                 concrete,
-                effect,
+                *effect,
                 source_invocation,
                 usage.source_calls(),
             );
@@ -272,10 +263,10 @@ pub(super) fn collect_marker_claims(
             uses.extend(groups.into_iter().map(|source| MarkerUse {
                 annotation: usage.annotation(),
                 group: MarkerEffectGroup {
-                    effect: effect.clone(),
+                    effect: *effect,
                     source,
                 },
-                witness: witness.clone(),
+                witness,
             }));
         }
     }
@@ -356,23 +347,23 @@ fn marker_projection(
     };
     let site = route.sites.source.as_deref();
     let description = site
-        .and_then(|site| site.target_path.clone())
+        .and_then(|site| site.target_path)
         .unwrap_or_else(|| display_path(artifact, function));
     let evidence = MarkerEffectSite {
-        effect: effect.clone(),
+        effect,
         operation,
-        source_range: origin_range.or_else(|| site.and_then(|site| site.source_range.clone())),
-        description,
+        source_range: origin_range.or_else(|| site.and_then(|site| site.source_range)),
+        description: description.to_string(),
         callee_contract: contract.map(|contract| {
             let target = site
                 .and_then(|site| site.target)
                 .unwrap_or(contract.owner());
             InterpretedCallee {
                 function: Some(target),
-                path: display_path(artifact, target),
+                path: display_path(artifact, target).to_string(),
             }
         }),
-        contract_source_range: contract.and_then(|contract| contract.source_range().cloned()),
+        contract_source_range: contract.and_then(FunctionContractAnnotation::source_range),
     };
     Some(MarkerProjection {
         evidence,
@@ -578,7 +569,7 @@ fn effect_groups(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     concrete: &ConcreteEffect<'_>,
-    effect_key: &EffectKey,
+    effect_key: EffectKey,
     origin: ConcreteSource,
 ) -> Vec<SourceEffectGroup> {
     match origin {
@@ -590,7 +581,7 @@ fn effect_groups(
                     source
                         .invocation_effects
                         .iter()
-                        .find(|fact| &fact.effect == effect_key)
+                        .find(|fact| fact.effect == effect_key)
                         .map(|fact| fact.effect_group)
                 })
                 .map_or_else(
@@ -623,7 +614,7 @@ fn effect_groups(
 fn obligation_effect_groups(
     graph: &InvocationGraph,
     concrete: &ConcreteEffect<'_>,
-    effect_key: &EffectKey,
+    effect_key: EffectKey,
     invocation: crate::trace::InvocationId,
     calls: impl IntoIterator<Item = crate::artifact::CallId>,
 ) -> Vec<SourceEffectGroup> {
@@ -637,7 +628,7 @@ fn obligation_effect_groups(
             }
             edge.invocation_effects
                 .iter()
-                .find(|fact| &fact.effect == effect_key)
+                .find(|fact| fact.effect == effect_key)
                 .map_or(invocation_group(graph, invocation, edge.id), |fact| {
                     SourceEffectGroup::Operation(
                         StableFunctionId::generic(owner.def_path_hash),
@@ -656,7 +647,7 @@ fn standalone_operation_group(
     let Some((body, fact)) = effect_fact(artifact, owner, effect) else {
         return SourceEffectGroup::StandaloneOperation(owner, effect);
     };
-    let Some(range) = &fact.source_range else {
+    let Some(range) = fact.source_range else {
         return SourceEffectGroup::StandaloneOperation(owner, effect);
     };
     // Raw effect IDs are local to each body and may shift between instances.
@@ -673,10 +664,8 @@ fn standalone_operation_group(
         .count();
     SourceEffectGroup::SourceOperation {
         definition: owner.def_path_hash,
-        file: range.file.clone(),
-        start: range.byte_start,
-        end: range.byte_end,
-        kind: fact.kind.clone(),
+        range,
+        kind: fact.kind,
         ordinal,
     }
 }
@@ -709,7 +698,7 @@ fn set_concrete_source(
     artifact: &ArtifactFacts,
     graph: &InvocationGraph,
     concrete: &ConcreteEffect<'_>,
-    effect_key: &EffectKey,
+    effect_key: EffectKey,
     origin: ConcreteSource,
     sites: &mut InterpretedSites,
 ) -> Option<(Option<SourceRangeFact>, Option<EffectKind>)> {
@@ -720,14 +709,14 @@ fn set_concrete_source(
             let operation = source
                 .invocation_effects
                 .iter()
-                .find(|fact| &fact.effect == effect_key)
-                .map(|fact| fact.kind.clone());
-            Some((source.source_range.clone(), operation))
+                .find(|fact| fact.effect == effect_key)
+                .map(|fact| fact.kind);
+            Some((source.source_range, operation))
         }
         ConcreteSource::Effect { owner, effect } => {
             let (body, fact) = effect_fact(artifact, owner, effect)?;
             set_effect_source(body, fact, sites);
-            Some((fact.source_range.clone(), Some(fact.kind.clone())))
+            Some((fact.source_range, Some(fact.kind)))
         }
     }
 }
@@ -748,6 +737,6 @@ fn set_invocation_source(
     if let Some((step, target)) = sites.source.as_mut().zip(source.target.function_target()) {
         let step = std::sync::Arc::make_mut(step);
         step.target = Some(target.function);
-        step.target_path = Some(target.display_path.clone());
+        step.target_path = Some(target.display_path);
     }
 }

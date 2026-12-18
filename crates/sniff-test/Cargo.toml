@@ -12,6 +12,7 @@ sniff-test-effects = { path = "../sniff-test-effects" }
 sniff-test-diagnostics = { path = "../sniff-test-diagnostics" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+itertools.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

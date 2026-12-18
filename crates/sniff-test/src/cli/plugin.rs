@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser as _;
+use itertools::Itertools;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface;
 use rustc_middle::ty::TyCtxt;
@@ -337,7 +338,6 @@ fn encode_rustflags(user_flags: Vec<String>, tool_flags: &[String]) -> String {
     user_flags
         .into_iter()
         .chain(tool_flags.iter().cloned())
-        .collect::<Vec<_>>()
         .join("\u{1f}")
 }
 

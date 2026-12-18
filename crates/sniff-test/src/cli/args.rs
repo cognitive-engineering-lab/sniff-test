@@ -2,6 +2,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, ValueEnum};
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::default_cache_dir;
@@ -85,11 +86,7 @@ fn parse_effect(value: &str) -> Result<EffectKey, String> {
     }
     Err(format!(
         "unknown effect `{value}`; available effects: {}",
-        available
-            .iter()
-            .map(EffectKey::as_str)
-            .collect::<Vec<_>>()
-            .join(", ")
+        available.into_iter().join(", ")
     ))
 }
 
@@ -362,16 +359,16 @@ mod tests {
         ] {
             let cli = FrontendCli::try_parse_from(argv).expect("effect selection should parse");
             let args = cli.into_sniff_test_args();
-            assert_eq!(args.effects.selects(&EffectKey::new("panic")), tracks_panic);
+            assert_eq!(args.effects.selects(EffectKey::new("panic")), tracks_panic);
             assert_eq!(
-                args.effects.selects(&EffectKey::new("safety")),
+                args.effects.selects(EffectKey::new("safety")),
                 tracks_safety
             );
             assert_eq!(
-                args.effects.selects(&EffectKey::new("allocation")),
+                args.effects.selects(EffectKey::new("allocation")),
                 tracks_allocation
             );
-            assert_eq!(args.effects.selects(&EffectKey::new("file")), tracks_file);
+            assert_eq!(args.effects.selects(EffectKey::new("file")), tracks_file);
         }
     }
 
@@ -456,8 +453,8 @@ mod tests {
         let (rustc_args, args) = cli.into_parts(String::from("sniff-test-driver"));
 
         assert_eq!(args.message_format, MessageFormat::Json);
-        assert!(!args.effects.selects(&EffectKey::new("panic")));
-        assert!(args.effects.selects(&EffectKey::new("safety")));
+        assert!(!args.effects.selects(EffectKey::new("panic")));
+        assert!(args.effects.selects(EffectKey::new("safety")));
         assert_eq!(args.direct_scope, CrateOutputScope::Dependency);
         assert_eq!(rustc_args, ["sniff-test-driver", "--crate-name", "demo"]);
     }

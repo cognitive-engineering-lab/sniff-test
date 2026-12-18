@@ -7,10 +7,12 @@
 //! the shared engine.
 
 use crate::error::AnalysisError;
+use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::sync::Arc;
 
+use internment::Intern;
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxHashMap, FxHasher};
 use rustc_data_structures::stable_hasher::StableHasher;
@@ -90,7 +92,7 @@ pub fn trace_selected_workspace(
     cli_effects: &BTreeSet<EffectKey>,
     item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
-    usable_span: impl Fn(&crate::artifact::SourceRangeFact) -> bool,
+    usable_span: impl Fn(crate::artifact::SourceRangeFact) -> bool,
 ) -> Result<TracedWorkspace, AnalysisError> {
     let source_filter = EffectSourceFilter::from_config(&config.analysis);
     let source_context = SourceFilterContext {
@@ -145,11 +147,11 @@ pub fn trace_selected_workspace(
         &all_metadata,
     );
 
-    let selected_for = |root: &InterpretationRoot, key: &EffectKey| {
-        cli_effects.contains(key)
+    let selected_for = |root: &InterpretationRoot, key: EffectKey| {
+        cli_effects.contains(&key)
             || item_effects
                 .get(&root.path)
-                .is_some_and(|items| items.contains(key))
+                .is_some_and(|items| items.contains(&key))
     };
     let mut graph = InvocationGraph::from_function_lookup_roots(
         artifact,
@@ -199,7 +201,7 @@ pub fn trace_selected_workspace(
                 domain,
                 Some((&source_filter, &source_context)),
             )?;
-            Ok((domain.key().clone(), (domain, boundaries, concrete)))
+            Ok((domain.key(), (domain, boundaries, concrete)))
         })
         .collect::<Result<BTreeMap<_, _>, AnalysisError>>()?;
     let obligations = ObligationTracker::probe_with_filter(
@@ -208,12 +210,12 @@ pub fn trace_selected_workspace(
         config.analysis.effect_doc_matching,
         effect_inputs
             .iter()
-            .map(|(key, (_, policy, _))| (key.clone(), policy)),
+            .map(|(key, (_, policy, _))| (*key, policy)),
         Some((&source_filter, &source_context)),
     );
 
     let mut sites = SiteRenderer::default();
-    let effect_routes = |effect: &EffectKey| {
+    let effect_routes = |effect: EffectKey| {
         let aliases = roots
             .iter()
             .zip(&root_aliases)
@@ -226,13 +228,13 @@ pub fn trace_selected_workspace(
         .iter()
         .map(|(effect, (domain, boundaries, concrete))| {
             let tracked = TrackedEffect::new(concrete, &obligations, boundaries);
-            let routes = effect_routes(effect);
-            let trace = crate::trace::trace_effect(&graph, &tracked, effect, &routes);
+            let routes = effect_routes(*effect);
+            let trace = crate::trace::trace_effect(&graph, &tracked, *effect, &routes);
             let active_nodes = ActiveRootNodeIndex::new(&trace, graph.function_count());
             let undocumented_calls =
-                justified_undocumented_calls(&graph, &annotations, effect, concrete, &trace);
+                justified_undocumented_calls(&graph, &annotations, *effect, concrete, &trace);
             (
-                effect.clone(),
+                *effect,
                 EffectAnalysis {
                     domain: *domain,
                     tracked,
@@ -246,28 +248,28 @@ pub fn trace_selected_workspace(
     let marker_claims = collect_marker_claims(artifact, &graph, &annotations, &analyses);
     let mut explanations = analyses
         .iter()
-        .map(|(effect, analysis)| (effect.clone(), ExplainRecordBuilder::new(&analysis.trace)))
+        .map(|(effect, analysis)| (*effect, ExplainRecordBuilder::new(&analysis.trace)))
         .collect::<BTreeMap<_, _>>();
     let roots = roots
         .iter()
         .cloned()
         .zip(&root_aliases)
         .map(|(root, root_functions)| {
-            let selected = |effect: &EffectKey| selected_for(&root, effect);
+            let selected = |effect: EffectKey| selected_for(&root, effect);
             // Coverage findings follow effect registration order. Trace findings
             // below follow effect key order.
             let selected_analyses: Vec<_> = effects
                 .iter()
                 .map(|effect| effect.key())
-                .filter(|effect| selected(effect))
-                .map(|effect| &analyses[effect])
+                .filter(|effect| selected(*effect))
+                .map(|effect| &analyses[&effect])
                 .collect();
             let mut findings = Vec::new();
             let mut traced = BTreeMap::<EffectKey, Vec<(TraceId, TraceNodeId)>>::new();
             for root_function in root_functions.iter().copied() {
                 let mut obligation_findings = Vec::new();
                 for (effect, analysis) in &analyses {
-                    if !selected(effect) {
+                    if !selected(*effect) {
                         continue;
                     }
                     let projected = active_node_findings(
@@ -282,10 +284,7 @@ pub fn trace_selected_workspace(
                         dependencies,
                         &mut sites,
                     );
-                    traced
-                        .entry(effect.clone())
-                        .or_default()
-                        .extend(projected.traced);
+                    traced.entry(*effect).or_default().extend(projected.traced);
                     findings.extend(projected.concrete);
                     obligation_findings.extend(projected.obligations);
                     findings.extend(justified_undocumented_invocation_findings(
@@ -375,7 +374,7 @@ pub fn trace_selected_workspace(
                         &mut sites,
                     );
                     (
-                        effect.clone(),
+                        effect,
                         DomainCompleteness {
                             complete: reasons.is_empty(),
                             reasons,
@@ -603,7 +602,8 @@ impl Hash for SourceFindingFingerprint<'_> {
         let finding = self.0;
         finding.effect.hash(state);
         finding.kind.hash(state);
-        finding.function_path.hash(state);
+        // Intern hashes by address, but trace IDs must survive process boundaries.
+        finding.function_path.as_str().hash(state);
         finding
             .callee
             .as_ref()
@@ -707,25 +707,23 @@ fn compose_workspace_artifact(
         for definition in &dependency.facts.definitions {
             definitions
                 .entry(definition.definition)
-                .or_insert_with(|| definition.clone());
+                .or_insert(*definition);
         }
         for body in &dependency.facts.functions {
             insert_context_body(&mut functions, body);
         }
         for source in &dependency.facts.source_files {
-            sources
-                .entry(source.id.clone())
-                .or_insert_with(|| source.clone());
+            sources.entry(source.id).or_insert_with(|| source.clone());
         }
     }
     for definition in &local.definitions {
-        definitions.insert(definition.definition, definition.clone());
+        definitions.insert(definition.definition, *definition);
     }
     for body in &local.functions {
         insert_context_body(&mut functions, body);
     }
     for source in &local.source_files {
-        sources.insert(source.id.clone(), source.clone());
+        sources.insert(source.id, source.clone());
     }
     ArtifactFacts::with_definitions(
         functions.into_values().collect(),
@@ -808,9 +806,7 @@ fn obligation_marker_evidence(
     Some(
         source_calls
             .into_iter()
-            .map(|call| {
-                raw_call_marker_evidence(artifact, graph, invocation, call, kind.clone(), probing)
-            })
+            .map(|call| raw_call_marker_evidence(artifact, graph, invocation, call, kind, probing))
             .reduce(merge_marker_evidence)
             .unwrap_or_else(unavailable_marker_evidence),
     )
@@ -972,34 +968,34 @@ fn concrete_node_finding(
     marker_probing: AnnotationProbingFact,
     renderer: &mut SiteRenderer,
 ) -> Option<InterpretedFinding> {
-    let effect_key = &metadata.key;
+    let effect_key = metadata.key;
     let trace_node = trace.node(node)?;
-    let TrackedOrigin::Concrete(origin) = *trace_node.origin() else {
+    let TrackedOrigin::Concrete(origin) = trace_node.origin() else {
         return None;
     };
     let mut sites = renderer.project(artifact, graph, trace_node.sites);
     match origin {
         ConcreteSource::Effect { owner, effect } => {
             let (body, fact) = effect_fact(artifact, owner, effect)?;
-            if &fact.effect != effect_key {
+            if fact.effect != effect_key {
                 return None;
             }
             set_effect_source(body, fact, &mut sites);
             Some(InterpretedFinding {
                 effect: metadata.clone(),
                 kind: InterpretedFindingKind::Operation {
-                    operation: fact.kind.clone(),
+                    operation: fact.kind,
                 },
                 function: owner,
-                function_path: body.display_path.clone(),
+                function_path: body.display_path,
                 callee: None,
-                source_range: fact.source_range.clone(),
+                source_range: fact.source_range,
                 contract_source_range: None,
                 marker_evidence: Some(effect_marker_evidence(
                     artifact,
                     owner,
                     effect,
-                    AnnotationFactKind::new(effect_key.clone(), AnnotationRole::Justification),
+                    AnnotationFactKind::new(effect_key, AnnotationRole::Justification),
                     marker_probing,
                 )),
                 sites,
@@ -1017,8 +1013,8 @@ fn concrete_node_finding(
             let invocation_effect = edge
                 .invocation_effects
                 .iter()
-                .find(|fact| &fact.effect == effect_key)?;
-            let operation = invocation_effect.kind.clone();
+                .find(|fact| fact.effect == effect_key)?;
+            let operation = invocation_effect.kind;
             let missing_required_documentation = invocation_effect.requires_documented_obligation
                 && edge.target.function_target().is_some();
             let owner = graph.stable_function(graph.invocation(invocation).caller());
@@ -1033,7 +1029,7 @@ fn concrete_node_finding(
                 effect: metadata.clone(),
                 kind: InterpretedFindingKind::Invocation { operation },
                 function: owner,
-                function_path: body.display_path.clone(),
+                function_path: body.display_path,
                 callee: edge
                     .target
                     .function_target()
@@ -1046,14 +1042,14 @@ fn concrete_node_finding(
                             path: String::from("opaque function pointer"),
                         })
                     }),
-                source_range: edge.source_range.clone(),
+                source_range: edge.source_range,
                 contract_source_range: None,
                 marker_evidence: Some(raw_call_marker_evidence(
                     artifact,
                     graph,
                     invocation,
                     edge.id,
-                    AnnotationFactKind::new(effect_key.clone(), AnnotationRole::Justification),
+                    AnnotationFactKind::new(effect_key, AnnotationRole::Justification),
                     marker_probing,
                 )),
                 sites,
@@ -1075,7 +1071,7 @@ struct JustifiedUndocumentedCall<'a> {
 fn justified_undocumented_calls<'a>(
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
-    effect: &EffectKey,
+    effect: EffectKey,
     concrete: &'a crate::effects::concrete::ConcreteEffect<'_>,
     trace: &EffectTrace,
 ) -> Vec<JustifiedUndocumentedCall<'a>> {
@@ -1089,12 +1085,12 @@ fn justified_undocumented_calls<'a>(
         else {
             continue;
         };
-        let Some(source) = *sources.entry(*invocation).or_insert_with(|| {
-            let source = concrete.invocation_source(*invocation)?;
+        let Some(source) = *sources.entry(invocation).or_insert_with(|| {
+            let source = concrete.invocation_source(invocation)?;
             let fact = source
                 .invocation_effects
                 .iter()
-                .find(|fact| &fact.effect == effect)?;
+                .find(|fact| fact.effect == effect)?;
             (fact.requires_documented_obligation
                 && source.target.function_target().is_some()
                 && !invocation_source_has_contract(graph, annotations, source, effect))
@@ -1109,7 +1105,7 @@ fn justified_undocumented_calls<'a>(
             _ => None,
         };
         candidates.push(JustifiedUndocumentedCall {
-            invocation: *invocation,
+            invocation,
             source,
             justification_owner,
         });
@@ -1206,12 +1202,12 @@ fn undocumented_invocation_finding(
     Some(InterpretedFinding {
         effect: metadata.clone(),
         kind: InterpretedFindingKind::UndocumentedInvocation {
-            operation: invocation_effect.kind.clone(),
+            operation: invocation_effect.kind,
         },
         function: owner,
-        function_path: body.display_path.clone(),
+        function_path: body.display_path,
         callee: edge.target.function_target().map(interpreted_callee),
-        source_range: edge.source_range.clone(),
+        source_range: edge.source_range,
         contract_source_range: None,
         marker_evidence: None,
         sites,
@@ -1271,30 +1267,27 @@ fn unresolved_call_target_findings(
             if base_routes.is_empty() {
                 return Vec::new();
             }
-            let mut seen_surfaces = BTreeSet::new();
             site.iter()
                 .filter(|invocation| !policy.is_ignored_invocation(invocation.id()))
                 .map(Invocation::edge)
                 .filter_map(|edge| unresolved_source_reason(edge).map(|reason| (edge, reason)))
                 .filter_map(|(edge, reason)| {
                     if reason == UnresolvedCallTargetReason::UnavailableBody
-                        || unresolved_source_is_covered(edge, annotations, &metadata.key, policy)
+                        || unresolved_source_is_covered(edge, annotations, metadata.key, policy)
                     {
                         return None;
                     }
-                    let site = unresolved_call_site(partially_resolved, reason)?;
-                    let surface = invocation_surface(edge);
-                    let opaque_description = surface.is_none().then(|| match &edge.target {
-                        CallTargetFact::OpaqueBoundary { description, .. } => description.clone(),
-                        CallTargetFact::Function(_) => String::new(),
-                    });
-                    seen_surfaces
-                        .insert((
-                            site,
-                            surface.map(|target| target.function),
-                            opaque_description,
-                        ))
-                        .then_some((edge, site))
+                    Some((edge, unresolved_call_site(partially_resolved, reason)?))
+                })
+                .unique_by(|&(edge, site)| {
+                    let target = invocation_surface(edge).map(|surface| surface.function);
+                    let description = match &edge.target {
+                        CallTargetFact::OpaqueBoundary { description, .. } if target.is_none() => {
+                            Some(description.as_str())
+                        }
+                        _ => None,
+                    };
+                    (site, target, description)
                 })
                 .flat_map(|(edge, site)| {
                     base_routes
@@ -1308,9 +1301,9 @@ fn unresolved_call_target_findings(
                         effect: metadata.clone(),
                         kind: InterpretedFindingKind::UnresolvedCallTarget { site },
                         function: owner,
-                        function_path: body.display_path.clone(),
+                        function_path: body.display_path,
                         callee: invocation_surface(edge).map(interpreted_callee),
-                        source_range: edge.source_range.clone(),
+                        source_range: edge.source_range,
                         contract_source_range: None,
                         marker_evidence: None,
                         sites,
@@ -1353,7 +1346,7 @@ fn unresolved_source_reason(
 fn unresolved_source_is_covered(
     edge: &crate::artifact::CallFact,
     annotations: &AnnotationIndex,
-    effect: &EffectKey,
+    effect: EffectKey,
     policy: &EffectBoundaries,
 ) -> bool {
     let Some(declaration) = invocation_surface(edge) else {
@@ -1440,7 +1433,7 @@ fn obligation_node_findings<C>(
             let mut attributed_source = Arc::clone(&provider.source);
             let site = Arc::make_mut(&mut attributed_source);
             site.target = source.target;
-            site.target_path.clone_from(&source.target_path);
+            site.target_path = source.target_path;
             site.kind = InterpretedSiteKind::CallbackSupplier;
             *source = attributed_source;
         } else {
@@ -1452,7 +1445,7 @@ fn obligation_node_findings<C>(
         graph,
         Some(evidence_site),
         [graph.invocation(evidence_site).edge().id],
-        AnnotationFactKind::new(metadata.key.clone(), AnnotationRole::Justification),
+        AnnotationFactKind::new(metadata.key, AnnotationRole::Justification),
         marker_probing,
     );
     Some(obligation_site_findings(
@@ -1488,23 +1481,12 @@ fn obligation_site_findings(
     let target_path = sites
         .source
         .as_ref()
-        .and_then(|step| step.target_path.clone())
-        .or_else(|| {
-            function_presentation(artifact, annotation.owner())
-                .map(|presentation| presentation.path.to_owned())
-        })
-        .unwrap_or_else(|| format!("{:?}", annotation.owner()));
-    let (function, function_path, source_range) =
-        sites
-            .source
-            .as_ref()
-            .map_or((root.function, root.path.clone(), None), |step| {
-                (
-                    step.caller,
-                    step.caller_path.clone(),
-                    step.source_range.clone(),
-                )
-            });
+        .and_then(|step| step.target_path)
+        .unwrap_or_else(|| contract_owner_path(artifact, annotation.owner()));
+    let (function, function_path, source_range) = sites.source.as_ref().map_or_else(
+        || (root.function, Intern::from_ref(&root.path), None),
+        |step| (step.caller, step.caller_path, step.source_range),
+    );
     let finding = InterpretedFinding {
         effect: metadata.clone(),
         kind: InterpretedFindingKind::DocumentedObligation,
@@ -1512,10 +1494,10 @@ fn obligation_site_findings(
         function_path,
         callee: Some(InterpretedCallee {
             function: Some(target_function),
-            path: target_path,
+            path: target_path.to_string(),
         }),
         source_range,
-        contract_source_range: annotation.source_range().cloned(),
+        contract_source_range: annotation.source_range(),
         marker_evidence,
         sites,
         missing_requirements,
@@ -1543,11 +1525,8 @@ fn obligation_site_findings(
         .map(|(normalized_name, requirements)| InterpretedFinding {
             kind: InterpretedFindingKind::AmbiguousRequirement { normalized_name },
             function: annotation.owner(),
-            function_path: function_presentation(artifact, annotation.owner()).map_or_else(
-                || format!("{:?}", annotation.owner()),
-                |presentation| presentation.path.to_owned(),
-            ),
-            source_range: annotation.source_range().cloned(),
+            function_path: contract_owner_path(artifact, annotation.owner()),
+            source_range: annotation.source_range(),
             marker_evidence: None,
             missing_requirements: Vec::new(),
             requirements,
@@ -1556,18 +1535,9 @@ fn obligation_site_findings(
         .collect()
 }
 
-struct FunctionPresentation<'artifact> {
-    path: &'artifact str,
-}
-
-fn function_presentation(
-    artifact: &ArtifactFacts,
-    function: StableFunctionId,
-) -> Option<FunctionPresentation<'_>> {
+fn contract_owner_path(artifact: &ArtifactFacts, function: StableFunctionId) -> Intern<String> {
     if let Some(body) = artifact.function_body(function) {
-        return Some(FunctionPresentation {
-            path: &body.display_path,
-        });
+        return body.display_path;
     }
     artifact
         .functions
@@ -1585,16 +1555,17 @@ fn function_presentation(
                 }))
         })
         .find(|target| target.function.def_path_hash == function.def_path_hash)
-        .map(|target| FunctionPresentation {
-            path: &target.display_path,
-        })
+        .map_or_else(
+            || Intern::new(format!("{function:?}")),
+            |target| target.display_path,
+        )
 }
 
 fn invocation_source_has_contract(
     graph: &InvocationGraph,
     annotations: &AnnotationIndex,
     edge: &CallFact,
-    effect: &EffectKey,
+    effect: EffectKey,
 ) -> bool {
     if let CallTargetFact::Function(target) = &edge.target
         && edge.kind != crate::artifact::CallKindFact::DropInPlace
@@ -1732,12 +1703,12 @@ fn missing_body_reasons(
             set_call_source(artifact, body.function, call, &mut route.sites);
             let candidate = MissingBodyBoundary {
                 function: target.function,
-                path: target.display_path.clone(),
+                path: target.display_path.to_string(),
                 source_range: route
                     .sites
                     .source
                     .as_ref()
-                    .and_then(|site| site.source_range.clone()),
+                    .and_then(|site| site.source_range),
                 sites: route.sites,
                 distance: route.distance + call.macro_expansions.len() + 1,
             };
@@ -1828,8 +1799,7 @@ impl SiteRenderer {
         InterpretedSites {
             justification: sites
                 .justification
-                .and_then(|site| graph.local_marker_range(site))
-                .cloned(),
+                .and_then(|site| graph.local_marker_range(site)),
             sink: sites.sink.and_then(|site| {
                 self.render(artifact, graph, site)
                     .map(|site| Arc::clone(&site.sink))
@@ -1862,25 +1832,19 @@ fn render_call_site(
     let macro_path = edge
         .macro_expansions
         .last()
-        .map(|frame| format!("macro {}", frame.display_path));
+        .map(|frame| Intern::new(format!("macro {}", frame.display_path)));
     let source = Arc::new(InterpretedSite {
         caller,
-        caller_path: macro_path.unwrap_or_else(|| caller_path.clone()),
+        caller_path: macro_path.unwrap_or(caller_path),
         call: edge.id,
         kind: InterpretedSiteKind::Reachability(edge.kind),
         source_range: if edge.macro_expansions.is_empty() {
-            edge.source_range.clone()
+            edge.source_range
         } else {
-            edge.expanded_range
-                .clone()
-                .or_else(|| edge.source_range.clone())
+            edge.expanded_range.or(edge.source_range)
         },
         target: edge.target.function_target().map(|target| target.function),
-        target_path: edge
-            .target
-            .function_target()
-            .map(|target| target.display_path.clone())
-            .or_else(|| Some(boundary_description(edge))),
+        target_path: Some(boundary_description(edge)),
     });
     let sink = edge.macro_expansions.first().map_or_else(
         || Arc::clone(&source),
@@ -1890,10 +1854,7 @@ fn render_call_site(
                 caller_path,
                 edge.id,
                 &frame.display_path,
-                frame
-                    .source_range
-                    .clone()
-                    .or_else(|| edge.source_range.clone()),
+                frame.source_range.or(edge.source_range),
             )
         },
     );
@@ -1906,7 +1867,7 @@ fn render_call_site(
 
 fn macro_site(
     caller: StableFunctionId,
-    caller_path: String,
+    caller_path: Intern<String>,
     call: crate::artifact::CallId,
     macro_path: &str,
     source_range: Option<crate::artifact::SourceRangeFact>,
@@ -1918,7 +1879,7 @@ fn macro_site(
         kind: InterpretedSiteKind::Reachability(crate::artifact::CallKindFact::MacroExpansion),
         source_range,
         target: None,
-        target_path: Some(format!("macro {macro_path}")),
+        target_path: Some(Intern::new(format!("macro {macro_path}"))),
     })
 }
 
@@ -1926,18 +1887,17 @@ fn set_effect_source(body: &FunctionFact, fact: &EffectFact, sites: &mut Interpr
     let call = crate::artifact::CallId::new(fact.id.index());
     let source = Arc::new(InterpretedSite {
         caller: body.function,
-        caller_path: fact.macro_expansions.last().map_or_else(
-            || body.display_path.clone(),
-            |frame| format!("macro {}", frame.display_path),
-        ),
+        caller_path: fact
+            .macro_expansions
+            .last()
+            .map_or(body.display_path, |frame| {
+                Intern::new(format!("macro {}", frame.display_path))
+            }),
         call,
         kind: InterpretedSiteKind::EffectOperation,
-        source_range: fact
-            .expanded_range
-            .clone()
-            .or_else(|| fact.source_range.clone()),
+        source_range: fact.expanded_range.or(fact.source_range),
         target: None,
-        target_path: Some(fact.kind.as_str().replace('-', " ")),
+        target_path: Some(Intern::new(fact.kind.as_str().replace('-', " "))),
     });
     sites.sink.get_or_insert_with(|| {
         fact.macro_expansions.first().map_or_else(
@@ -1945,13 +1905,10 @@ fn set_effect_source(body: &FunctionFact, fact: &EffectFact, sites: &mut Interpr
             |frame| {
                 macro_site(
                     body.function,
-                    body.display_path.clone(),
+                    body.display_path,
                     call,
                     &frame.display_path,
-                    frame
-                        .source_range
-                        .clone()
-                        .or_else(|| fact.source_range.clone()),
+                    frame.source_range.or(fact.source_range),
                 )
             },
         )
@@ -1959,10 +1916,11 @@ fn set_effect_source(body: &FunctionFact, fact: &EffectFact, sites: &mut Interpr
     sites.source = Some(source);
 }
 
-fn display_path(artifact: &ArtifactFacts, function: StableFunctionId) -> String {
-    artifact
-        .function_body(function)
-        .map_or_else(|| format!("{function:?}"), |body| body.display_path.clone())
+fn display_path(artifact: &ArtifactFacts, function: StableFunctionId) -> Intern<String> {
+    artifact.function_body(function).map_or_else(
+        || Intern::new(format!("{function:?}")),
+        |body| body.display_path,
+    )
 }
 
 fn effect_fact(
@@ -1975,15 +1933,15 @@ fn effect_fact(
     Some((body, fact))
 }
 
-fn boundary_description(edge: &crate::artifact::CallFact) -> String {
+fn boundary_description(edge: &crate::artifact::CallFact) -> Intern<String> {
     if edge.indirect_kind == Some(crate::artifact::IndirectCallKindFact::FunctionPointer)
         && edge.target.function_target().is_none()
     {
-        String::from("indirect call through a function pointer")
+        Intern::from_ref("indirect call through a function pointer")
     } else {
         match &edge.target {
-            CallTargetFact::OpaqueBoundary { description, .. } => description.clone(),
-            CallTargetFact::Function(target) => target.display_path.clone(),
+            CallTargetFact::OpaqueBoundary { description, .. } => Intern::from_ref(description),
+            CallTargetFact::Function(target) => target.display_path,
         }
     }
 }
@@ -1991,6 +1949,6 @@ fn boundary_description(edge: &crate::artifact::CallFact) -> String {
 fn interpreted_callee(target: &FunctionTargetFact) -> InterpretedCallee {
     InterpretedCallee {
         function: Some(target.function),
-        path: target.display_path.clone(),
+        path: target.display_path.to_string(),
     }
 }

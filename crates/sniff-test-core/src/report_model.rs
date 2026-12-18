@@ -6,6 +6,7 @@ use crate::artifact::{
 };
 use crate::effects::EffectMetadata;
 use crate::report_roots::ReportRootKind;
+use internment::Intern;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -53,7 +54,7 @@ pub struct InterpretedFinding {
     pub effect: EffectMetadata,
     pub kind: InterpretedFindingKind,
     pub function: FunctionId,
-    pub function_path: String,
+    pub function_path: Intern<String>,
     pub callee: Option<InterpretedCallee>,
     pub source_range: Option<SourceRangeFact>,
     pub contract_source_range: Option<SourceRangeFact>,
@@ -152,15 +153,15 @@ pub struct InterpretedSites {
     pub source: Option<std::sync::Arc<InterpretedSite>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterpretedSite {
     pub caller: FunctionId,
-    pub caller_path: String,
+    pub caller_path: Intern<String>,
     pub call: CallId,
     pub kind: InterpretedSiteKind,
     pub source_range: Option<SourceRangeFact>,
     pub target: Option<FunctionId>,
-    pub target_path: Option<String>,
+    pub target_path: Option<Intern<String>>,
 }
 
 impl InterpretedSite {

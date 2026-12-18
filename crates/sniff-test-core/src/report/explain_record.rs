@@ -224,7 +224,7 @@ impl<'t> ExplainRecordBuilder<'t> {
         let ends = ends
             .iter()
             .filter_map(|&end| {
-                let origin = *self.trace.node(end)?.origin();
+                let origin = self.trace.node(end)?.origin();
                 let node = self.node(end, context);
                 Some(RecordedEnd(node, self.origin(origin, finding, context)))
             })

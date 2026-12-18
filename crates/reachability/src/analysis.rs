@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use itertools::Itertools;
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
 use rustc_middle::ty::{self, GenericArgs, Instance, InstanceKind, TyCtxt, TypeVisitableExt};
 use rustc_span::Span;
@@ -198,11 +199,10 @@ impl<'tcx> ReachabilityIndex<'tcx> {
         R: IntoInstance<'tcx>,
         H: ReachabilityHooks<'tcx>,
     {
-        let mut seen_roots = HashSet::new();
         let roots = roots
             .into_iter()
             .map(|root| root.into_instance(self.tcx))
-            .filter(|root| seen_roots.insert(*root))
+            .unique()
             .collect::<Vec<_>>();
         if roots.is_empty() {
             return None;

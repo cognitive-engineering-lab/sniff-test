@@ -37,9 +37,9 @@ pub fn verify_cached_marker_sources(
     for range in ir.functions.iter().flat_map(|body| {
         body.markers
             .iter()
-            .filter_map(|marker| marker.source_range.as_ref().or(body.source_range.as_ref()))
+            .filter_map(|marker| marker.source_range.or(body.source_range))
     }) {
-        if !checked.insert(range.file.clone()) {
+        if !checked.insert(range.file) {
             continue;
         }
         let source = ir
@@ -63,7 +63,7 @@ pub fn verify_cached_marker_sources(
 fn cached_source_span_in(
     source_map: &SourceMap,
     source: &SourceFileFact,
-    range: &SourceRangeFact,
+    range: SourceRangeFact,
 ) -> Result<Span, CachedSourceError> {
     CachedSourceMap::new(source_map).span(source, range)
 }
@@ -89,7 +89,7 @@ impl<'map> CachedSourceMap<'map> {
     pub fn span(
         &self,
         source: &SourceFileFact,
-        range: &SourceRangeFact,
+        range: SourceRangeFact,
     ) -> Result<Span, CachedSourceError> {
         validate_declared_range(source, range)?;
         let start_pos = self.verified_start(source)?;
@@ -132,13 +132,13 @@ impl<'map> CachedSourceMap<'map> {
                         .borrow_mut()
                         .as_mut()
                         .expect("source index is initialized")
-                        .insert(source.id.clone(), file);
+                        .insert(source.id, file);
                     Ok(start_pos)
                 }),
         };
         self.verified_starts
             .borrow_mut()
-            .insert(source.id.clone(), result.clone());
+            .insert(source.id, result.clone());
         result
     }
 }
@@ -162,7 +162,7 @@ fn verified_source_start(
 fn cached_source_span_from_start(
     source_map: &SourceMap,
     source: &SourceFileFact,
-    range: &SourceRangeFact,
+    range: SourceRangeFact,
     start_pos: BytePos,
 ) -> Result<Span, CachedSourceError> {
     let start =
@@ -200,7 +200,7 @@ fn cached_source_span_from_start(
 
 fn validate_declared_range(
     source: &SourceFileFact,
-    range: &SourceRangeFact,
+    range: SourceRangeFact,
 ) -> Result<(), CachedSourceError> {
     if range.file != source.id {
         return Err(CachedSourceError::RangeSourceMismatch {
@@ -452,7 +452,7 @@ mod tests {
 
     fn range(source: &SourceFileFact, start: u64, end: u64) -> SourceRangeFact {
         SourceRangeFact {
-            file: source.id.clone(),
+            file: source.id,
             byte_start: start,
             byte_end: end,
         }
@@ -471,7 +471,7 @@ mod tests {
             let active = SourceMap::new(FilePathMapping::empty());
 
             let span =
-                cached_source_span_in(&active, &source, &range(&source, 3, 9)).expect("valid span");
+                cached_source_span_in(&active, &source, range(&source, 3, 9)).expect("valid span");
 
             assert_eq!(active.span_to_snippet(span).expect("snippet"), "cached");
         });
@@ -486,7 +486,7 @@ mod tests {
             fs::write(&path, "fn new() {}\n").expect("change cached source");
             let active = SourceMap::new(FilePathMapping::empty());
 
-            let error = cached_source_span_in(&active, &source, &range(&source, 3, 6))
+            let error = cached_source_span_in(&active, &source, range(&source, 3, 6))
                 .expect_err("changed source must not produce a span");
 
             assert!(matches!(
@@ -526,7 +526,7 @@ mod tests {
             };
             let active = SourceMap::new(FilePathMapping::empty());
 
-            let error = cached_source_span_in(&active, &source, &range(&source, 0, 1))
+            let error = cached_source_span_in(&active, &source, range(&source, 0, 1))
                 .expect_err("missing source must not produce a span");
 
             assert!(matches!(
@@ -571,7 +571,7 @@ mod tests {
             let end = start + 'β'.len_utf8() as u64;
             let active = SourceMap::new(FilePathMapping::empty());
 
-            let span = cached_source_span_in(&active, &source, &range(&source, start, end))
+            let span = cached_source_span_in(&active, &source, range(&source, start, end))
                 .expect("normalized UTF-8 span");
             let loaded = active.lookup_source_file(span.lo());
 

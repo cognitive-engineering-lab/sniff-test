@@ -157,7 +157,7 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
         }
 
         for effect in &body.effects {
-            if effect.effect != *domain.key() {
+            if effect.effect != domain.key() {
                 continue;
             }
             for projected_owner in projected_owners(artifact, graph, body.function, owner, effect) {
@@ -174,7 +174,7 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
             if !call
                 .invocation_effects
                 .iter()
-                .any(|source| source.effect == *domain.key())
+                .any(|source| source.effect == domain.key())
             {
                 continue;
             }
@@ -183,7 +183,7 @@ pub fn probe_concrete_effect_with_filter<'annotations>(
             }
         }
     }
-    Ok(seeds.finish(annotations, domain.key().clone()))
+    Ok(seeds.finish(annotations, domain.key()))
 }
 
 #[cfg(test)]
@@ -314,7 +314,7 @@ impl<'annotations> ConcreteEffect<'annotations> {
             };
             tracker.apply_comments(
                 state,
-                self.annotations.comments_at_target(&target, &self.effect),
+                self.annotations.comments_at_target(&target, self.effect),
             );
         }
         state.termination()

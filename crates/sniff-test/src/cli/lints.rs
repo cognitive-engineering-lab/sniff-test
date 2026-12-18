@@ -8,11 +8,12 @@ use rustc_hir::def_id::LocalDefId;
 use rustc_lint_defs::LintExpectationId;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::lint::{Level, Lint};
+use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::config::LintLevel;
 use sniff_test_core::namespace::canonical_namespace;
 
 pub(super) struct RegisteredEffectLint {
-    pub effect: String,
+    pub effect: EffectKey,
     pub attribute_name: String,
     pub lint: &'static Lint,
 }
@@ -39,7 +40,7 @@ pub(super) fn registered_effect_lints() -> &'static [RegisteredEffectLint] {
                     ..Lint::default_fields_for_macro()
                 }));
                 RegisteredEffectLint {
-                    effect: effect.as_str().to_owned(),
+                    effect,
                     attribute_name,
                     lint,
                 }
@@ -50,13 +51,13 @@ pub(super) fn registered_effect_lints() -> &'static [RegisteredEffectLint] {
 
 pub(super) struct ItemLintSelection {
     pub roots: Vec<LocalDefId>,
-    pub levels: BTreeMap<(String, String), LintLevel>,
+    pub levels: BTreeMap<(String, EffectKey), LintLevel>,
     pub expectations: Vec<ItemExpectation>,
 }
 
 pub(super) struct ItemExpectation {
     pub root: String,
-    pub effect: String,
+    pub effect: EffectKey,
     pub id: LintExpectationId,
 }
 
@@ -101,7 +102,7 @@ pub(super) fn collect_item_lints(tcx: TyCtxt<'_>) -> ItemLintSelection {
                         .iter()
                         .find(|entry| entry.attribute_name == segments[1].ident.name.as_str())
                     {
-                        selected.insert(effect_lint.effect.as_str());
+                        selected.insert(effect_lint.effect);
                     }
                 }
             }
@@ -123,8 +124,8 @@ pub(super) fn collect_item_lints(tcx: TyCtxt<'_>) -> ItemLintSelection {
                 && let Some(id) = lint_level.lint_id
             {
                 selection.expectations.push(ItemExpectation {
-                    root: path.clone(),
-                    effect: effect.to_owned(),
+                    root: path.to_string(),
+                    effect,
                     id,
                 });
             }
@@ -133,9 +134,7 @@ pub(super) fn collect_item_lints(tcx: TyCtxt<'_>) -> ItemLintSelection {
                 Level::Warn | Level::ForceWarn => LintLevel::Warn,
                 Level::Deny | Level::Forbid => LintLevel::Deny,
             };
-            selection
-                .levels
-                .insert((path.clone(), effect.to_owned()), level);
+            selection.levels.insert((path.to_string(), effect), level);
         }
     }
     selection

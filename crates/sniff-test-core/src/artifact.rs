@@ -1,7 +1,9 @@
 //! Direct, versioned, policy-neutral facts persisted for cross-crate tracing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash, Hasher};
 
+use internment::Intern;
 use serde::{Deserialize, Serialize};
 
 pub use crate::namespace::{StableDefPathHash, StableInstanceHash};
@@ -110,7 +112,7 @@ impl ArtifactFacts {
                 return defining.marker_evidence_state(kind, target, probing);
             }
             let (matched, evidence) =
-                projected_marker_evidence(selected, defining, &kind, target, probing);
+                projected_marker_evidence(selected, defining, kind, target, probing);
             if matched {
                 return evidence;
             }
@@ -152,10 +154,10 @@ impl DefinitionNamespaceIndex {
             .map_or(&[], Vec::as_slice)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&StableDefPathHash, &[String])> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = (StableDefPathHash, &[String])> + '_ {
         self.candidates
             .iter()
-            .map(|(definition, candidates)| (definition, candidates.as_slice()))
+            .map(|(definition, candidates)| (*definition, candidates.as_slice()))
     }
 }
 
@@ -184,7 +186,7 @@ fn extend_definition_namespace_candidates(
 fn projected_marker_evidence(
     selected: &FunctionFact,
     defining: &FunctionFact,
-    kind: &AnnotationFactKind,
+    kind: AnnotationFactKind,
     target: AnnotationTargetFact,
     probing: AnnotationProbingFact,
 ) -> (bool, Option<MarkerEvidenceState>) {
@@ -226,14 +228,14 @@ fn projected_marker_evidence(
 
 fn aggregate_marker_evidence(
     body: &FunctionFact,
-    kind: &AnnotationFactKind,
+    kind: AnnotationFactKind,
     targets: impl Iterator<Item = AnnotationTargetFact>,
     probing: AnnotationProbingFact,
 ) -> (bool, Option<MarkerEvidenceState>) {
     let mut matched = false;
     let mut aggregate: Option<MarkerEvidenceState> = None;
     for target in targets {
-        if let Some(evidence) = body.marker_evidence_state(kind.clone(), target, probing) {
+        if let Some(evidence) = body.marker_evidence_state(kind, target, probing) {
             matched = true;
             aggregate = Some(match aggregate {
                 Some(prior) => prior.merge(evidence),
@@ -330,7 +332,7 @@ pub struct FunctionFact {
     /// A callable adapter whose effect attribution follows its instantiation context.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_fn_ptr_shim: bool,
-    pub display_path: String,
+    pub display_path: Intern<String>,
     pub attributes: FunctionAttributesFact,
     /// Trait/interface declaration whose contract is the fallback for this
     /// implementation when the implementation has none in a domain.
@@ -348,10 +350,6 @@ pub struct FunctionFact {
 }
 
 impl FunctionFact {
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "fact keys are owned values throughout artifact lookup"
-    )]
     #[must_use]
     pub fn marker_evidence_state(
         &self,
@@ -359,7 +357,7 @@ impl FunctionFact {
         target: AnnotationTargetFact,
         probing: AnnotationProbingFact,
     ) -> Option<MarkerEvidenceState> {
-        if !self.has_marker_probe_key(&kind, target) {
+        if !self.has_marker_probe_key(kind, target) {
             return None;
         }
         if self.markers.iter().any(|marker| {
@@ -379,11 +377,7 @@ impl FunctionFact {
         }
     }
 
-    fn has_marker_probe_key(
-        &self,
-        kind: &AnnotationFactKind,
-        target: AnnotationTargetFact,
-    ) -> bool {
+    fn has_marker_probe_key(&self, kind: AnnotationFactKind, target: AnnotationTargetFact) -> bool {
         if kind.role != AnnotationRole::Justification {
             return false;
         }
@@ -435,20 +429,44 @@ pub struct FunctionAttributesFact {
     pub namespace_candidates: Vec<String>,
 }
 
-/// Stable source-file identity and integrity metadata.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct SourceFileId(String);
+// Keep process-lifetime interning to identifiers repeated across many facts.
+macro_rules! interned_identifier {
+    ($(#[$meta:meta])* $name:ident) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(Intern<String>);
 
-impl SourceFileId {
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
-    }
+        impl $name {
+            #[must_use]
+            pub fn new(value: impl AsRef<str>) -> Self {
+                Self(Intern::from_ref(value.as_ref()))
+            }
 
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
+            #[must_use]
+            pub fn as_str(self) -> &'static str {
+                self.0.as_ref()
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+
+        // Trace IDs must hash the text, not Intern's process-local address.
+        impl Hash for $name {
+            fn hash<H: Hasher>(&self, state: &mut H) {
+                self.as_str().hash(state);
+            }
+        }
+    };
+}
+
+interned_identifier! {
+    /// Stable source-file identity shared by source ranges.
+    SourceFileId
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -464,7 +482,7 @@ pub struct SourceFileFact {
     pub byte_len: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct SourceRangeFact {
     pub file: SourceFileId,
@@ -474,11 +492,11 @@ pub struct SourceRangeFact {
 
 /// Extraction-time definition location independent of source availability at
 /// report time.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct DefinitionSourceFact {
     pub definition: StableDefPathHash,
-    pub display_path: String,
+    pub display_path: Intern<String>,
     pub source_range: SourceRangeFact,
     /// One-based physical source line containing the definition start.
     pub start_line: u32,
@@ -609,11 +627,11 @@ pub struct InvocationEffectFact {
 }
 
 /// One macro definition and source invocation on the path to a semantic fact.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct MacroExpansionFact {
     pub macro_def: StableDefPathHash,
-    pub display_path: String,
+    pub display_path: Intern<String>,
     pub source_range: Option<SourceRangeFact>,
 }
 
@@ -691,7 +709,7 @@ impl CallTargetFact {
 #[serde(rename_all = "kebab-case")]
 pub struct FunctionTargetFact {
     pub function: FunctionId,
-    pub display_path: String,
+    pub display_path: Intern<String>,
     pub attributes: FunctionAttributesFact,
     pub contracts: FunctionContractsFact,
 }
@@ -704,10 +722,10 @@ pub struct FunctionContractsFact {
 
 impl FunctionContractsFact {
     #[must_use]
-    pub fn get(&self, effect: &EffectKey) -> Option<&ContractFact> {
+    pub fn get(&self, effect: EffectKey) -> Option<&ContractFact> {
         self.effects
             .iter()
-            .find(|candidate| &candidate.effect == effect)
+            .find(|candidate| candidate.effect == effect)
             .map(|candidate| &candidate.contract)
     }
 }
@@ -760,38 +778,14 @@ pub struct EffectFact {
     pub kind: EffectKind,
 }
 
-/// Owned effect name persisted across compiler processes and crates.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct EffectKey(String);
-
-impl EffectKey {
-    #[must_use]
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
+interned_identifier! {
+    /// Stable name of a registered effect across compiler processes and crates.
+    EffectKey
 }
 
-/// Stable name of one operation kind within an effect domain.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct EffectKind(String);
-
-impl EffectKind {
-    #[must_use]
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
+interned_identifier! {
+    /// Stable name of one operation kind within an effect domain.
+    EffectKind
 }
 
 /// One source marker and the fact it was associated with.
@@ -813,7 +807,7 @@ pub struct AnnotationFact {
     pub requirements: Vec<ContractRequirementFact>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct AnnotationFactKind {
     pub effect: EffectKey,
@@ -923,4 +917,28 @@ pub fn is_portable_source_path(path: &str) -> bool {
         && path
             .split('/')
             .all(|segment| !segment.is_empty() && !matches!(segment, "." | ".."))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+
+    use super::{EffectKey, EffectKind, SourceFileId};
+
+    #[test]
+    fn interned_identifiers_preserve_artifact_text_and_trace_hashes() {
+        let ids = (
+            EffectKey::new("panic"),
+            EffectKind::new("bounds-check"),
+            SourceFileId::new("source-1"),
+        );
+        let text = ("panic", "bounds-check", "source-1");
+        let json = serde_json::to_string(&text).unwrap();
+        assert_eq!(serde_json::to_string(&ids).unwrap(), json);
+        let decoded: (EffectKey, EffectKind, SourceFileId) = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, ids);
+        assert!(std::ptr::eq(decoded.0.as_str(), ids.0.as_str()));
+        let hasher = BuildHasherDefault::<DefaultHasher>::default();
+        assert_eq!(hasher.hash_one(ids), hasher.hash_one(text));
+    }
 }

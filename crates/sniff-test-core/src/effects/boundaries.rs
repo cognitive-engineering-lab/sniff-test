@@ -35,7 +35,7 @@ impl EffectBoundaries {
                 .best_candidates_match(candidates)
                 .is_some();
             if ignored {
-                ignored_definitions.insert(*definition);
+                ignored_definitions.insert(definition);
             }
             if ignored
                 || config
@@ -43,7 +43,7 @@ impl EffectBoundaries {
                     .best_candidates_match(candidates)
                     .is_some()
             {
-                trusted_definitions.insert(*definition);
+                trusted_definitions.insert(definition);
                 if candidates
                     .iter()
                     .any(|path| !path.contains("::") && config.trusts_path(path))
