@@ -200,6 +200,20 @@ impl ContractDocOverrides {
         })
     }
 
+    pub(crate) fn into_entries(
+        self,
+    ) -> (
+        Vec<(String, String)>,
+        BTreeMap<SourceContractSelector, String>,
+    ) {
+        let entries = self
+            .entries
+            .into_iter()
+            .map(|entry| (entry.pattern, entry.markdown))
+            .collect();
+        (entries, self.source_entries)
+    }
+
     #[must_use]
     pub fn source_entries(
         &self,

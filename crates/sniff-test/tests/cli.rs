@@ -2667,7 +2667,17 @@ fn source_justification_overrides_reuse_dependency_statement_anchors() {
     fs::write(root.join("override.toml"), "[overrides]\n").unwrap();
     assert_eq!(override_chain_findings(&root, &binary, &cache).len(), 3);
     assert_eq!(fs::read(&cached).unwrap(), original);
-    fs::write(root.join("override.toml"), configured).unwrap();
+    fs::write(root.join("override.toml"), &configured).unwrap();
+    assert_eq!(override_chain_findings(&root, &binary, &cache), expected);
+    assert_eq!(fs::read(&cached).unwrap(), original);
+    fs::write(
+        root.join("sniff-test.toml"),
+        format!(
+            "[panic.lints]\ninvocation = 'warn'\n{}",
+            configured.replacen("[overrides.", "[contracts.overrides.", 1)
+        ),
+    )
+    .unwrap();
     assert_eq!(override_chain_findings(&root, &binary, &cache), expected);
     assert_eq!(fs::read(&cached).unwrap(), original);
 }

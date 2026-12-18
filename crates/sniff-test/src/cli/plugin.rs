@@ -564,6 +564,119 @@ mod tests {
     }
 
     #[test]
+    fn inline_overrides_support_namespaces_and_source_locations() {
+        let config = SniffTestConfig::from_overrides_str(
+            r#"
+                [contracts.overrides]
+                "dep::**" = """
+                    # Panics
+
+                    - valid: input must be valid.
+                """
+                "other::empty" = ""
+
+                [contracts.overrides.crates.dep."1.2.3"]
+                "src/lib.rs:10:12" = "PANIC: checked"
+            "#,
+            sniff_test_effects::registered_effect_configs(),
+        )
+        .unwrap();
+        let overrides = &config.contracts.overrides;
+        assert_eq!(
+            overrides.markdown_for_candidates(&["dep::run".into()]),
+            Some("# Panics\n\n- valid: input must be valid.")
+        );
+        assert_eq!(
+            overrides.markdown_for_candidates(&["other::empty".into()]),
+            Some("")
+        );
+        let (selector, text) = overrides.source_entries().next().unwrap();
+        assert_eq!(selector.path(), "src/lib.rs");
+        assert_eq!((selector.start_line(), selector.end_line()), (10, 12));
+        assert_eq!(text, "PANIC: checked");
+    }
+
+    #[test]
+    fn inline_overrides_merge_with_files_and_reject_duplicate_locations() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = dir.path().join("sniff-test.toml");
+        let file = dir.path().join("extra.toml");
+        std::fs::write(
+            &manifest,
+            r#"
+            [contracts]
+            override-files = ["extra.toml"]
+            [contracts.overrides]
+            "dep::**" = "inline"
+            [contracts.overrides.crates.dep."1.2.3"]
+            "src/lib.rs:1:2" = "first"
+        "#,
+        )
+        .unwrap();
+        std::fs::write(
+            &file,
+            r#"
+            [overrides]
+            "dep::**" = "external"
+            "dep::specific" = "specific"
+            [overrides.crates.dep."1.2.3"]
+            "src/lib.rs:3:4" = "second"
+        "#,
+        )
+        .unwrap();
+        let load = || {
+            SniffTestConfig::load(
+                Some(&manifest),
+                sniff_test_effects::registered_effect_configs(),
+            )
+        };
+        let config = load().unwrap();
+        let overrides = &config.contracts.overrides;
+        assert_eq!(
+            overrides.markdown_for_candidates(&["dep::run".into()]),
+            Some("inline")
+        );
+        assert_eq!(
+            overrides.markdown_for_candidates(&["dep::specific".into()]),
+            Some("specific")
+        );
+        assert_eq!(overrides.source_entries().len(), 2);
+        assert_eq!(
+            config.contracts.resolved_override_files(),
+            std::slice::from_ref(&file)
+        );
+
+        std::fs::write(
+            &file,
+            r#"
+            [overrides.crates.dep."1.2.3"]
+            "src/lib.rs:1:2" = "duplicate"
+        "#,
+        )
+        .unwrap();
+        assert!(
+            matches!(load(), Err(sniff_test_core::config::ConfigError::OverrideSource {
+            path, source: sniff_test_core::config::ContractSourceOverrideError::DuplicateSelector(_)
+        }) if path == file)
+        );
+    }
+
+    #[test]
+    fn invalid_inline_overrides_identify_the_manifest_section() {
+        for input in [
+            "[contracts.overrides]\n'bad::[' = 'invalid glob'",
+            "[contracts.overrides.crates.dep.'1.2.3']\n'src/lib.rs:0:1' = 'invalid line'",
+        ] {
+            let error = SniffTestConfig::from_overrides_str(
+                input,
+                sniff_test_effects::registered_effect_configs(),
+            )
+            .unwrap_err();
+            assert!(error.message().contains("contracts.overrides"), "{error}");
+        }
+    }
+
+    #[test]
     fn policy_changes_preserve_dependency_rustflags() {
         let dir = tempfile::tempdir().expect("tempdir should be created");
         let manifest = dir.path().join("sniff-test.toml");

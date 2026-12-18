@@ -252,8 +252,10 @@ impl ContractsConfig {
     }
 
     fn load_overrides(&mut self, base_dir: &Path) -> Result<(), ConfigError> {
-        let mut entries = Vec::new();
-        let mut source_entries = BTreeMap::new();
+        if self.override_files.is_empty() {
+            return Ok(());
+        }
+        let (mut entries, mut source_entries) = std::mem::take(&mut self.overrides).into_entries();
         let mut resolved_files = Vec::new();
         for path in &self.override_files {
             let path = if path.is_absolute() {
@@ -276,57 +278,22 @@ impl ContractsConfig {
                 })?;
             let file_entries = override_file
                 .overrides
-                .namespaces
-                .into_iter()
-                .map(|(pattern, markdown)| (pattern, normalize_override_markdown(&markdown)))
-                .collect::<Vec<_>>();
-            ContractDocOverrides::new(file_entries.clone()).map_err(|source| {
-                ConfigError::OverrideGlob {
+                .resolve(&mut source_entries)
+                .map_err(|source| ConfigError::OverrideSource {
                     path: path.clone(),
                     source,
-                }
+                })?;
+            PathPatterns::new(
+                file_entries
+                    .iter()
+                    .map(|(pattern, _)| pattern.clone())
+                    .collect(),
+            )
+            .map_err(|source| ConfigError::OverrideGlob {
+                path: path.clone(),
+                source,
             })?;
             entries.extend(file_entries);
-            for (crate_name, versions) in override_file.overrides.crates {
-                SourceContractSelector::validate_crate_name(&crate_name).map_err(|source| {
-                    ConfigError::OverrideSource {
-                        path: path.clone(),
-                        source: ContractSourceOverrideError::InvalidSelector(source),
-                    }
-                })?;
-                for (version, locations) in versions {
-                    SourceContractSelector::validate_version(&version).map_err(|source| {
-                        ConfigError::OverrideSource {
-                            path: path.clone(),
-                            source: ContractSourceOverrideError::InvalidSelector(source),
-                        }
-                    })?;
-                    for (location, markdown) in locations {
-                        let selector = SourceContractSelector::parse(
-                            crate_name.clone(),
-                            version.clone(),
-                            &location,
-                        )
-                        .map_err(|source| ConfigError::OverrideSource {
-                            path: path.clone(),
-                            source: ContractSourceOverrideError::InvalidSelector(source),
-                        })?;
-                        match source_entries.entry(selector) {
-                            Entry::Vacant(entry) => {
-                                entry.insert(normalize_override_markdown(&markdown));
-                            }
-                            Entry::Occupied(entry) => {
-                                return Err(ConfigError::OverrideSource {
-                                    path: path.clone(),
-                                    source: ContractSourceOverrideError::DuplicateSelector(
-                                        entry.key().clone(),
-                                    ),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
             resolved_files.push(path);
         }
 
@@ -351,7 +318,43 @@ struct ContractDocOverrideEntries {
     namespaces: BTreeMap<String, String>,
 }
 
+impl ContractDocOverrideEntries {
+    fn resolve(
+        self,
+        sources: &mut BTreeMap<SourceContractSelector, String>,
+    ) -> Result<Vec<(String, String)>, ContractSourceOverrideError> {
+        use ContractSourceOverrideError::*;
+
+        for (crate_name, versions) in self.crates {
+            SourceContractSelector::validate_crate_name(&crate_name).map_err(InvalidSelector)?;
+            for (version, locations) in versions {
+                SourceContractSelector::validate_version(&version).map_err(InvalidSelector)?;
+                for (location, markdown) in locations {
+                    let selector = SourceContractSelector::parse(&crate_name, &version, &location)
+                        .map_err(InvalidSelector)?;
+                    match sources.entry(selector) {
+                        Entry::Vacant(entry) => {
+                            entry.insert(normalize_override_markdown(&markdown));
+                        }
+                        Entry::Occupied(entry) => {
+                            return Err(DuplicateSelector(entry.key().clone()));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(self
+            .namespaces
+            .into_iter()
+            .map(|(pattern, markdown)| (pattern, normalize_override_markdown(&markdown)))
+            .collect())
+    }
+}
+
 fn normalize_override_markdown(markdown: &str) -> String {
+    if markdown.is_empty() {
+        return String::new();
+    }
     let lines = markdown.lines().collect::<Vec<_>>();
     let first_nonblank = lines
         .iter()
@@ -673,6 +676,7 @@ impl RawAnalysisConfig {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 struct RawContractsConfig {
     override_files: Option<ListLayer<PathBuf>>,
+    overrides: Option<ContractDocOverrideEntries>,
 }
 
 impl RawContractsConfig {
@@ -680,6 +684,14 @@ impl RawContractsConfig {
         if let Some(layer) = self.override_files {
             config.override_files =
                 layer.resolve(Some(&config.override_files), "contracts.override-files")?;
+        }
+        if let Some(overrides) = self.overrides {
+            let mut sources = BTreeMap::new();
+            let entries = overrides
+                .resolve(&mut sources)
+                .map_err(|error| format!("in contracts.overrides: {error}"))?;
+            config.overrides = ContractDocOverrides::with_source_entries(entries, sources)
+                .map_err(|error| format!("in contracts.overrides: {error}"))?;
         }
         Ok(())
     }
