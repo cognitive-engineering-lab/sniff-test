@@ -600,9 +600,15 @@ fn erased_origin<'tcx>(
                 source,
                 _,
             ) => {
+                // Erasing a concrete function item or closure selects that
+                // callable here. Behavior captured by a closure keeps its own
+                // boundary inside the closure body.
                 let ty = source.ty(&body.local_decls, tcx);
-                return matches!(callable_inner(ty).kind(), TyKind::FnDef(..))
-                    .then_some(CallableOrigin::Local);
+                return matches!(
+                    callable_inner(ty).kind(),
+                    TyKind::FnDef(..) | TyKind::Closure(..)
+                )
+                .then_some(CallableOrigin::Local);
             }
             _ => return None,
         };

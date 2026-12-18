@@ -245,6 +245,31 @@ note: `documented` has documented `# Panics` obligation
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `supplied_boxed` can have panic effect, add a `# Panics` section
 
+warning: [TRACE-ID] function `supplied_closure` may have panic effect
+   --> src/lib.rs:245:1
+    |
+245 | pub fn supplied_closure() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+246 |     let callback: &dyn Fn(u8) = &|x| documented_with(x);
+247 |     invoke_u8(callback);
+    |     ------------------- this may have panic effect
+    |
+note: `supplied_closure` reaches `documented_with` here
+   --> src/lib.rs:246:38
+    |
+246 |     let callback: &dyn Fn(u8) = &|x| documented_with(x);
+    |                                      ^^^^^^^^^^^^^^^^^^
+note: `documented_with` has documented `# Panics` obligation
+   --> src/lib.rs:236:5
+    |
+236 |   /// # Panics
+    |  _____^
+237 | | /// This callback deliberately panics.
+238 | | fn documented_with<T>(_: T) { panic!("documented argument callback"); }
+    | |___________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `supplied_closure` can have panic effect, add a `# Panics` section
+
 warning: [TRACE-ID] function `supplied_erased` may have panic effect
    --> src/lib.rs:173:1
     |
@@ -285,5 +310,32 @@ note: `documented` has documented `# Panics` obligation
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `supplied_ref_boxed` can have panic effect, add a `# Panics` section
 
+warning: [TRACE-ID] function `wrapped_supplier` may have panic effect
+   --> src/lib.rs:282:1
+    |
+282 | pub fn wrapped_supplier() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+283 |     wrap_forwarded(&documented_with::<i16>);
+    |     --------------------------------------- this may have panic effect
+    |
+note: this invokes `documented_with` through a callback whose supplier could not be identified
+   --> src/lib.rs:277:37
+    |
+277 |     let wrapped: &dyn Fn(i8) = &|x| callback(x.into());
+    |                                     ^^^^^^^^^^^^^^^^^^
+note: `documented_with` has documented `# Panics` obligation
+   --> src/lib.rs:236:5
+    |
+236 |   /// # Panics
+    |  _____^
+237 | | /// This callback deliberately panics.
+238 | | fn documented_with<T>(_: T) { panic!("documented argument callback"); }
+    | |___________________________^
+help: document this function's obligations with `/// # Panics` here
+   --> src/lib.rs:282:1
+    |
+282 | pub fn wrapped_supplier() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `higher-order-tunneling` (lib) generated 15 warnings
+warning: `higher-order-tunneling` (lib) generated 17 warnings

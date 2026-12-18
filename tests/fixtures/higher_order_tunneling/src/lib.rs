@@ -229,3 +229,56 @@ pub fn justified_ref_boxed() {
     // PANIC: The chosen callback panic is accepted here.
     invoke_by_value(&callback);
 }
+
+// Locally erased closures. Each case uses its own `dyn Fn` signature, so every
+// dispatch has exactly one candidate.
+
+/// # Panics
+/// This callback deliberately panics.
+fn documented_with<T>(_: T) { panic!("documented argument callback"); }
+
+fn invoke_u8(callback: &dyn Fn(u8)) {
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback(0);
+}
+
+pub fn supplied_closure() {
+    let callback: &dyn Fn(u8) = &|x| documented_with(x);
+    invoke_u8(callback);
+}
+
+fn invoke_u16(callback: &dyn Fn(u16)) {
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback(0);
+}
+
+pub fn justified_closure() {
+    let callback: &dyn Fn(u16) = &|x| documented_with(x);
+    // PANIC: The chosen closure panic is accepted here.
+    invoke_u16(callback);
+}
+
+fn invoke_u32(callback: Box<dyn Fn(u32)>) {
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback(0);
+}
+
+pub fn justified_boxed_closure() {
+    // PANIC: The chosen closure panic is accepted here.
+    invoke_u32(Box::new(|x| documented_with(x)));
+}
+
+fn invoke_i8(callback: &dyn Fn(i8)) {
+    // PANIC: The consumer cannot justify the supplied callback.
+    callback(0);
+}
+
+fn wrap_forwarded(callback: &dyn Fn(i16)) {
+    let wrapped: &dyn Fn(i8) = &|x| callback(x.into());
+    // PANIC: Wrapping selects the closure, not the callback it captures.
+    invoke_i8(wrapped);
+}
+
+pub fn wrapped_supplier() {
+    wrap_forwarded(&documented_with::<i16>);
+}
