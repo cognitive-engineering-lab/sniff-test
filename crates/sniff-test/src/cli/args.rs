@@ -53,7 +53,7 @@ impl CommonCliArgs {
     fn into_sniff_test_args(self) -> SniffTestArgs {
         let explicit_effects = self.effects.clone();
         let effects = if self.effects.is_empty() {
-            EffectSelection::only([EffectKey::new("panic"), EffectKey::new("safety")])
+            EffectSelection::only([EffectKey::new("panic")])
         } else {
             EffectSelection::from_keys(self.effects)
         };
@@ -327,7 +327,7 @@ mod tests {
     #[test]
     fn frontend_selects_one_or_multiple_effects() {
         for (argv, tracks_panic, tracks_safety, tracks_allocation, tracks_file) in [
-            (&["cargo-sniff-test"][..], true, true, false, false),
+            (&["cargo-sniff-test"][..], true, false, false, false),
             (
                 &["cargo-sniff-test", "-e", "safety"][..],
                 false,
