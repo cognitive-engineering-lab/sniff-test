@@ -404,3 +404,17 @@ pub fn justified_generic_boxed() {
     // PANIC: The supplied callback panic is accepted here.
     forward_generic_boxed(documented_with::<isize>);
 }
+
+// Both suppliers share the same dispatch target and folded Box::call adapter.
+pub fn trusted_boxed_supplier() {
+    trusted_callbacks::select();
+}
+
+pub fn trusted_boxed_forwarder() {
+    trusted_callbacks::forward(trusted_callbacks::documented);
+}
+
+pub fn justified_trusted_boxed_forwarder() {
+    // PANIC: The supplier accepts the callback panic for true.
+    trusted_callbacks::forward(trusted_callbacks::documented);
+}

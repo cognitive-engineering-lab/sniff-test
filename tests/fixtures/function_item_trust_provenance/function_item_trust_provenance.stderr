@@ -1,3 +1,60 @@
+error: [TRACE-ID] function `application_selects_borrowed` may have panic effect
+  --> src/lib.rs:20:1
+   |
+20 | pub fn application_selects_borrowed() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     function_item_trust_dep::invoke_borrowed(panic_transform);
+   |     --------------------------------------------------------- this may have panic effect (`application_selects_borrowed` supplies `panic_transform` as a callback here)
+   |
+note: `panic_transform` has documented `# Panics` obligation
+  --> [FIXTURE]/trusted/src/lib.rs:5:5
+   |
+ 5 |   /// # Panics
+   |  _____^
+ 6 | | /// Always panics.
+ 7 | | pub fn panic_transform() {
+   | |________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `application_selects_borrowed` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `application_selects_boxed` may have panic effect
+  --> src/lib.rs:16:1
+   |
+16 | pub fn application_selects_boxed() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+17 |     function_item_trust_dep::invoke_boxed(panic_transform);
+   |     ------------------------------------------------------ this may have panic effect (`application_selects_boxed` supplies `panic_transform` as a callback here)
+   |
+note: `panic_transform` has documented `# Panics` obligation
+  --> [FIXTURE]/trusted/src/lib.rs:5:5
+   |
+ 5 |   /// # Panics
+   |  _____^
+ 6 | | /// Always panics.
+ 7 | | pub fn panic_transform() {
+   | |________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `application_selects_boxed` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `application_selects_through_forwarder` may have panic effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn application_selects_through_forwarder() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+25 |     function_item_trust_dep::forward_boxed(panic_transform);
+   |     ------------------------------------------------------- this may have panic effect (`application_selects_through_forwarder` supplies `panic_transform` as a callback here)
+   |
+note: `panic_transform` has documented `# Panics` obligation
+  --> [FIXTURE]/trusted/src/lib.rs:5:5
+   |
+ 5 |   /// # Panics
+   |  _____^
+ 6 | | /// Always panics.
+ 7 | | pub fn panic_transform() {
+   | |________________________^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `application_selects_through_forwarder` can have panic effect, add a `# Panics` section
+
 error: [TRACE-ID] function `direct_function_item_from_untrusted_consumer` may have panic effect
  --> src/lib.rs:3:1
   |
@@ -18,4 +75,4 @@ note: `panic_transform` has documented `# Panics` obligation
   = help: if `direct_function_item_from_untrusted_consumer` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-error: could not compile `function-item-trust-app` (lib) due to 1 previous error
+error: could not compile `function-item-trust-app` (lib) due to 4 previous errors

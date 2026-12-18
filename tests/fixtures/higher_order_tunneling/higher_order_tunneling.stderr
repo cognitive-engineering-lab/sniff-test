@@ -402,6 +402,25 @@ note: `documented` has documented `# Panics` obligation
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `supplied_ref_boxed` can have panic effect, add a `# Panics` section
 
+warning: [TRACE-ID] function `trusted_boxed_forwarder` may have panic effect
+   --> src/lib.rs:413:1
+    |
+413 | pub fn trusted_boxed_forwarder() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+414 |     trusted_callbacks::forward(trusted_callbacks::documented);
+    |     --------------------------------------------------------- this may have panic effect (`trusted_boxed_forwarder` supplies `documented` as a callback here)
+    |
+note: `documented` has documented `# Panics` obligation
+   --> trusted_callbacks/src/lib.rs:1:5
+    |
+  1 |   /// # Panics
+    |  _____^
+  2 | | /// Panics when the flag is true.
+  3 | | pub fn documented(flag: bool) {
+    | |_____________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `trusted_boxed_forwarder` can have panic effect, add a `# Panics` section
+
 warning: [TRACE-ID] function `wrapped_supplier` may have panic effect
    --> src/lib.rs:282:1
     |
@@ -422,4 +441,4 @@ note: `documented_with` has documented `# Panics` obligation
     = help: if `wrapped_supplier` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `higher-order-tunneling` (lib) generated 22 warnings
+warning: `higher-order-tunneling` (lib) generated 23 warnings

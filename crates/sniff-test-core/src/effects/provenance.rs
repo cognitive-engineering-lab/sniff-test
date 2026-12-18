@@ -92,7 +92,12 @@ impl EffectProvenance {
         if let Some(CallbackSupplier::Parameter(index)) = &self.supplier {
             self.supplier = binding(index).map(|origin| match origin {
                 CallableOrigin::Forwarded(parameter) => CallbackSupplier::Parameter(parameter),
-                CallableOrigin::Local => CallbackSupplier::Site(invocation),
+                CallableOrigin::Local => {
+                    // The caller selected the callback, even if another crate
+                    // provided the adapter's dispatch context.
+                    self.effective_crate = defining_crate(graph, site.caller());
+                    CallbackSupplier::Site(invocation)
+                }
             });
         }
         if self.pending_callbacks.is_empty() && !site.invokes_callable_parameter() {
