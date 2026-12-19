@@ -1,0 +1,11 @@
+[package]
+name = "shim-attribution-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+shim-attribution-callback = { path = "dep/callback" }
+shim-attribution-runner = { path = "dep/runner" }
+
+[workspace]
+exclude = ["dep"]

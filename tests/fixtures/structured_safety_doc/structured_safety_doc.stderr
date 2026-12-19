@@ -1,0 +1,295 @@
+warning: [TRACE-ID] function `complex_panic_layouts` may have panic effect
+   --> src/lib.rs:61:1
+    |
+ 61 | pub fn complex_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+ 70 |     complex_panic_contract();
+    |     ------------------------ this may have panic effect
+    |
+note: `complex_panic_contract` has documented `# Panics` obligation
+   --> src/lib.rs:171:5
+    |
+171 |   /// # Panics
+    |  _____^
+172 | | ///
+173 | | /// 1. nonzero: the divisor must not be zero.
+174 | | ///    * bounded: the input must be within the supported range.
+175 | | ///      + audited: the call path must have been audited.
+176 | | /// 2) stable: the backing state must not change during the call.
+177 | | fn complex_panic_contract() {}
+    | |___________________________^
+    = note: remaining unsatisfied panic requirement `nonzero: the divisor must not be zero.`
+    = note: remaining unsatisfied panic requirement `bounded: the input must be within the supported range.`
+    = note: remaining unsatisfied panic requirement `audited: the call path must have been audited.`
+    = note: remaining unsatisfied panic requirement `stable: the backing state must not change during the call.`
+    = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+   --> src/lib.rs:61:1
+    |
+ 61 | pub fn complex_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `complex_panic_layouts` may have panic effect
+   --> src/lib.rs:61:1
+    |
+ 61 | pub fn complex_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+ 77 |     complex_panic_contract();
+    |     ------------------------ this may have panic effect
+    |
+note: `complex_panic_contract` has documented `# Panics` obligation
+   --> src/lib.rs:171:5
+    |
+171 |   /// # Panics
+    |  _____^
+172 | | ///
+173 | | /// 1. nonzero: the divisor must not be zero.
+174 | | ///    * bounded: the input must be within the supported range.
+175 | | ///      + audited: the call path must have been audited.
+176 | | /// 2) stable: the backing state must not change during the call.
+177 | | fn complex_panic_contract() {}
+    | |___________________________^
+    = note: remaining unsatisfied panic requirement `stable: the backing state must not change during the call.`
+    = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+   --> src/lib.rs:61:1
+    |
+ 61 | pub fn complex_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `complex_safety_layouts` may have safety effect
+   --> src/lib.rs:40:1
+    |
+ 40 | pub fn complex_safety_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+ 57 |         complex_safety_contract();
+    |         ------------------------- this may have safety effect
+    |
+note: `complex_safety_contract` has documented `# Safety` obligation
+   --> src/lib.rs:149:5
+    |
+149 |   /// # Safety
+    |  _____^
+150 | | ///
+151 | | /// 1. allocation: the caller must own the buffer.
+152 | | ///    - initialized: every byte must be initialized.
+153 | | ///      + aligned: the buffer must satisfy the required alignment.
+154 | | /// 2. lifetime: the buffer must remain live for the duration of the call.
+155 | | unsafe fn complex_safety_contract() {}
+    | |___________________________________^
+    = note: remaining unsatisfied safety requirement `aligned: the buffer must satisfy the required alignment.`
+    = note: remaining unsatisfied safety requirement `lifetime: the buffer must remain live for the duration of the call.`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:40:1
+    |
+ 40 | pub fn complex_safety_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `foo` may have safety effect
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn foo() {
+    | ^^^^^^^^^^^^ this is a public item
+...
+ 18 |         multi_safety_requirements_with_asterisks_and_ident();
+    |         ---------------------------------------------------- this may have safety effect
+    |
+note: `multi_safety_requirements_with_asterisks_and_ident` has documented `# Safety` obligation
+   --> src/lib.rs:133:5
+    |
+133 |   /// # Safety
+    |  _____^
+134 | | ///     * req_1: content
+135 | | ///     * req_2: content
+136 | | unsafe fn multi_safety_requirements_with_asterisks_and_ident() {
+    | |______________________________________________________________^
+    = note: remaining unsatisfied safety requirement `req_1: content`
+    = note: remaining unsatisfied safety requirement `req_2: content`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn foo() {
+    | ^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `foo` may have safety effect
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn foo() {
+    | ^^^^^^^^^^^^ this is a public item
+...
+ 23 |         multi_safety_requirements_with_no_sub_requirement_name();
+    |         -------------------------------------------------------- this may have safety effect
+    |
+note: `multi_safety_requirements_with_no_sub_requirement_name` has documented `# Safety` obligation
+   --> src/lib.rs:157:5
+    |
+157 |   /// # Safety
+    |  _____^
+158 | | ///
+159 | | /// * requirement
+160 | | /// * requirement
+161 | | unsafe fn multi_safety_requirements_with_no_sub_requirement_name() {}
+    | |__________________________________________________________________^
+    = note: remaining unsatisfied safety requirement `requirement`
+    = note: remaining unsatisfied safety requirement `requirement`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn foo() {
+    | ^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `foo` may have safety effect
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn foo() {
+    | ^^^^^^^^^^^^ this is a public item
+...
+ 36 |         multi_safety_requirements_with_no_sub_requirement_name();
+    |         -------------------------------------------------------- this may have safety effect
+    |
+note: `multi_safety_requirements_with_no_sub_requirement_name` has documented `# Safety` obligation
+   --> src/lib.rs:157:5
+    |
+157 |   /// # Safety
+    |  _____^
+158 | | ///
+159 | | /// * requirement
+160 | | /// * requirement
+161 | | unsafe fn multi_safety_requirements_with_no_sub_requirement_name() {}
+    | |__________________________________________________________________^
+    = note: remaining unsatisfied safety requirement `requirement`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:1:1
+    |
+  1 | pub fn foo() {
+    | ^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `unnamed_panic_layouts` may have panic effect
+   --> src/lib.rs:107:1
+    |
+107 | pub fn unnamed_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+115 |     unnamed_nested_panic_contract();
+    |     ------------------------------- this may have panic effect
+    |
+note: `unnamed_nested_panic_contract` has documented `# Panics` obligation
+   --> src/lib.rs:179:5
+    |
+179 |   /// # Panics
+    |  _____^
+180 | | ///
+181 | | /// * the divisor must not be zero.
+182 | | ///   - the numerator must be within the supported range.
+183 | | /// * the backing state must remain stable.
+184 | | fn unnamed_nested_panic_contract() {}
+    | |__________________________________^
+    = note: remaining unsatisfied panic requirement `the divisor must not be zero.`
+    = note: remaining unsatisfied panic requirement `the numerator must be within the supported range.`
+    = note: remaining unsatisfied panic requirement `the backing state must remain stable.`
+    = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+   --> src/lib.rs:107:1
+    |
+107 | pub fn unnamed_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `unnamed_panic_layouts` may have panic effect
+   --> src/lib.rs:107:1
+    |
+107 | pub fn unnamed_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+122 |     unnamed_nested_panic_contract();
+    |     ------------------------------- this may have panic effect
+    |
+note: `unnamed_nested_panic_contract` has documented `# Panics` obligation
+   --> src/lib.rs:179:5
+    |
+179 |   /// # Panics
+    |  _____^
+180 | | ///
+181 | | /// * the divisor must not be zero.
+182 | | ///   - the numerator must be within the supported range.
+183 | | /// * the backing state must remain stable.
+184 | | fn unnamed_nested_panic_contract() {}
+    | |__________________________________^
+    = note: remaining unsatisfied panic requirement `the numerator must be within the supported range.`
+    = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+   --> src/lib.rs:107:1
+    |
+107 | pub fn unnamed_panic_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `unnamed_safety_layouts` may have safety effect
+   --> src/lib.rs:80:1
+    |
+ 80 | pub fn unnamed_safety_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+103 |         unnamed_nested_safety_contract();
+    |         -------------------------------- this may have safety effect
+    |
+note: `unnamed_nested_safety_contract` has documented `# Safety` obligation
+   --> src/lib.rs:163:5
+    |
+163 |   /// # Safety
+    |  _____^
+164 | | ///
+165 | | /// * the caller must own the allocation.
+166 | | ///   - every byte must be initialized.
+167 | | ///   - the allocation must have the required alignment.
+168 | | /// * the allocation must remain live for the duration of the call.
+169 | | unsafe fn unnamed_nested_safety_contract() {}
+    | |__________________________________________^
+    = note: remaining unsatisfied safety requirement `every byte must be initialized.`
+    = note: remaining unsatisfied safety requirement `the allocation must have the required alignment.`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:80:1
+    |
+ 80 | pub fn unnamed_safety_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: [TRACE-ID] function `unnamed_safety_layouts` may have safety effect
+   --> src/lib.rs:80:1
+    |
+ 80 | pub fn unnamed_safety_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+ 92 |         unnamed_nested_safety_contract();
+    |         -------------------------------- this may have safety effect
+    |
+note: `unnamed_nested_safety_contract` has documented `# Safety` obligation
+   --> src/lib.rs:163:5
+    |
+163 |   /// # Safety
+    |  _____^
+164 | | ///
+165 | | /// * the caller must own the allocation.
+166 | | ///   - every byte must be initialized.
+167 | | ///   - the allocation must have the required alignment.
+168 | | /// * the allocation must remain live for the duration of the call.
+169 | | unsafe fn unnamed_nested_safety_contract() {}
+    | |__________________________________________^
+    = note: remaining unsatisfied safety requirement `the caller must own the allocation.`
+    = note: remaining unsatisfied safety requirement `every byte must be initialized.`
+    = note: remaining unsatisfied safety requirement `the allocation must have the required alignment.`
+    = note: remaining unsatisfied safety requirement `the allocation must remain live for the duration of the call.`
+    = help: [option 1] update the recorded `// SAFETY:` justification to address each remaining `# Safety` requirement
+help: [option 2] document this function's obligations with `/// # Safety` here
+   --> src/lib.rs:80:1
+    |
+ 80 | pub fn unnamed_safety_layouts() {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `ambiguous-markers` (lib) generated 10 warnings

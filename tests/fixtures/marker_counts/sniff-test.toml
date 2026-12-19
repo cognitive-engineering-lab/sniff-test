@@ -1,6 +1,5 @@
 [analysis]
 effect-doc-matching = "exact"
-report-roots = "public"
 
 [panic.lints]
 operation = "deny"

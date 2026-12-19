@@ -1,10 +1,10 @@
 warning: [TRACE-ID] function `boxed_alternatives` may have panic effect
-   --> src/lib.rs:100:1
+   --> src/lib.rs:142:1
     |
-100 | pub fn boxed_alternatives(choose: bool) {
+142 | pub fn boxed_alternatives(choose: bool) {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-106 |     drop(tokio::spawn(future));
+148 |     drop(tokio::spawn(future));
     |          -------------------- this may have panic effect
     |
 note: `poll` has documented `# Panics` obligation
@@ -28,12 +28,12 @@ note: the called implementation of `poll` is here
     = help: if `boxed_alternatives` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_alternatives` may have panic effect
-   --> src/lib.rs:100:1
+   --> src/lib.rs:142:1
     |
-100 | pub fn boxed_alternatives(choose: bool) {
+142 | pub fn boxed_alternatives(choose: bool) {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-106 |     drop(tokio::spawn(future));
+148 |     drop(tokio::spawn(future));
     |          -------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -52,18 +52,18 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `boxed_alternatives` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_forwarded` may have panic effect
-   --> src/lib.rs:89:1
+   --> src/lib.rs:129:1
     |
- 89 | pub fn boxed_forwarded() {
+129 | pub fn boxed_forwarded() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 90 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
- 91 |     submit(f);
+130 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
+131 |     submit(f);
     |     --------- this may have panic effect
     |
 note: `boxed_forwarded` reaches `poll` here
-   --> src/lib.rs:33:65
+   --> src/lib.rs:49:65
     |
- 33 | fn submit<F: Future<Output = ()> + Send + 'static>(f: F) { drop(tokio::spawn(f)); }
+ 49 | fn submit<F: Future<Output = ()> + Send + 'static>(f: F) { drop(tokio::spawn(f)); }
     |                                                                 ^^^^^^^^^^^^^^^
 note: `poll` has documented `# Panics` obligation
    --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/future/future.rs:98:9
@@ -86,18 +86,18 @@ note: the called implementation of `poll` is here
     = help: if `boxed_forwarded` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_forwarded` may have panic effect
-   --> src/lib.rs:89:1
+   --> src/lib.rs:129:1
     |
- 89 | pub fn boxed_forwarded() {
+129 | pub fn boxed_forwarded() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 90 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
- 91 |     submit(f);
+130 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
+131 |     submit(f);
     |     --------- this may have panic effect
     |
 note: `boxed_forwarded` reaches `spawn` here
-   --> src/lib.rs:33:65
+   --> src/lib.rs:49:65
     |
- 33 | fn submit<F: Future<Output = ()> + Send + 'static>(f: F) { drop(tokio::spawn(f)); }
+ 49 | fn submit<F: Future<Output = ()> + Send + 'static>(f: F) { drop(tokio::spawn(f)); }
     |                                                                 ^^^^^^^^^^^^^^^
 note: `spawn` has documented `# Panics` obligation
    --> [CARGO_REGISTRY]/tokio-1.54.1/src/task/spawn.rs:101:9
@@ -115,12 +115,12 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `boxed_forwarded` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_known` may have panic effect
-   --> src/lib.rs:41:1
+   --> src/lib.rs:64:1
     |
- 41 | pub fn boxed_known() {
+ 64 | pub fn boxed_known() {
     | ^^^^^^^^^^^^^^^^^^^^ this is a public item
- 42 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
- 43 |     drop(tokio::spawn(f));
+ 65 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
+ 66 |     drop(tokio::spawn(f));
     |          --------------- this may have panic effect
     |
 note: `poll` has documented `# Panics` obligation
@@ -144,12 +144,12 @@ note: the called implementation of `poll` is here
     = help: if `boxed_known` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_known` may have panic effect
-   --> src/lib.rs:41:1
+   --> src/lib.rs:64:1
     |
- 41 | pub fn boxed_known() {
+ 64 | pub fn boxed_known() {
     | ^^^^^^^^^^^^^^^^^^^^ this is a public item
- 42 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
- 43 |     drop(tokio::spawn(f));
+ 65 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
+ 66 |     drop(tokio::spawn(f));
     |          --------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -168,12 +168,12 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `boxed_known` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_mixed` may have panic effect
-   --> src/lib.rs:46:1
+   --> src/lib.rs:71:1
     |
- 46 | pub fn boxed_mixed(f: Pin<Box<dyn Future<Output = ()> + Send>>, choose: bool) {
+ 71 | pub fn boxed_mixed(f: Pin<Box<dyn Future<Output = ()> + Send>>, choose: bool) {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 47 |     let known: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
- 48 |     drop(tokio::spawn(if choose { f } else { known }));
+ 72 |     let known: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
+ 73 |     drop(tokio::spawn(if choose { f } else { known }));
     |          -------------------------------------------- this may have panic effect
     |
 note: `poll` has documented `# Panics` obligation
@@ -197,12 +197,12 @@ note: the called implementation of `poll` is here
     = help: if `boxed_mixed` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_mixed` may have panic effect
-   --> src/lib.rs:46:1
+   --> src/lib.rs:71:1
     |
- 46 | pub fn boxed_mixed(f: Pin<Box<dyn Future<Output = ()> + Send>>, choose: bool) {
+ 71 | pub fn boxed_mixed(f: Pin<Box<dyn Future<Output = ()> + Send>>, choose: bool) {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 47 |     let known: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
- 48 |     drop(tokio::spawn(if choose { f } else { known }));
+ 72 |     let known: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(payload());
+ 73 |     drop(tokio::spawn(if choose { f } else { known }));
     |          -------------------------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -221,12 +221,12 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `boxed_mixed` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_separate` may have panic effect
-   --> src/lib.rs:84:1
+   --> src/lib.rs:123:1
     |
- 84 | pub fn boxed_separate() {
+123 | pub fn boxed_separate() {
     | ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 85 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(other_payload());
- 86 |     drop(tokio::spawn(f));
+124 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(other_payload());
+125 |     drop(tokio::spawn(f));
     |          --------------- this may have panic effect
     |
 note: `poll` has documented `# Panics` obligation
@@ -250,12 +250,12 @@ note: the called implementation of `poll` is here
     = help: if `boxed_separate` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_separate` may have panic effect
-   --> src/lib.rs:84:1
+   --> src/lib.rs:123:1
     |
- 84 | pub fn boxed_separate() {
+123 | pub fn boxed_separate() {
     | ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 85 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(other_payload());
- 86 |     drop(tokio::spawn(f));
+124 |     let f: Pin<Box<dyn Future<Output = ()> + Send>> = Box::pin(other_payload());
+125 |     drop(tokio::spawn(f));
     |          --------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -274,9 +274,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `boxed_separate` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_unknown` may have panic effect
-   --> src/lib.rs:45:1
+   --> src/lib.rs:69:1
     |
- 45 | pub fn boxed_unknown(f: Pin<Box<dyn Future<Output = ()> + Send>>) { drop(tokio::spawn(f)); }
+ 69 | pub fn boxed_unknown(f: Pin<Box<dyn Future<Output = ()> + Send>>) { drop(tokio::spawn(f)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        --------------- this may have panic effect
     | |
     | this is a public item
@@ -302,9 +302,9 @@ note: the called implementation of `poll` is here
     = help: if `boxed_unknown` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `boxed_unknown` may have panic effect
-   --> src/lib.rs:45:1
+   --> src/lib.rs:69:1
     |
- 45 | pub fn boxed_unknown(f: Pin<Box<dyn Future<Output = ()> + Send>>) { drop(tokio::spawn(f)); }
+ 69 | pub fn boxed_unknown(f: Pin<Box<dyn Future<Output = ()> + Send>>) { drop(tokio::spawn(f)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        --------------- this may have panic effect
     | |
     | this is a public item
@@ -325,9 +325,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `boxed_unknown` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `concrete_boxed` may have panic effect
-   --> src/lib.rs:56:1
+   --> src/lib.rs:83:1
     |
- 56 | pub fn concrete_boxed() { drop(tokio::spawn(Box::pin(payload()))); }
+ 83 | pub fn concrete_boxed() { drop(tokio::spawn(Box::pin(payload()))); }
     | ^^^^^^^^^^^^^^^^^^^^^^^        --------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -353,9 +353,9 @@ note: the called implementation of `poll` is here
     = help: if `concrete_boxed` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `concrete_boxed` may have panic effect
-   --> src/lib.rs:56:1
+   --> src/lib.rs:83:1
     |
- 56 | pub fn concrete_boxed() { drop(tokio::spawn(Box::pin(payload()))); }
+ 83 | pub fn concrete_boxed() { drop(tokio::spawn(Box::pin(payload()))); }
     | ^^^^^^^^^^^^^^^^^^^^^^^        --------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -376,9 +376,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `concrete_boxed` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `custom_future` may have panic effect
-   --> src/lib.rs:55:1
+   --> src/lib.rs:81:1
     |
- 55 | pub fn custom_future() { drop(tokio::spawn(Custom)); }
+ 81 | pub fn custom_future() { drop(tokio::spawn(Custom)); }
     | ^^^^^^^^^^^^^^^^^^^^^^        -------------------- this may have panic effect
     | |
     | this is a public item
@@ -396,17 +396,17 @@ note: `poll` has documented `# Panics` obligation
 113 | |     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>;
     | |______________________________________________________________________________^
 note: the called implementation of `poll` is here
-   --> src/lib.rs:53:5
+   --> src/lib.rs:78:5
     |
- 53 |     fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> { panic!("custom poll"); }
+ 78 |     fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> { panic!("custom poll"); }
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `custom_future` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `custom_future` may have panic effect
-   --> src/lib.rs:55:1
+   --> src/lib.rs:81:1
     |
- 55 | pub fn custom_future() { drop(tokio::spawn(Custom)); }
+ 81 | pub fn custom_future() { drop(tokio::spawn(Custom)); }
     | ^^^^^^^^^^^^^^^^^^^^^^        -------------------- this may have panic effect
     | |
     | this is a public item
@@ -427,9 +427,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `custom_future` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `generic_wrapper` may have panic effect
-  --> src/lib.rs:34:1
+  --> src/lib.rs:51:1
    |
-34 | pub fn generic_wrapper() { submit(payload()); }
+51 | pub fn generic_wrapper() { submit(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^   ----------------- this may have panic effect
    | |
    | this is a public item
@@ -443,17 +443,17 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `generic_wrapper` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `generic_wrapper` may have panic effect
-   --> src/lib.rs:34:1
+   --> src/lib.rs:51:1
     |
- 34 | pub fn generic_wrapper() { submit(payload()); }
+ 51 | pub fn generic_wrapper() { submit(payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^   ----------------- this may have panic effect
     | |
     | this is a public item
     |
 note: `generic_wrapper` reaches `spawn` here
-   --> src/lib.rs:33:65
+   --> src/lib.rs:49:65
     |
- 33 | fn submit<F: Future<Output = ()> + Send + 'static>(f: F) { drop(tokio::spawn(f)); }
+ 49 | fn submit<F: Future<Output = ()> + Send + 'static>(f: F) { drop(tokio::spawn(f)); }
     |                                                                 ^^^^^^^^^^^^^^^
 note: `spawn` has documented `# Panics` obligation
    --> [CARGO_REGISTRY]/tokio-1.54.1/src/task/spawn.rs:101:9
@@ -471,11 +471,11 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `generic_wrapper` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `mixed_protocol` may have panic effect
-   --> src/lib.rs:200:1
+   --> src/lib.rs:264:1
     |
-200 | pub fn mixed_protocol() {
+264 | pub fn mixed_protocol() {
     | ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-201 |     drop(tokio::spawn(completes()));
+265 |     drop(tokio::spawn(completes()));
     |          ------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -494,9 +494,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `mixed_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `nested` may have panic effect
-  --> src/lib.rs:32:1
+  --> src/lib.rs:48:1
    |
-32 | pub fn nested() { drop(tokio::spawn(async { drop(smol::spawn(payload())); })); }
+48 | pub fn nested() { drop(tokio::spawn(async { drop(smol::spawn(payload())); })); }
    | ^^^^^^^^^^^^^^^        ----------------------------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -510,9 +510,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `nested` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `nested` may have panic effect
-   --> src/lib.rs:32:1
+   --> src/lib.rs:48:1
     |
- 32 | pub fn nested() { drop(tokio::spawn(async { drop(smol::spawn(payload())); })); }
+ 48 | pub fn nested() { drop(tokio::spawn(async { drop(smol::spawn(payload())); })); }
     | ^^^^^^^^^^^^^^^        ----------------------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -533,9 +533,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `nested` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `own_contract` may have panic effect
-  --> src/lib.rs:35:1
+  --> src/lib.rs:53:1
    |
-35 | pub fn own_contract() { drop(tokio::spawn(documented())); }
+53 | pub fn own_contract() { drop(tokio::spawn(documented())); }
    | ^^^^^^^^^^^^^^^^^^^^^        -------------------------- this may have panic effect
    | |
    | this is a public item
@@ -557,9 +557,9 @@ note: the called implementation of `{closure#0}` is here
    = help: if `own_contract` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `own_contract` may have panic effect
-   --> src/lib.rs:35:1
+   --> src/lib.rs:53:1
     |
- 35 | pub fn own_contract() { drop(tokio::spawn(documented())); }
+ 53 | pub fn own_contract() { drop(tokio::spawn(documented())); }
     | ^^^^^^^^^^^^^^^^^^^^^        -------------------------- this may have panic effect
     | |
     | this is a public item
@@ -580,9 +580,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `own_contract` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `safety` may have panic effect
-   --> src/lib.rs:36:1
+   --> src/lib.rs:55:1
     |
- 36 | pub fn safety() { drop(tokio::spawn(async { unsafe { dangerous(); } })); }
+ 55 | pub fn safety() { drop(tokio::spawn(async { unsafe { dangerous(); } })); }
     | ^^^^^^^^^^^^^^^        ----------------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -603,22 +603,22 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `safety` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `dangerous` may produce the safety effect, but `dangerous` has no documented `# Safety` obligation
-  --> src/lib.rs:36:54
+  --> src/lib.rs:55:54
    |
-36 | pub fn safety() { drop(tokio::spawn(async { unsafe { dangerous(); } })); }
+55 | pub fn safety() { drop(tokio::spawn(async { unsafe { dangerous(); } })); }
    |                                                      ^^^^^^^^^^^
    |
 note: `safety` reaches this call here
-  --> src/lib.rs:36:24
+  --> src/lib.rs:55:24
    |
-36 | pub fn safety() { drop(tokio::spawn(async { unsafe { dangerous(); } })); }
+55 | pub fn safety() { drop(tokio::spawn(async { unsafe { dangerous(); } })); }
    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [TRACE-ID] function `separate` may have panic effect
-  --> src/lib.rs:40:1
+  --> src/lib.rs:62:1
    |
-40 | pub fn separate() { drop(tokio::spawn(other_payload())); }
+62 | pub fn separate() { drop(tokio::spawn(other_payload())); }
    | ^^^^^^^^^^^^^^^^^        ----------------------------- this may have panic effect
    | |
    | this is a public item
@@ -632,9 +632,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `separate` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `separate` may have panic effect
-   --> src/lib.rs:40:1
+   --> src/lib.rs:62:1
     |
- 40 | pub fn separate() { drop(tokio::spawn(other_payload())); }
+ 62 | pub fn separate() { drop(tokio::spawn(other_payload())); }
     | ^^^^^^^^^^^^^^^^^        ----------------------------- this may have panic effect
     | |
     | this is a public item
@@ -655,9 +655,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `separate` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `smol_executor` may have panic effect
-  --> src/lib.rs:28:1
+  --> src/lib.rs:40:1
    |
-28 | pub fn smol_executor(e: &smol::Executor<'static>) { drop(e.spawn(payload())); }
+40 | pub fn smol_executor(e: &smol::Executor<'static>) { drop(e.spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------ this may have panic effect
    | |
    | this is a public item
@@ -671,9 +671,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `smol_executor` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `smol_free` may have panic effect
-  --> src/lib.rs:27:1
+  --> src/lib.rs:38:1
    |
-27 | pub fn smol_free() { drop(smol::spawn(payload())); }
+38 | pub fn smol_free() { drop(smol::spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^        ---------------------- this may have panic effect
    | |
    | this is a public item
@@ -687,9 +687,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `smol_free` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `smol_local_executor` may have panic effect
-  --> src/lib.rs:29:1
+  --> src/lib.rs:42:1
    |
-29 | pub fn smol_local_executor(e: &smol::LocalExecutor<'static>) { drop(e.spawn(payload())); }
+42 | pub fn smol_local_executor(e: &smol::LocalExecutor<'static>) { drop(e.spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------ this may have panic effect
    | |
    | this is a public item
@@ -703,42 +703,42 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `smol_local_executor` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `smol_protocol` may have panic effect
-   --> src/lib.rs:171:1
+   --> src/lib.rs:230:1
     |
-171 |   pub fn smol_protocol() {
+230 |   pub fn smol_protocol() {
     |   ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-172 |       drop(smol::spawn(async {
+231 |       drop(smol::spawn(async {
     |  __________-
-173 | |         std::future::pending::<()>().await;
-174 | |         panic!("payload");
-175 | |     }));
+232 | |         std::future::pending::<()>().await;
+233 | |         panic!("payload");
+234 | |     }));
     | |______- this may have panic effect
     |
 note: `{closure#0}` reaches panic effect operation here
-   --> src/lib.rs:174:9
+   --> src/lib.rs:233:9
     |
-174 |         panic!("payload");
+233 |         panic!("payload");
     |         ^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `smol_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `dangerous` may produce the safety effect, but `dangerous` has no documented `# Safety` obligation
-   --> src/lib.rs:110:39
+   --> src/lib.rs:153:39
     |
-110 |     drop(smol::spawn(async { unsafe { dangerous(); } }));
+153 |     drop(smol::spawn(async { unsafe { dangerous(); } }));
     |                                       ^^^^^^^^^^^
     |
 note: `smol_safety` reaches this call here
-   --> src/lib.rs:110:10
+   --> src/lib.rs:153:10
     |
-110 |     drop(smol::spawn(async { unsafe { dangerous(); } }));
+153 |     drop(smol::spawn(async { unsafe { dangerous(); } }));
     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [TRACE-ID] function `smol_static` may have panic effect
-  --> src/lib.rs:30:1
+  --> src/lib.rs:44:1
    |
-30 | pub fn smol_static(e: &'static async_executor::StaticExecutor) { drop(e.spawn(payload())); }
+44 | pub fn smol_static(e: &'static async_executor::StaticExecutor) { drop(e.spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------ this may have panic effect
    | |
    | this is a public item
@@ -752,9 +752,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `smol_static` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `smol_static_local` may have panic effect
-  --> src/lib.rs:31:1
+  --> src/lib.rs:46:1
    |
-31 | pub fn smol_static_local(e: &'static async_executor::StaticLocalExecutor) { drop(e.spawn(payload())); }
+46 | pub fn smol_static_local(e: &'static async_executor::StaticLocalExecutor) { drop(e.spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------ this may have panic effect
    | |
    | this is a public item
@@ -768,11 +768,11 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `smol_static_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `spawned_completes` may have panic effect
-   --> src/lib.rs:197:1
+   --> src/lib.rs:260:1
     |
-197 | pub fn spawned_completes() {
+260 | pub fn spawned_completes() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-198 |     drop(tokio::spawn(completes()));
+261 |     drop(tokio::spawn(completes()));
     |          ------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -791,14 +791,14 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `spawned_completes` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `spawned_manual_protocol` may have panic effect
-   --> src/lib.rs:189:1
+   --> src/lib.rs:250:1
     |
-189 |   pub fn spawned_manual_protocol() {
+250 |   pub fn spawned_manual_protocol() {
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-190 |       drop(tokio::spawn(async {
+251 |       drop(tokio::spawn(async {
     |  __________-
-191 | |         manual_poll();
-192 | |     }));
+252 | |         manual_poll();
+253 | |     }));
     | |______- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -817,25 +817,25 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `spawned_manual_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_builder` may have panic effect
-   --> src/lib.rs:120:1
+   --> src/lib.rs:165:1
     |
-120 | pub fn thread_builder() { let _ = std::thread::Builder::new().spawn(|| thread_payload()); }
+165 | pub fn thread_builder() { let _ = std::thread::Builder::new().spawn(|| thread_payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------------------------ this may have panic effect
     | |
     | this is a public item
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_builder` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_builder` may have panic effect
-   --> src/lib.rs:120:1
+   --> src/lib.rs:165:1
     |
-120 | pub fn thread_builder() { let _ = std::thread::Builder::new().spawn(|| thread_payload()); }
+165 | pub fn thread_builder() { let _ = std::thread::Builder::new().spawn(|| thread_payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------------------------ this may have panic effect
     | |
     | this is a public item
@@ -856,41 +856,41 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_builder` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_builder_scoped` may have panic effect
-   --> src/lib.rs:127:1
+   --> src/lib.rs:174:1
     |
-127 | / pub fn thread_builder_scoped<'scope, 'env>(
-128 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
-129 | |     borrowed: &'scope str,
-130 | | ) {
+174 | / pub fn thread_builder_scoped<'scope, 'env>(
+175 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
+176 | |     borrowed: &'scope str,
+177 | | ) {
     | |_^ this is a public item
-131 |       let _ = std::thread::Builder::new().spawn_scoped(scope, move || {
+178 |       let _ = std::thread::Builder::new().spawn_scoped(scope, move || {
     |  _____________-
-132 | |         let _ = borrowed.len();
-133 | |         thread_payload();
-134 | |     });
+179 | |         let _ = borrowed.len();
+180 | |         thread_payload();
+181 | |     });
     | |______- this may have panic effect
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_builder_scoped` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_builder_scoped` may have panic effect
-   --> src/lib.rs:127:1
+   --> src/lib.rs:174:1
     |
-127 | / pub fn thread_builder_scoped<'scope, 'env>(
-128 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
-129 | |     borrowed: &'scope str,
-130 | | ) {
+174 | / pub fn thread_builder_scoped<'scope, 'env>(
+175 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
+176 | |     borrowed: &'scope str,
+177 | | ) {
     | |_^ this is a public item
-131 |       let _ = std::thread::Builder::new().spawn_scoped(scope, move || {
+178 |       let _ = std::thread::Builder::new().spawn_scoped(scope, move || {
     |  _____________-
-132 | |         let _ = borrowed.len();
-133 | |         thread_payload();
-134 | |     });
+179 | |         let _ = borrowed.len();
+180 | |         thread_payload();
+181 | |     });
     | |______- this may have panic effect
     |
 note: `spawn_scoped` has documented `# Panics` obligation
@@ -909,28 +909,28 @@ note: `spawn_scoped` has documented `# Panics` obligation
     = help: if `thread_builder_scoped` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_contract` may have panic effect
-   --> src/lib.rs:141:1
+   --> src/lib.rs:193:1
     |
-141 | pub fn thread_contract() { drop(std::thread::spawn(documented_thread)); }
+193 | pub fn thread_contract() { drop(std::thread::spawn(documented_thread)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^        ------------------------------------- this may have panic effect
     | |
     | this is a public item
     |
 note: `documented_thread` has documented `# Panics` obligation
-   --> src/lib.rs:115:5
+   --> src/lib.rs:158:5
     |
-115 |   /// # Panics
+158 |   /// # Panics
     |  _____^
-116 | | /// The thread payload fails.
-117 | | fn documented_thread() { panic!("documented thread payload"); }
+159 | | /// The thread payload fails.
+160 | | fn documented_thread() { panic!("documented thread payload"); }
     | |______________________^
     = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_contract` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_contract` may have panic effect
-   --> src/lib.rs:141:1
+   --> src/lib.rs:193:1
     |
-141 | pub fn thread_contract() { drop(std::thread::spawn(documented_thread)); }
+193 | pub fn thread_contract() { drop(std::thread::spawn(documented_thread)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^        ------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -951,25 +951,25 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_contract` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_free` may have panic effect
-   --> src/lib.rs:119:1
+   --> src/lib.rs:163:1
     |
-119 | pub fn thread_free() { drop(std::thread::spawn(|| thread_payload())); }
+163 | pub fn thread_free() { drop(std::thread::spawn(|| thread_payload())); }
     | ^^^^^^^^^^^^^^^^^^^^        --------------------------------------- this may have panic effect
     | |
     | this is a public item
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_free` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_free` may have panic effect
-   --> src/lib.rs:119:1
+   --> src/lib.rs:163:1
     |
-119 | pub fn thread_free() { drop(std::thread::spawn(|| thread_payload())); }
+163 | pub fn thread_free() { drop(std::thread::spawn(|| thread_payload())); }
     | ^^^^^^^^^^^^^^^^^^^^        --------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -990,25 +990,25 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_free` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_function_item` may have panic effect
-   --> src/lib.rs:139:1
+   --> src/lib.rs:189:1
     |
-139 | pub fn thread_function_item() { drop(std::thread::spawn(thread_payload)); }
+189 | pub fn thread_function_item() { drop(std::thread::spawn(thread_payload)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ---------------------------------- this may have panic effect
     | |
     | this is a public item
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_function_item` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_function_item` may have panic effect
-   --> src/lib.rs:139:1
+   --> src/lib.rs:189:1
     |
-139 | pub fn thread_function_item() { drop(std::thread::spawn(thread_payload)); }
+189 | pub fn thread_function_item() { drop(std::thread::spawn(thread_payload)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ---------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1029,33 +1029,33 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_function_item` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_generic_wrapper` may have panic effect
-   --> src/lib.rs:137:1
+   --> src/lib.rs:185:1
     |
-137 | pub fn thread_generic_wrapper() { submit_thread(|| thread_payload()); }
+185 | pub fn thread_generic_wrapper() { submit_thread(|| thread_payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ---------------------------------- this may have panic effect
     | |
     | this is a public item
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_generic_wrapper` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_generic_wrapper` may have panic effect
-   --> src/lib.rs:137:1
+   --> src/lib.rs:185:1
     |
-137 | pub fn thread_generic_wrapper() { submit_thread(|| thread_payload()); }
+185 | pub fn thread_generic_wrapper() { submit_thread(|| thread_payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ---------------------------------- this may have panic effect
     | |
     | this is a public item
     |
 note: `thread_generic_wrapper` reaches `spawn` here
-   --> src/lib.rs:136:61
+   --> src/lib.rs:183:61
     |
-136 | fn submit_thread<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
+183 | fn submit_thread<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
     |                                                             ^^^^^^^^^^^^^^^^^^^^^
 note: `spawn` has documented `# Panics` obligation
    --> [SYSROOT]/lib/rustlib/src/rust/library/std/src/thread/functions.rs:46:5
@@ -1073,11 +1073,11 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_generic_wrapper` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_manual_protocol` may have panic effect
-   --> src/lib.rs:194:1
+   --> src/lib.rs:256:1
     |
-194 | pub fn thread_manual_protocol() {
+256 | pub fn thread_manual_protocol() {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-195 |     drop(std::thread::spawn(manual_poll));
+257 |     drop(std::thread::spawn(manual_poll));
     |          ------------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1096,27 +1096,27 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_manual_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_nested` may have panic effect
-   --> src/lib.rs:142:1
+   --> src/lib.rs:195:1
     |
-142 | pub fn thread_nested() {
+195 | pub fn thread_nested() {
     | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-143 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
+196 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
     |          -------------------------------------------------------------------- this may have panic effect
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_nested` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_nested` may have panic effect
-   --> src/lib.rs:142:1
+   --> src/lib.rs:195:1
     |
-142 | pub fn thread_nested() {
+195 | pub fn thread_nested() {
     | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-143 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
+196 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
     |          -------------------------------------------------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1135,17 +1135,17 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_nested` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_nested` may have panic effect
-   --> src/lib.rs:142:1
+   --> src/lib.rs:195:1
     |
-142 | pub fn thread_nested() {
+195 | pub fn thread_nested() {
     | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-143 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
+196 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
     |          -------------------------------------------------------------------- this may have panic effect
     |
 note: `thread_nested` reaches `spawn` here
-   --> src/lib.rs:143:39
+   --> src/lib.rs:196:39
     |
-143 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
+196 |     drop(std::thread::spawn(|| { drop(std::thread::spawn(thread_payload)); }));
     |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `spawn` has documented `# Panics` obligation
    --> [SYSROOT]/lib/rustlib/src/rust/library/std/src/thread/functions.rs:46:5
@@ -1163,9 +1163,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_nested` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_safety` may have panic effect
-   --> src/lib.rs:140:1
+   --> src/lib.rs:191:1
     |
-140 | pub fn thread_safety() { drop(std::thread::spawn(|| unsafe { dangerous(); })); }
+191 | pub fn thread_safety() { drop(std::thread::spawn(|| unsafe { dangerous(); })); }
     | ^^^^^^^^^^^^^^^^^^^^^^        ---------------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1186,46 +1186,46 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_safety` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `dangerous` may produce the safety effect, but `dangerous` has no documented `# Safety` obligation
-   --> src/lib.rs:140:62
+   --> src/lib.rs:191:62
     |
-140 | pub fn thread_safety() { drop(std::thread::spawn(|| unsafe { dangerous(); })); }
+191 | pub fn thread_safety() { drop(std::thread::spawn(|| unsafe { dangerous(); })); }
     |                                                              ^^^^^^^^^^^
     |
 note: `thread_safety` reaches this call here
-   --> src/lib.rs:140:31
+   --> src/lib.rs:191:31
     |
-140 | pub fn thread_safety() { drop(std::thread::spawn(|| unsafe { dangerous(); })); }
+191 | pub fn thread_safety() { drop(std::thread::spawn(|| unsafe { dangerous(); })); }
     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [TRACE-ID] function `thread_scoped` may have panic effect
-   --> src/lib.rs:121:1
+   --> src/lib.rs:167:1
     |
-121 | / pub fn thread_scoped<'scope, 'env>(
-122 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
-123 | |     borrowed: &'scope str,
-124 | | ) {
+167 | / pub fn thread_scoped<'scope, 'env>(
+168 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
+169 | |     borrowed: &'scope str,
+170 | | ) {
     | |_^ this is a public item
-125 |       scope.spawn(move || { let _ = borrowed.len(); thread_payload(); });
+171 |       scope.spawn(move || { let _ = borrowed.len(); thread_payload(); });
     |       ------------------------------------------------------------------ this may have panic effect
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `thread_scoped` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_scoped` may have panic effect
-   --> src/lib.rs:121:1
+   --> src/lib.rs:167:1
     |
-121 | / pub fn thread_scoped<'scope, 'env>(
-122 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
-123 | |     borrowed: &'scope str,
-124 | | ) {
+167 | / pub fn thread_scoped<'scope, 'env>(
+168 | |     scope: &'scope std::thread::Scope<'scope, 'env>,
+169 | |     borrowed: &'scope str,
+170 | | ) {
     | |_^ this is a public item
-125 |       scope.spawn(move || { let _ = borrowed.len(); thread_payload(); });
+171 |       scope.spawn(move || { let _ = borrowed.len(); thread_payload(); });
     |       ------------------------------------------------------------------ this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1244,9 +1244,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_scoped` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `thread_unknown` may have panic effect
-   --> src/lib.rs:138:1
+   --> src/lib.rs:187:1
     |
-138 | pub fn thread_unknown<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
+187 | pub fn thread_unknown<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        --------------------- this may have panic effect
     | |
     | this is a public item
@@ -1267,23 +1267,23 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `thread_unknown` can have panic effect, add a `# Panics` section
 
 warning: [sniff-test::panic::unresolved-call-target] function `runtime_spawn_models::thread_unknown` has incomplete panic coverage
-   --> src/lib.rs:138:66
+   --> src/lib.rs:187:66
     |
-138 | pub fn thread_unknown<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
+187 | pub fn thread_unknown<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
     |                                                                  ^^^^^^^^^^^^^^^^^^^^^
     |
 note: panic coverage is incomplete here: unresolved opaque call target
-   --> src/lib.rs:138:66
+   --> src/lib.rs:187:66
     |
-138 | pub fn thread_unknown<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
+187 | pub fn thread_unknown<F: FnOnce() + Send + 'static>(f: F) { drop(std::thread::spawn(f)); }
     |                                                                  ^^^^^^^^^^^^^^^^^^^^^
     = note: this call uses an unresolved call target
     = help: make the callee concrete or make its possible implementations available to analysis
 
 warning: [TRACE-ID] function `tokio_builder_spawn` may have panic effect
-  --> src/lib.rs:59:1
+  --> src/lib.rs:87:1
    |
-59 | pub fn tokio_builder_spawn() { let _ = tokio::task::Builder::new().spawn(payload()); }
+87 | pub fn tokio_builder_spawn() { let _ = tokio::task::Builder::new().spawn(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^           -------------------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1297,9 +1297,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_builder_spawn` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_builder_spawn` may have panic effect
-  --> src/lib.rs:59:1
+  --> src/lib.rs:87:1
    |
-59 | pub fn tokio_builder_spawn() { let _ = tokio::task::Builder::new().spawn(payload()); }
+87 | pub fn tokio_builder_spawn() { let _ = tokio::task::Builder::new().spawn(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^           -------------------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1320,9 +1320,9 @@ note: `spawn` has documented `# Panics` obligation
    = help: if `tokio_builder_spawn` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_builder_spawn_local` may have panic effect
-  --> src/lib.rs:63:1
+  --> src/lib.rs:93:1
    |
-63 | pub fn tokio_builder_spawn_local() { let _ = tokio::task::Builder::new().spawn_local(payload()); }
+93 | pub fn tokio_builder_spawn_local() { let _ = tokio::task::Builder::new().spawn_local(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           -------------------------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1336,9 +1336,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_builder_spawn_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_builder_spawn_local` may have panic effect
-   --> src/lib.rs:63:1
+   --> src/lib.rs:93:1
     |
- 63 | pub fn tokio_builder_spawn_local() { let _ = tokio::task::Builder::new().spawn_local(payload()); }
+ 93 | pub fn tokio_builder_spawn_local() { let _ = tokio::task::Builder::new().spawn_local(payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           -------------------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1359,9 +1359,9 @@ note: `spawn_local` has documented `# Panics` obligation
     = help: if `tokio_builder_spawn_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_builder_spawn_local_on` may have panic effect
-  --> src/lib.rs:65:1
+  --> src/lib.rs:96:1
    |
-65 | pub fn tokio_builder_spawn_local_on(l: &tokio::task::LocalSet) { let _ = tokio::task::Builder::new().spawn_local_on(payload(), l); }
+96 | pub fn tokio_builder_spawn_local_on(l: &tokio::task::LocalSet) { let _ = tokio::task::Builder::new().spawn_local_on(payload(), l); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           -------------------------------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1375,9 +1375,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_builder_spawn_local_on` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_builder_spawn_on` may have panic effect
-  --> src/lib.rs:61:1
+  --> src/lib.rs:90:1
    |
-61 | pub fn tokio_builder_spawn_on(h: &tokio::runtime::Handle) { let _ = tokio::task::Builder::new().spawn_on(payload(), h); }
+90 | pub fn tokio_builder_spawn_on(h: &tokio::runtime::Handle) { let _ = tokio::task::Builder::new().spawn_on(payload(), h); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           -------------------------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1391,9 +1391,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_builder_spawn_on` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_free` may have panic effect
-  --> src/lib.rs:17:1
+  --> src/lib.rs:18:1
    |
-17 | pub fn tokio_free() { drop(tokio::spawn(payload())); }
+18 | pub fn tokio_free() { drop(tokio::spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^        ----------------------- this may have panic effect
    | |
    | this is a public item
@@ -1407,9 +1407,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_free` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_free` may have panic effect
-   --> src/lib.rs:17:1
+   --> src/lib.rs:18:1
     |
- 17 | pub fn tokio_free() { drop(tokio::spawn(payload())); }
+ 18 | pub fn tokio_free() { drop(tokio::spawn(payload())); }
     | ^^^^^^^^^^^^^^^^^^^        ----------------------- this may have panic effect
     | |
     | this is a public item
@@ -1430,9 +1430,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `tokio_free` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_handle` may have panic effect
-  --> src/lib.rs:21:1
+  --> src/lib.rs:26:1
    |
-21 | pub fn tokio_handle(h: &tokio::runtime::Handle) { drop(h.spawn(payload())); }
+26 | pub fn tokio_handle(h: &tokio::runtime::Handle) { drop(h.spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------ this may have panic effect
    | |
    | this is a public item
@@ -1446,9 +1446,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_handle` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_builder_spawn` may have panic effect
-  --> src/lib.rs:67:1
+  --> src/lib.rs:99:1
    |
-67 | pub fn tokio_join_builder_spawn(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn(payload()); }
+99 | pub fn tokio_join_builder_spawn(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1462,9 +1462,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_join_builder_spawn` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_builder_spawn` may have panic effect
-   --> src/lib.rs:67:1
+   --> src/lib.rs:99:1
     |
- 67 | pub fn tokio_join_builder_spawn(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn(payload()); }
+ 99 | pub fn tokio_join_builder_spawn(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn(payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1485,25 +1485,25 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `tokio_join_builder_spawn` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_builder_spawn_local` may have panic effect
-  --> src/lib.rs:71:1
-   |
-71 | pub fn tokio_join_builder_spawn_local(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn_local(payload()); }
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------- this may have panic effect
-   | |
-   | this is a public item
-   |
+   --> src/lib.rs:105:1
+    |
+105 | pub fn tokio_join_builder_spawn_local(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn_local(payload()); }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------- this may have panic effect
+    | |
+    | this is a public item
+    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:10:22
-   |
-10 | async fn payload() { panic!("spawn payload"); }
-   |                      ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `tokio_join_builder_spawn_local` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:10:22
+    |
+ 10 | async fn payload() { panic!("spawn payload"); }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `tokio_join_builder_spawn_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_builder_spawn_local` may have panic effect
-   --> src/lib.rs:71:1
+   --> src/lib.rs:105:1
     |
- 71 | pub fn tokio_join_builder_spawn_local(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn_local(payload()); }
+105 | pub fn tokio_join_builder_spawn_local(s: &mut tokio::task::JoinSet<()>) { let _ = s.build_task().spawn_local(payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1524,41 +1524,41 @@ note: `spawn_local` has documented `# Panics` obligation
     = help: if `tokio_join_builder_spawn_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_builder_spawn_local_on` may have panic effect
-  --> src/lib.rs:73:1
-   |
-73 | pub fn tokio_join_builder_spawn_local_on(s: &mut tokio::task::JoinSet<()>, l: &tokio::task::LocalSet) { let _ = s.build_task().spawn_local_on(payload(), l); }
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------------- this may have panic effect
-   | |
-   | this is a public item
-   |
+   --> src/lib.rs:108:1
+    |
+108 | pub fn tokio_join_builder_spawn_local_on(s: &mut tokio::task::JoinSet<()>, l: &tokio::task::LocalSet) { let _ = s.build_task().spawn_local_on(payload(), l); }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------------- this may have panic effect
+    | |
+    | this is a public item
+    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:10:22
-   |
-10 | async fn payload() { panic!("spawn payload"); }
-   |                      ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `tokio_join_builder_spawn_local_on` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:10:22
+    |
+ 10 | async fn payload() { panic!("spawn payload"); }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `tokio_join_builder_spawn_local_on` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_builder_spawn_on` may have panic effect
-  --> src/lib.rs:69:1
-   |
-69 | pub fn tokio_join_builder_spawn_on(s: &mut tokio::task::JoinSet<()>, h: &tokio::runtime::Handle) { let _ = s.build_task().spawn_on(payload(), h); }
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------- this may have panic effect
-   | |
-   | this is a public item
-   |
+   --> src/lib.rs:102:1
+    |
+102 | pub fn tokio_join_builder_spawn_on(s: &mut tokio::task::JoinSet<()>, h: &tokio::runtime::Handle) { let _ = s.build_task().spawn_on(payload(), h); }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ------------------------------------- this may have panic effect
+    | |
+    | this is a public item
+    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:10:22
-   |
-10 | async fn payload() { panic!("spawn payload"); }
-   |                      ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `tokio_join_builder_spawn_on` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:10:22
+    |
+ 10 | async fn payload() { panic!("spawn payload"); }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `tokio_join_builder_spawn_on` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_set` may have panic effect
-  --> src/lib.rs:23:1
+  --> src/lib.rs:30:1
    |
-23 | pub fn tokio_join_set(s: &mut tokio::task::JoinSet<()>) { s.spawn(payload()); }
+30 | pub fn tokio_join_set(s: &mut tokio::task::JoinSet<()>) { s.spawn(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ------------------ this may have panic effect
    | |
    | this is a public item
@@ -1572,9 +1572,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_join_set` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_set` may have panic effect
-   --> src/lib.rs:23:1
+   --> src/lib.rs:30:1
     |
- 23 | pub fn tokio_join_set(s: &mut tokio::task::JoinSet<()>) { s.spawn(payload()); }
+ 30 | pub fn tokio_join_set(s: &mut tokio::task::JoinSet<()>) { s.spawn(payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ------------------ this may have panic effect
     | |
     | this is a public item
@@ -1595,9 +1595,9 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `tokio_join_set` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_set_local` may have panic effect
-  --> src/lib.rs:25:1
+  --> src/lib.rs:34:1
    |
-25 | pub fn tokio_join_set_local(s: &mut tokio::task::JoinSet<()>) { s.spawn_local(payload()); }
+34 | pub fn tokio_join_set_local(s: &mut tokio::task::JoinSet<()>) { s.spawn_local(payload()); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ------------------------ this may have panic effect
    | |
    | this is a public item
@@ -1611,9 +1611,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_join_set_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_set_local` may have panic effect
-   --> src/lib.rs:25:1
+   --> src/lib.rs:34:1
     |
- 25 | pub fn tokio_join_set_local(s: &mut tokio::task::JoinSet<()>) { s.spawn_local(payload()); }
+ 34 | pub fn tokio_join_set_local(s: &mut tokio::task::JoinSet<()>) { s.spawn_local(payload()); }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ------------------------ this may have panic effect
     | |
     | this is a public item
@@ -1634,9 +1634,9 @@ note: `spawn_local` has documented `# Panics` obligation
     = help: if `tokio_join_set_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_set_local_on` may have panic effect
-  --> src/lib.rs:26:1
+  --> src/lib.rs:36:1
    |
-26 | pub fn tokio_join_set_local_on(s: &mut tokio::task::JoinSet<()>, l: &tokio::task::LocalSet) { s.spawn_local_on(payload(), l); }
+36 | pub fn tokio_join_set_local_on(s: &mut tokio::task::JoinSet<()>, l: &tokio::task::LocalSet) { s.spawn_local_on(payload(), l); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ------------------------------ this may have panic effect
    | |
    | this is a public item
@@ -1650,9 +1650,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_join_set_local_on` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_join_set_on` may have panic effect
-  --> src/lib.rs:24:1
+  --> src/lib.rs:32:1
    |
-24 | pub fn tokio_join_set_on(s: &mut tokio::task::JoinSet<()>, h: &tokio::runtime::Handle) { s.spawn_on(payload(), h); }
+32 | pub fn tokio_join_set_on(s: &mut tokio::task::JoinSet<()>, h: &tokio::runtime::Handle) { s.spawn_on(payload(), h); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^   ------------------------ this may have panic effect
    | |
    | this is a public item
@@ -1666,9 +1666,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_join_set_on` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_local` may have panic effect
-  --> src/lib.rs:19:1
+  --> src/lib.rs:22:1
    |
-19 | pub fn tokio_local() { drop(tokio::task::spawn_local(payload())); }
+22 | pub fn tokio_local() { drop(tokio::task::spawn_local(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^        ----------------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1682,9 +1682,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_local` may have panic effect
-   --> src/lib.rs:19:1
+   --> src/lib.rs:22:1
     |
- 19 | pub fn tokio_local() { drop(tokio::task::spawn_local(payload())); }
+ 22 | pub fn tokio_local() { drop(tokio::task::spawn_local(payload())); }
     | ^^^^^^^^^^^^^^^^^^^^        ----------------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1705,25 +1705,25 @@ note: `spawn_local` has documented `# Panics` obligation
     = help: if `tokio_local` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_local_runtime` may have panic effect
-  --> src/lib.rs:75:1
-   |
-75 | pub fn tokio_local_runtime(rt: &tokio::runtime::LocalRuntime) { drop(rt.spawn_local(payload())); }
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------------- this may have panic effect
-   | |
-   | this is a public item
-   |
+   --> src/lib.rs:111:1
+    |
+111 | pub fn tokio_local_runtime(rt: &tokio::runtime::LocalRuntime) { drop(rt.spawn_local(payload())); }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------------- this may have panic effect
+    | |
+    | this is a public item
+    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:10:22
-   |
-10 | async fn payload() { panic!("spawn payload"); }
-   |                      ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `tokio_local_runtime` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:10:22
+    |
+ 10 | async fn payload() { panic!("spawn payload"); }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `tokio_local_runtime` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_local_set` may have panic effect
-  --> src/lib.rs:22:1
+  --> src/lib.rs:28:1
    |
-22 | pub fn tokio_local_set(s: &tokio::task::LocalSet) { drop(s.spawn_local(payload())); }
+28 | pub fn tokio_local_set(s: &tokio::task::LocalSet) { drop(s.spawn_local(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------------ this may have panic effect
    | |
    | this is a public item
@@ -1737,17 +1737,17 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_local_set` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_protocol` may have panic effect
-   --> src/lib.rs:163:1
+   --> src/lib.rs:221:1
     |
-163 |   pub fn tokio_protocol() {
+221 |   pub fn tokio_protocol() {
     |   ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-164 |       drop(tokio::spawn(async {
+222 |       drop(tokio::spawn(async {
     |  __________-
-165 | |         tokio::task::yield_now().await;
-166 | |         let result: Result<(), &str> = Err("payload");
-167 | |         result.unwrap();
-168 | |         assert!(std::hint::black_box(false));
-169 | |     }));
+223 | |         tokio::task::yield_now().await;
+224 | |         let result: Result<(), &str> = Err("payload");
+225 | |         result.unwrap();
+226 | |         assert!(std::hint::black_box(false));
+227 | |     }));
     | |______- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1766,23 +1766,23 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `tokio_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_protocol` may have panic effect
-    --> src/lib.rs:163:1
+    --> src/lib.rs:221:1
      |
- 163 |   pub fn tokio_protocol() {
+ 221 |   pub fn tokio_protocol() {
      |   ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 164 |       drop(tokio::spawn(async {
+ 222 |       drop(tokio::spawn(async {
      |  __________-
- 165 | |         tokio::task::yield_now().await;
- 166 | |         let result: Result<(), &str> = Err("payload");
- 167 | |         result.unwrap();
- 168 | |         assert!(std::hint::black_box(false));
- 169 | |     }));
+ 223 | |         tokio::task::yield_now().await;
+ 224 | |         let result: Result<(), &str> = Err("payload");
+ 225 | |         result.unwrap();
+ 226 | |         assert!(std::hint::black_box(false));
+ 227 | |     }));
      | |______- this may have panic effect
      |
 note: `tokio_protocol` reaches `unwrap` here
-    --> src/lib.rs:167:9
+    --> src/lib.rs:225:9
      |
- 167 |         result.unwrap();
+ 225 |         result.unwrap();
      |         ^^^^^^^^^^^^^^^
 note: `unwrap` has documented `# Panics` obligation
     --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/result.rs:1205:9
@@ -1800,31 +1800,31 @@ note: `unwrap` has documented `# Panics` obligation
      = help: if `tokio_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_protocol` may have panic effect
-   --> src/lib.rs:163:1
+   --> src/lib.rs:221:1
     |
-163 |   pub fn tokio_protocol() {
+221 |   pub fn tokio_protocol() {
     |   ^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-164 |       drop(tokio::spawn(async {
+222 |       drop(tokio::spawn(async {
     |  __________-
-165 | |         tokio::task::yield_now().await;
-166 | |         let result: Result<(), &str> = Err("payload");
-167 | |         result.unwrap();
-168 | |         assert!(std::hint::black_box(false));
-169 | |     }));
+223 | |         tokio::task::yield_now().await;
+224 | |         let result: Result<(), &str> = Err("payload");
+225 | |         result.unwrap();
+226 | |         assert!(std::hint::black_box(false));
+227 | |     }));
     | |______- this may have panic effect
     |
 note: `{closure#0}` reaches panic effect operation here
-   --> src/lib.rs:168:9
+   --> src/lib.rs:226:9
     |
-168 |         assert!(std::hint::black_box(false));
+226 |         assert!(std::hint::black_box(false));
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `tokio_protocol` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_runtime` may have panic effect
-  --> src/lib.rs:20:1
+  --> src/lib.rs:24:1
    |
-20 | pub fn tokio_runtime(rt: &tokio::runtime::Runtime) { drop(rt.spawn(payload())); }
+24 | pub fn tokio_runtime(rt: &tokio::runtime::Runtime) { drop(rt.spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^        ------------------- this may have panic effect
    | |
    | this is a public item
@@ -1838,9 +1838,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_runtime` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_task` may have panic effect
-  --> src/lib.rs:18:1
+  --> src/lib.rs:20:1
    |
-18 | pub fn tokio_task() { drop(tokio::task::spawn(payload())); }
+20 | pub fn tokio_task() { drop(tokio::task::spawn(payload())); }
    | ^^^^^^^^^^^^^^^^^^^        ----------------------------- this may have panic effect
    | |
    | this is a public item
@@ -1854,9 +1854,9 @@ note: `{closure#0}` reaches panic effect operation here
    = help: if `tokio_task` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `tokio_task` may have panic effect
-   --> src/lib.rs:18:1
+   --> src/lib.rs:20:1
     |
- 18 | pub fn tokio_task() { drop(tokio::task::spawn(payload())); }
+ 20 | pub fn tokio_task() { drop(tokio::task::spawn(payload())); }
     | ^^^^^^^^^^^^^^^^^^^        ----------------------------- this may have panic effect
     | |
     | this is a public item
@@ -1877,27 +1877,27 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `tokio_task` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_tasks` may have panic effect
-  --> src/lib.rs:94:1
-   |
-94 | pub fn two_tasks() {
-   | ^^^^^^^^^^^^^^^^^^ this is a public item
-95 |     let first = tokio::spawn(payload());
-   |                 ----------------------- this may have panic effect
-   |
+   --> src/lib.rs:135:1
+    |
+135 | pub fn two_tasks() {
+    | ^^^^^^^^^^^^^^^^^^ this is a public item
+136 |     let first = tokio::spawn(payload());
+    |                 ----------------------- this may have panic effect
+    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:10:22
-   |
-10 | async fn payload() { panic!("spawn payload"); }
-   |                      ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `two_tasks` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:10:22
+    |
+ 10 | async fn payload() { panic!("spawn payload"); }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `two_tasks` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_tasks` may have panic effect
-   --> src/lib.rs:94:1
+   --> src/lib.rs:135:1
     |
- 94 | pub fn two_tasks() {
+135 | pub fn two_tasks() {
     | ^^^^^^^^^^^^^^^^^^ this is a public item
- 95 |     let first = tokio::spawn(payload());
+136 |     let first = tokio::spawn(payload());
     |                 ----------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1916,29 +1916,29 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `two_tasks` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_tasks` may have panic effect
-  --> src/lib.rs:94:1
-   |
-94 | pub fn two_tasks() {
-   | ^^^^^^^^^^^^^^^^^^ this is a public item
-95 |     let first = tokio::spawn(payload());
-96 |     let second = tokio::spawn(other_payload());
-   |                  ----------------------------- this may have panic effect
-   |
+   --> src/lib.rs:135:1
+    |
+135 | pub fn two_tasks() {
+    | ^^^^^^^^^^^^^^^^^^ this is a public item
+136 |     let first = tokio::spawn(payload());
+137 |     let second = tokio::spawn(other_payload());
+    |                  ----------------------------- this may have panic effect
+    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:11:28
-   |
-11 | async fn other_payload() { panic!("other payload"); }
-   |                            ^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `two_tasks` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:11:28
+    |
+ 11 | async fn other_payload() { panic!("other payload"); }
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^
+    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `two_tasks` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_tasks` may have panic effect
-   --> src/lib.rs:94:1
+   --> src/lib.rs:135:1
     |
- 94 | pub fn two_tasks() {
+135 | pub fn two_tasks() {
     | ^^^^^^^^^^^^^^^^^^ this is a public item
- 95 |     let first = tokio::spawn(payload());
- 96 |     let second = tokio::spawn(other_payload());
+136 |     let first = tokio::spawn(payload());
+137 |     let second = tokio::spawn(other_payload());
     |                  ----------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1957,27 +1957,27 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `two_tasks` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_threads` may have panic effect
-   --> src/lib.rs:156:1
+   --> src/lib.rs:213:1
     |
-156 | pub fn two_threads() {
+213 | pub fn two_threads() {
     | ^^^^^^^^^^^^^^^^^^^^ this is a public item
-157 |     let first = std::thread::spawn(thread_payload);
+214 |     let first = std::thread::spawn(thread_payload);
     |                 ---------------------------------- this may have panic effect
     |
 note: `thread_payload` reaches panic effect operation here
-   --> src/lib.rs:113:23
+   --> src/lib.rs:156:23
     |
-113 | fn thread_payload() { panic!("thread payload"); }
+156 | fn thread_payload() { panic!("thread payload"); }
     |                       ^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `two_threads` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_threads` may have panic effect
-   --> src/lib.rs:156:1
+   --> src/lib.rs:213:1
     |
-156 | pub fn two_threads() {
+213 | pub fn two_threads() {
     | ^^^^^^^^^^^^^^^^^^^^ this is a public item
-157 |     let first = std::thread::spawn(thread_payload);
+214 |     let first = std::thread::spawn(thread_payload);
     |                 ---------------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation
@@ -1996,29 +1996,29 @@ note: `spawn` has documented `# Panics` obligation
     = help: if `two_threads` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_threads` may have panic effect
-   --> src/lib.rs:156:1
+   --> src/lib.rs:213:1
     |
-156 | pub fn two_threads() {
+213 | pub fn two_threads() {
     | ^^^^^^^^^^^^^^^^^^^^ this is a public item
-157 |     let first = std::thread::spawn(thread_payload);
-158 |     let second = std::thread::spawn(other_thread_payload);
+214 |     let first = std::thread::spawn(thread_payload);
+215 |     let second = std::thread::spawn(other_thread_payload);
     |                  ---------------------------------------- this may have panic effect
     |
 note: `other_thread_payload` reaches panic effect operation here
-   --> src/lib.rs:114:29
+   --> src/lib.rs:157:29
     |
-114 | fn other_thread_payload() { panic!("other thread payload"); }
+157 | fn other_thread_payload() { panic!("other thread payload"); }
     |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
     = help: if `two_threads` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `two_threads` may have panic effect
-   --> src/lib.rs:156:1
+   --> src/lib.rs:213:1
     |
-156 | pub fn two_threads() {
+213 | pub fn two_threads() {
     | ^^^^^^^^^^^^^^^^^^^^ this is a public item
-157 |     let first = std::thread::spawn(thread_payload);
-158 |     let second = std::thread::spawn(other_thread_payload);
+214 |     let first = std::thread::spawn(thread_payload);
+215 |     let second = std::thread::spawn(other_thread_payload);
     |                  ---------------------------------------- this may have panic effect
     |
 note: `spawn` has documented `# Panics` obligation

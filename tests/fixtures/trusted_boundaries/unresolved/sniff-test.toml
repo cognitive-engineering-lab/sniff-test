@@ -1,0 +1,19 @@
+[panic]
+trusted-boundary-namespaces = [
+    "unresolved::trusted_unresolved_wrapper",
+]
+
+[panic.lints]
+
+[safety]
+trusted-boundary-namespaces = [
+    "unresolved::trusted_unresolved_wrapper",
+]
+
+[safety.lints]
+
+[panic.coverage]
+unresolved-call-target = "warn"
+
+[safety.coverage]
+unresolved-call-target = "warn"

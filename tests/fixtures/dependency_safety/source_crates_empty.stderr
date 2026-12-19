@@ -1,1 +1,1 @@
-warning: [FIXTURE]/app/cli-source-crates-override.toml: analysis.source-crates: no source crate is selected
+warning: [FIXTURE]/cli-source-crates-override.toml: analysis.source-crates: no source crate is selected

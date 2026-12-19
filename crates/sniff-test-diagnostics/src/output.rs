@@ -11,8 +11,8 @@ use sniff_test_core::report_model::EffectFindingClass;
 
 use crate::diagnostics::{emit_finding_diagnostic, emit_footer_note};
 use crate::findings::{
-    Finding, FindingKind, ResolvedFinding, aggregate_human_findings,
-    aggregate_human_findings_owned, is_effect_source_finding, resolve_findings,
+    Finding, ResolvedFinding, aggregate_human_findings, aggregate_human_findings_owned,
+    is_effect_source_finding, resolve_findings,
 };
 use crate::report::{AnalysisArtifactReport, REPORT_FORMAT_VERSION, ReportArtifact};
 
@@ -115,17 +115,13 @@ fn explain_hint(explicit_effects: &[EffectKey]) -> String {
 fn incomplete_notice(findings: &[ResolvedFinding]) -> Option<String> {
     let incomplete = findings
         .iter()
-        .filter_map(|resolved| match &resolved.finding.kind {
-            FindingKind::Effect {
-                effect,
-                finding: EffectFindingClass::AnalysisIncomplete,
-                ..
-            } => Some((
+        .filter(|resolved| resolved.finding.kind.finding == EffectFindingClass::AnalysisIncomplete)
+        .map(|resolved| {
+            (
                 resolved.finding.root.as_deref().unwrap_or("unknown root"),
-                effect.as_str(),
+                resolved.finding.kind.effect.as_str(),
                 resolved.finding.reason.as_str(),
-            )),
-            _ => None,
+            )
         })
         .collect::<Vec<_>>();
     let [(root, effect, reason)] = incomplete.as_slice() else {

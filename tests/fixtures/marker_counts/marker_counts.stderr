@@ -1,0 +1,133 @@
+error: [TRACE-ID] function `named_missing` may have panic effect
+  --> src/lib.rs:53:1
+   |
+53 | pub fn named_missing() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+56 |     (contract_a(), contract_b());
+   |                    ------------ this may have panic effect
+   |
+note: `contract_b` has documented `# Panics` obligation
+  --> src/lib.rs:32:5
+   |
+32 |   /// # Panics
+   |  _____^
+33 | | /// - first: first condition holds.
+34 | | /// - second: second condition holds.
+35 | | fn contract_b() {}
+   | |_______________^
+   = note: remaining unsatisfied panic requirement `second: second condition holds.`
+   = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+  --> src/lib.rs:53:1
+   |
+53 | pub fn named_missing() {
+   | ^^^^^^^^^^^^^^^^^^^^^^
+
+error: [TRACE-ID] function `named_missing` may have panic effect
+  --> src/lib.rs:53:1
+   |
+53 | pub fn named_missing() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+56 |     (contract_a(), contract_b());
+   |      ------------ this may have panic effect
+   |
+note: `contract_a` has documented `# Panics` obligation
+  --> src/lib.rs:27:5
+   |
+27 |   /// # Panics
+   |  _____^
+28 | | /// - first: first condition holds.
+29 | | /// - second: second condition holds.
+30 | | fn contract_a() {}
+   | |_______________^
+   = note: remaining unsatisfied panic requirement `second: second condition holds.`
+   = help: [option 1] update the recorded `// PANIC:` justification to address each remaining `# Panics` requirement
+help: [option 2] document this function's obligations with `/// # Panics` here
+  --> src/lib.rs:53:1
+   |
+53 | pub fn named_missing() {
+   | ^^^^^^^^^^^^^^^^^^^^^^
+
+error: [TRACE-ID] function `override_sites` may have panic effect
+  --> src/lib.rs:23:1
+   |
+23 | pub fn override_sites(first: usize, second: usize) -> (usize, usize) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+24 |     (12 / first, 24 / second)
+   |                  ----------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `override_sites` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `override_sites` may have panic effect
+  --> src/lib.rs:23:1
+   |
+23 | pub fn override_sites(first: usize, second: usize) -> (usize, usize) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+24 |     (12 / first, 24 / second)
+   |      ---------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `override_sites` can have panic effect, add a `# Panics` section
+
+error: [sniff-test::safety::ambiguous-marker] function `safety_over` has an ambiguous `// SAFETY:` marker
+  --> src/lib.rs:71:1
+   |
+71 | /     // SAFETY: left points to a live initialized byte.
+72 | |     // SAFETY: right points to a live initialized byte.
+73 | |     unsafe { (*left, *right) }
+   | |_^
+   |
+   = note: marker has 2 `// SAFETY:` justifications for 1 safety effect group
+note: effect 1 comes from
+  --> src/lib.rs:73:15
+   |
+73 |     unsafe { (*left, *right) }
+   |               ^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: [sniff-test::panic::ambiguous-marker] function `source_over` has an ambiguous `// PANIC:` marker
+  --> src/lib.rs:16:1
+   |
+16 | /     // PANIC: checked.
+...  |
+19 | |     (12 / first, 24 / second)
+   | |_^
+   |
+   = note: marker has 3 `// PANIC:` justifications for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:19:6
+   |
+19 |     (12 / first, 24 / second)
+   |      ^^^^^^^^^^
+note: effect 2 comes from
+  --> src/lib.rs:19:18
+   |
+19 |     (12 / first, 24 / second)
+   |                  ^^^^^^^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: [sniff-test::panic::ambiguous-marker] function `source_under` has an ambiguous `// PANIC:` marker
+  --> src/lib.rs:10:1
+   |
+10 | /     // PANIC: both denominators are nonzero.
+11 | |     (12 / first, 24 / second)
+   | |_^
+   |
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 comes from
+  --> src/lib.rs:11:6
+   |
+11 |     (12 / first, 24 / second)
+   |      ^^^^^^^^^^
+note: effect 2 comes from
+  --> src/lib.rs:11:18
+   |
+11 |     (12 / first, 24 / second)
+   |                  ^^^^^^^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `marker_counts` (lib) due to 7 previous errors

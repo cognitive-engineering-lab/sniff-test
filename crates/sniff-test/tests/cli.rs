@@ -14,6 +14,10 @@ use common::{
     rustc_sysroot,
 };
 
+fn tagged_source(lint: &str, source: &str) -> String {
+    format!("#![{lint}]\n{source}")
+}
+
 fn run_fixture_copy(root: &Path, args: &[&str]) -> CommandOutput {
     let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     clean_cargo_package_env(&mut command);
@@ -85,13 +89,12 @@ fn callback_explanation_keeps_the_consumer_and_folds_adapters() {
 #[test]
 fn dependency_macro_expansions_share_one_trace_id() {
     let temp = tempfile::tempdir().unwrap();
-    let workspace = temp.path().join("macro_expansions");
+    let app = temp.path().join("macro_expansions");
     copy_fixture_dir(
         &repo_root().join("tests/fixtures/dependency_macro_expansions"),
-        &workspace,
+        &app,
     )
     .unwrap();
-    let app = workspace.join("app");
     let _guard = lock_nested_cargo();
 
     let first = run_fixture_copy(&app, &["-e", "panic"]);
@@ -128,7 +131,7 @@ fn dependency_macro_expansions_share_one_trace_id() {
     }
     // The recorded extern has not been rebuilt yet. Its old artifact ID alone
     // cannot tell the replay that this dependency changed.
-    let source = workspace.join("dep/src/lib.rs");
+    let source = app.join("dep/src/lib.rs");
     let edited = fs::read_to_string(&source)
         .unwrap()
         .replace("*$v.first().unwrap()", "0u8");
@@ -263,7 +266,7 @@ fn explain_replays_the_reporting_unit_of_a_previous_run() {
     )
     .unwrap();
     let _guard = lock_nested_cargo();
-    let report = run_fixture_copy(&root, &["--message-format", "json"]);
+    let report = run_fixture_copy(&root, &["--message-format", "json", "--", "--workspace"]);
     assert!(report.status.success(), "{}", report.stderr);
     let traces = report
         .stdout
@@ -303,7 +306,7 @@ fn explain_replays_the_reporting_unit_of_a_previous_run() {
         .iter()
         .find(|(_, path)| path == "local_sites::direct_macro")
         .unwrap();
-    let source = root.join("app/src/lib.rs");
+    let source = root.join("src/lib.rs");
     let edited = format!(
         "// shifts every source range\n{}",
         fs::read_to_string(&source).unwrap()
@@ -565,13 +568,21 @@ dep = { path = "dep" }
     .unwrap();
     fs::write(
         root.join("dep/src/lib.rs"),
-        "pub fn greeting() {}\npub fn boom() { panic!(\"boom\"); }\n",
+        tagged_source(
+            "warn(sniff_test::panic)",
+            "pub fn greeting() {}\npub fn boom() { panic!(\"boom\"); }\n",
+        ),
     )
     .unwrap();
     let main = root.join("src/main.rs");
-    fs::write(&main, "fn main() { dep::greeting(); }\n").unwrap();
-    let config = root.join("sniff-test.toml");
-    fs::write(&config, "[analysis]\nreport-roots = \"public\"\n").unwrap();
+    fs::write(
+        &main,
+        tagged_source(
+            "warn(sniff_test::panic)",
+            "fn main() { dep::greeting(); }\n",
+        ),
+    )
+    .unwrap();
 
     let _cargo_guard = lock_nested_cargo();
     let run = |selection: &[&str]| {
@@ -580,7 +591,7 @@ dep = { path = "dep" }
         let output = command
             .env("CARGO_PRIMARY_PACKAGE", "1")
             .current_dir(root)
-            .args(["-e", "panic", "--message-format", "json", "--"])
+            .args(["--message-format", "json", "--"])
             .args(selection)
             .output()
             .unwrap();
@@ -617,14 +628,42 @@ dep = { path = "dep" }
     assert_eq!(workspace["dep"], dep_only["dep"]);
     assert_eq!(workspace["app"], app_only["app"]);
 
-    fs::write(config, "[analysis]\nreport-roots = [\"app::main\"]\n").unwrap();
-    assert_eq!(run(&[]), app_only);
-    fs::write(main, "fn main() { dep::boom(); }\n").unwrap();
+    fs::write(
+        main,
+        tagged_source("warn(sniff_test::panic)", "fn main() { dep::boom(); }\n"),
+    )
+    .unwrap();
     let reachable = run(&[]);
     assert_eq!(reachable.len(), 1);
     let finding = &reachable["app"][0];
     assert_eq!(finding["root"], "app::main");
     assert!(finding.to_string().contains("dep::boom"), "{finding}");
+    // A safety selector leaves the dependency's default panic roots active.
+    fs::write(
+        root.join("dep/src/lib.rs"),
+        tagged_source(
+            "warn(sniff_test::safety)",
+            "pub fn boom() { panic!(\"boom\"); }\n",
+        ),
+    )
+    .unwrap();
+    let workspace = run(&["--workspace"]);
+    assert_eq!(workspace["dep"][0]["root"], "dep::boom");
+    assert_eq!(workspace["dep"][0]["effect"], "panic");
+    assert_eq!(workspace["app"][0]["root"], "app::main");
+
+    // The consumer still needs panic facts when boom is excluded as a local panic root.
+    fs::write(
+        root.join("dep/src/lib.rs"),
+        tagged_source(
+            "warn(sniff_test::safety)",
+            "#[warn(sniff_test::panic)]\npub fn greeting() {}\npub fn boom() { panic!(\"boom\"); }\n",
+        ),
+    )
+    .unwrap();
+    let workspace = run(&["--workspace"]);
+    assert_eq!(workspace["dep"], serde_json::json!([]));
+    assert_eq!(workspace["app"][0]["root"], "app::main");
 }
 
 #[test]
@@ -1091,18 +1130,18 @@ pub fn exported(values: &[u8], index: usize) -> u8 {
     let workspace_source = temp.path().join("definition_path_consumer.rs");
     fs::write(
         &workspace_source,
-        "pub fn exported(values: &[u8], index: usize) -> u8 {\n\
+        tagged_source(
+            "deny(sniff_test::panic)",
+            "pub fn exported(values: &[u8], index: usize) -> u8 {\n\
          definition_path_reexport::exported(values, index)\n\
          }\n",
+        ),
     )
     .expect("write workspace source");
     let manifest = temp.path().join("sniff-test.toml");
     fs::write(
         &manifest,
-        "[analysis]\n\
-         report-roots = [\"definition_path_consumer::exported\"]\n\
-         \n\
-         [panic.lints]\n\
+        "[panic.lints]\n\
          operation = \"allow\"\n\
          invocation = \"deny\"\n",
     )
@@ -1215,6 +1254,17 @@ fn workspace_lint_policy_reinterprets_unchanged_dependency_facts() {
     let denied_report: serde_json::Value =
         serde_json::from_slice(&denied.stdout).expect("parse denied workspace report");
     assert_denied_dependency_bounds_check(&denied_report);
+
+    // An explicit selector overrides manifest severity using the same dependency facts.
+    let source = fs::read_to_string(&fixture.workspace_source).unwrap();
+    fs::write(
+        &fixture.workspace_source,
+        tagged_source("deny(sniff_test::panic)", &source),
+    )
+    .unwrap();
+    let tagged = run_workspace(&fixture.allow_manifest);
+    assert_success(&tagged, "attribute-selected workspace unit");
+    assert_denied_dependency_bounds_check(&serde_json::from_slice(&tagged.stdout).unwrap());
 
     let final_bytes = fs::read(&dependency_cache)
         .unwrap_or_else(|error| panic!("failed to reread {}: {error}", dependency_cache.display()));
@@ -1362,15 +1412,14 @@ fn ordinary_workspace_binary_is_interpreted_without_a_cache_identity() {
     let source = temp.path().join("workspace_binary.rs");
     fs::write(
         &source,
-        "fn main() {\n    let unused = 1_u8;\n    workspace_binary_dependency::touch();\n}\n",
+        tagged_source(
+            "warn(sniff_test::panic)",
+            "fn main() {\n    let unused = 1_u8;\n    workspace_binary_dependency::touch();\n}\n",
+        ),
     )
     .expect("write workspace binary");
     let manifest = temp.path().join("sniff-test.toml");
-    fs::write(
-        &manifest,
-        "[analysis]\nreport-roots = [\"workspace_binary::main\"]\n",
-    )
-    .expect("write manifest");
+    fs::write(&manifest, "").expect("write manifest");
     let mut command = direct_driver_command();
     let output = command
         .args(["--manifest"])
@@ -1516,18 +1565,18 @@ fn stale_source_marker_facts_are_rejected_even_when_rustc_identity_is_unchanged(
     let workspace_source = temp.path().join("stale_marker_workspace.rs");
     fs::write(
         &workspace_source,
-        "pub fn workspace_root(pointer: *const u8) -> u8 {\n\
+        tagged_source(
+            "deny(sniff_test::safety)",
+            "pub fn workspace_root(pointer: *const u8) -> u8 {\n\
              stale_marker_dependency::read(pointer)\n\
          }\n",
+        ),
     )
     .expect("write workspace source");
     let manifest = temp.path().join("sniff-test.toml");
     fs::write(
         &manifest,
-        "[analysis]\n\
-         report-roots = [\"stale_marker_workspace::workspace_root\"]\n\
-         \n\
-         [safety.lints]\n\
+        "[safety.lints]\n\
          operation = \"deny\"\n",
     )
     .expect("write manifest");
@@ -1618,15 +1667,14 @@ fn fixed_name_dependency_cache_must_match_the_crate_rustc_actually_loaded() {
     let workspace_source = temp.path().join("fixed_identity_workspace.rs");
     fs::write(
         &workspace_source,
-        "pub fn workspace_root() -> u8 { renamed_dependency::dependency_value() }\n",
+        tagged_source(
+            "warn(sniff_test::panic)",
+            "pub fn workspace_root() -> u8 { renamed_dependency::dependency_value() }\n",
+        ),
     )
     .expect("write workspace source");
     let manifest = temp.path().join("sniff-test.toml");
-    fs::write(
-        &manifest,
-        "[analysis]\nreport-roots = [\"fixed_identity_workspace::workspace_root\"]\n",
-    )
-    .expect("write manifest");
+    fs::write(&manifest, "").expect("write manifest");
     let output = run_workspace_unit(
         temp.path(),
         &cache_dir,
@@ -1677,13 +1725,13 @@ fn unused_dependency_facts_produce_no_workspace_findings() {
     assert_silent_success(&dependency_output, "unused dependency analysis");
 
     let workspace_source = temp.path().join("unused_ir_workspace.rs");
-    fs::write(&workspace_source, "pub fn workspace_root() {}\n").expect("write workspace source");
-    let manifest = temp.path().join("sniff-test.toml");
     fs::write(
-        &manifest,
-        "[analysis]\nreport-roots = [\"unused_ir_workspace::workspace_root\"]\n",
+        &workspace_source,
+        tagged_source("warn(sniff_test::panic)", "pub fn workspace_root() {}\n"),
     )
-    .expect("write manifest");
+    .expect("write workspace source");
+    let manifest = temp.path().join("sniff-test.toml");
+    fs::write(&manifest, "").expect("write manifest");
     let output = run_workspace_unit(
         temp.path(),
         &cache_dir,
@@ -1718,18 +1766,18 @@ fn cached_dependency_source_is_verified_before_rendering_a_snippet() {
     let workspace_source = temp.path().join("cached_source_workspace.rs");
     fs::write(
         &workspace_source,
-        "pub fn workspace_root(values: &[u8], index: usize) -> u8 {\n\
+        tagged_source(
+            "warn(sniff_test::panic)",
+            "pub fn workspace_root(values: &[u8], index: usize) -> u8 {\n\
              cached_source_dependency::indexed(values, index)\n\
          }\n",
+        ),
     )
     .expect("write workspace source");
     let manifest = temp.path().join("sniff-test.toml");
     fs::write(
         &manifest,
-        "[analysis]\n\
-         report-roots = [\"cached_source_workspace::workspace_root\"]\n\
-         \n\
-         [panic.lints]\n\
+        "[panic.lints]\n\
          operation = \"warn\"\n\
          invocation = \"allow\"\n",
     )
@@ -1906,7 +1954,7 @@ fn cargo_frontend_fails_when_dependency_analysis_cannot_be_cached() {
         .args(["--cache-dir"])
         .arg(&cache_dir)
         .args(["--color", "never"])
-        .current_dir(fixture.join("app"))
+        .current_dir(&fixture)
         .output()
         .expect("run cargo frontend");
 
@@ -1979,6 +2027,10 @@ fn unknown_manifest_entries_suggest_regeneration_once() {
         (
             "\n[analysis]\nold-option = true",
             "unknown field `old-option`",
+        ),
+        (
+            "\n[analysis]\nreport-roots = 'public'",
+            "unknown field `report-roots`",
         ),
         ("\n[obsolete]", "unknown effect section `obsolete`"),
         // `direct_panic`'s config already ends in `[panic.lints.operations]`.
@@ -2256,20 +2308,14 @@ impl PolicyReinterpretationFixture {
         let allow_manifest = root.join("allow.toml");
         fs::write(
             &allow_manifest,
-            "[analysis]\n\
-             report-roots = [\"policy_workspace::workspace_root\"]\n\
-             \n\
-             [panic.lints]\n\
+            "[panic.lints]\n\
              operation = \"allow\"\n",
         )
         .expect("write allow manifest");
         let deny_manifest = root.join("deny.toml");
         fs::write(
             &deny_manifest,
-            "[analysis]\n\
-             report-roots = [\"policy_workspace::workspace_root\"]\n\
-             \n\
-             [panic.lints]\n\
+            "[panic.lints]\n\
              operation = \"deny\"\n",
         )
         .expect("write deny manifest");
@@ -2570,21 +2616,21 @@ fn source_overrides_reject_unmatched_ambiguous_and_overlapping_selectors() {
         (
             "reject-missing.toml",
             &[
-                "source override `source_contract_overrides:0.1.0/src/lib.rs:15:16` matched no definition",
+                "source override `source_contract_overrides:0.1.0/src/lib.rs:5:6` matched no definition",
             ][..],
         ),
         (
             "reject-ambiguous.toml",
             &[
-                "source override `source_contract_overrides:0.1.0/src/lib.rs:14:18` matched multiple definitions",
-                "`source_contract_overrides::adjacent_panic` at src/lib.rs:18",
-                "`source_contract_overrides::selected_panic` at src/lib.rs:14",
+                "source override `source_contract_overrides:0.1.0/src/lib.rs:4:8` matched multiple definitions",
+                "`source_contract_overrides::adjacent_panic` at src/lib.rs:8",
+                "`source_contract_overrides::selected_panic` at src/lib.rs:4",
             ][..],
         ),
         (
             "reject-overlap.toml",
             &[
-                "overlapping source overrides `source_contract_overrides:0.1.0/src/lib.rs:12:14` and `source_contract_overrides:0.1.0/src/lib.rs:14:16` both match `source_contract_overrides::selected_panic`",
+                "overlapping source overrides `source_contract_overrides:0.1.0/src/lib.rs:2:4` and `source_contract_overrides:0.1.0/src/lib.rs:4:6` both match `source_contract_overrides::selected_panic`",
             ][..],
         ),
     ] {
@@ -2849,40 +2895,16 @@ fn source_justification_overrides_isolate_crates_and_versions_sharing_source_fil
         &root,
     )
     .expect("copy source justification fixture");
-    let source_path = root.join("dependency/src/lib.rs").canonicalize().unwrap();
+    let source_path = root.join("dep/src/lib.rs").canonicalize().unwrap();
     let local_source = root.join("src/lib.rs");
     let mut code = fs::read_to_string(&local_source).unwrap();
     writeln!(code, "\n#[path = {source_path:?}]\nmod mirrored;").unwrap();
     writeln!(
         code,
-        "pub fn mirrored_control() {{ mirrored::selected(); }}"
+        "#[deny(sniff_test::panic)]\npub fn mirrored_control() {{ mirrored::selected(); }}"
     )
     .unwrap();
     fs::write(&local_source, code).unwrap();
-    let roots = [
-        "local_selected",
-        "local_control",
-        "named_selected",
-        "named_control",
-        "dependency_selected",
-        "dependency_control",
-        "mirrored_control",
-    ]
-    .map(|name| format!("source_justification_overrides::{name}"));
-    let config_path = root.join("sniff-test.toml");
-    let config = fs::read_to_string(&config_path).unwrap();
-    fs::write(
-        &config_path,
-        config.replacen(
-            "[analysis]",
-            &format!(
-                "[analysis]\nreport-roots = {}",
-                serde_json::to_string(&roots).unwrap()
-            ),
-            1,
-        ),
-    )
-    .unwrap();
     let cache_dir = temp.path().join("cache");
     let binary = PathBuf::from(env!("CARGO_BIN_EXE_cargo-sniff-test"));
     let analyze = || {
@@ -2962,11 +2984,11 @@ fn invalid_source_justification_overrides_fail_closed() {
     let _cargo_guard = lock_nested_cargo();
     for (entries, expected) in [
         (
-            "\"src/lib.rs:18:99\" = \"PANIC: checked.\"\n",
+            "\"src/lib.rs:16:99\" = \"PANIC: checked.\"\n",
             "is outside the source file",
         ),
         (
-            "\"src/lib.rs:17:18\" = \"PANIC: checked.\"\n\"src/lib.rs:18:19\" = \"PANIC: again.\"\n",
+            "\"src/lib.rs:15:16\" = \"PANIC: checked.\"\n\"src/lib.rs:16:17\" = \"PANIC: again.\"\n",
             "overlapping justification overrides for panic",
         ),
     ] {

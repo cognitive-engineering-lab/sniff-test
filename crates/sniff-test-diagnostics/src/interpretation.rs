@@ -25,7 +25,7 @@ use sniff_test_core::report_model::{
     InterpretedSiteKind, MarkerEffectSite, RootInterpretation, TraceId, UnresolvedCallCoverage,
     UnresolvedCallMechanism, UnresolvedCallSite,
 };
-use sniff_test_core::report_roots::ReportRoot;
+use sniff_test_core::report_roots::{ReportRoot, ReportRootSelection};
 use sniff_test_core::source_overrides::{ContractSourceArtifact, resolve_source_overrides};
 
 use super::findings::{
@@ -34,10 +34,6 @@ use super::findings::{
 };
 use super::report::render_span;
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "rustc context and its metadata loader accompany the workspace interpretation inputs"
-)]
 /// Convert core interpretations into findings with source locations, and keep
 /// per effect what `--explain` needs to list each traced finding's paths.
 ///
@@ -48,17 +44,16 @@ pub fn interpret_workspace<'tcx>(
     tcx: TyCtxt<'tcx>,
     analysis: &AnalyzedArtifact,
     metadata_loader: &dyn rustc_metadata::creader::MetadataLoader,
-    report_roots: &[ReportRoot<'tcx>],
+    selection: &ReportRootSelection<'tcx>,
     config: &SniffTestConfig,
     package_version: Option<&str>,
     effects: &[Box<dyn Effect + '_>],
-    cli_effects: &BTreeSet<EffectKey>,
-    item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
 ) -> Result<WorkspaceInterpretation, AnalysisError> {
     let local = &analysis.facts;
     let local_stable_crate_id = analysis.local_stable_crate_id;
     let dependencies = &analysis.dependencies;
-    let roots = report_roots
+    let roots = selection
+        .roots
         .iter()
         .copied()
         .map(|root| interpretation_root(tcx, root))
@@ -123,8 +118,7 @@ pub fn interpret_workspace<'tcx>(
         config,
         &source_overrides,
         effects,
-        cli_effects,
-        item_effects,
+        &selection.effects,
         &crate_names,
         |range| local_files.contains(&range.file) && sources.resolve(Some(range)).0.is_some(),
     )?;
@@ -269,7 +263,7 @@ fn adapt_result(
                 findings.push(adapt_incomplete(
                     sources,
                     &root.root,
-                    FindingKind::Effect {
+                    FindingKind {
                         effect: effect.as_str().to_owned(),
                         finding: EffectFindingClass::AnalysisIncomplete,
                         operation: None,
@@ -528,7 +522,7 @@ fn finding_description(
     let effect = &finding.effect;
     let effect_name = effect.key.as_str();
     let obligation = effect.obligation;
-    let class = |operation: Option<String>| FindingKind::Effect {
+    let class = |operation: Option<String>| FindingKind {
         effect: effect_name.to_owned(),
         finding: finding.kind.class(),
         operation,

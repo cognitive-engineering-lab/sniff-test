@@ -1,0 +1,24 @@
+warning: [TRACE-ID] function `other` may have panic effect
+ --> src/lib.rs:7:1
+  |
+7 | pub fn other() {
+  | ^^^^^^^^^^^^^^ this is a public item
+8 |     panic!("visible only with default panic roots");
+  |     ----------------------------------------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `other` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `suppressed` may have safety effect
+ --> src/lib.rs:2:1
+  |
+2 | pub fn suppressed(ptr: *const u8) {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+3 |     let _ = unsafe { *ptr };
+  |                      ---- this may have safety effect
+  |
+  = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+  = help: if `suppressed` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `attribute_roots` (lib) generated 2 warnings

@@ -1,12 +1,6 @@
 [compiler]
 inline-mir = "off"
 
-[analysis]
-report-roots = [
-    "optimizer_pruning::const_false_call",
-    "optimizer_pruning::documented_inlinable_call",
-]
-
 [panic]
 [panic.lints]
 invocation = "warn"

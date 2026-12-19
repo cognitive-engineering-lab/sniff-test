@@ -1,36 +1,36 @@
 error: [TRACE-ID] function `basic_closure_panics` may have panic effect
-  --> src/lib.rs:8:1
-   |
- 8 | pub fn basic_closure_panics() {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 9 |     let panic = || panic!("called closure");
-10 |     calls_fn(panic);
-   |     --------------- this may have panic effect
-   |
+ --> src/lib.rs:2:1
+  |
+2 | pub fn basic_closure_panics() {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+3 |     let panic = || panic!("called closure");
+4 |     calls_fn(panic);
+  |     --------------- this may have panic effect
+  |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:9:20
-   |
- 9 |     let panic = || panic!("called closure");
-   |                    ^^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `basic_closure_panics` can have panic effect, add a `# Panics` section
+ --> src/lib.rs:3:20
+  |
+3 |     let panic = || panic!("called closure");
+  |                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `basic_closure_panics` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `dyn_box_closure_boundary` may have panic effect
-  --> src/lib.rs:13:1
+  --> src/lib.rs:8:1
    |
-13 | pub fn dyn_box_closure_boundary() {
+ 8 | pub fn dyn_box_closure_boundary() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-14 |     let panics: Box<dyn Fn() -> i32> = Box::new(|| panic!("boxed dyn closure"));
-15 |     calls_dyn_box(panics);
+ 9 |     let panics: Box<dyn Fn() -> i32> = Box::new(|| panic!("boxed dyn closure"));
+10 |     calls_dyn_box(panics);
    |     --------------------- this may have panic effect
    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:14:52
+  --> src/lib.rs:9:52
    |
-14 |     let panics: Box<dyn Fn() -> i32> = Box::new(|| panic!("boxed dyn closure"));
+ 9 |     let panics: Box<dyn Fn() -> i32> = Box::new(|| panic!("boxed dyn closure"));
    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `dyn_box_closure_boundary` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-error: could not compile `closure-call-graph` (lib) due to 2 previous errors
+error: could not compile `closure_call_graph` (lib) due to 2 previous errors

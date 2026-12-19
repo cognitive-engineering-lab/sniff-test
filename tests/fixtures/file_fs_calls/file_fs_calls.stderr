@@ -1,0 +1,162 @@
+error: [TRACE-ID] function `create` may have file effect
+  --> src/lib.rs:55:1
+   |
+55 | pub fn create(path: &Path) -> io::Result<std::fs::File> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+56 |     std::fs::File::create(path)
+   |     --------------------------- this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `create` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `create_new` may have file effect
+  --> src/lib.rs:60:1
+   |
+60 | pub fn create_new(path: &Path) -> io::Result<std::fs::File> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+61 |     std::fs::File::create_new(path)
+   |     ------------------------------- this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `create_new` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `delete` may have file effect
+  --> src/lib.rs:70:1
+   |
+70 | pub fn delete(path: &Path) -> io::Result<()> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+71 |     std::fs::remove_file(path)
+   |     -------------------------- this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `delete` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `through_write_wrapper` may have file effect
+    --> src/lib.rs:94:1
+     |
+  94 | pub fn through_write_wrapper(file: &mut std::fs::File, contents: &[u8]) -> io::Result<()> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+  95 |     private_write(file, contents)
+     |     ----------------------------- this may have file effect
+     |
+note: `through_write_wrapper` reaches `write` here
+    --> [SYSROOT]/lib/rustlib/src/rust/library/std/src/io/mod.rs:1859:19
+     |
+1859 |             match self.write(buf) {
+     |                   ^^^^^^^^^^^^^^^
+     = note: could not verify `// FILE:` justification in toolchain crate `std`: no usable span was available for marker association
+help: if this call cannot have file effect, explain why with a `// FILE:` comment
+    --> src/lib.rs:90:5
+     |
+  90 |     file.write_all(contents)
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^
+     = help: if `through_write_wrapper` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `truncate` may have file effect
+  --> src/lib.rs:65:1
+   |
+65 | pub fn truncate(file: &std::fs::File) -> io::Result<()> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+66 |     file.set_len(0)
+   |     --------------- this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `truncate` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write` may have file effect
+  --> src/lib.rs:17:1
+   |
+17 | pub fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+18 |     std::fs::write(path, contents)
+   |     ------------------------------ this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `write` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write_all` may have file effect
+    --> src/lib.rs:75:1
+     |
+  75 | pub fn write_all(file: &mut std::fs::File, contents: &[u8]) -> io::Result<()> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+  76 |     file.write_all(contents)
+     |     ------------------------ this may have file effect
+     |
+note: `write_all` reaches `write` here
+    --> [SYSROOT]/lib/rustlib/src/rust/library/std/src/io/mod.rs:1859:19
+     |
+1859 |             match self.write(buf) {
+     |                   ^^^^^^^^^^^^^^^
+     = note: could not verify `// FILE:` justification in toolchain crate `std`: no usable span was available for marker association
+     = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+     = help: if `write_all` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write_all_vectored` may have file effect
+    --> src/lib.rs:104:1
+     |
+ 104 | pub fn write_all_vectored(file: &mut std::fs::File, contents: &[u8]) -> io::Result<()> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 105 |     file.write_all_vectored(&mut [io::IoSlice::new(contents)])
+     |     ---------------------------------------------------------- this may have file effect
+     |
+note: `write_all_vectored` reaches `write_vectored` here
+    --> [SYSROOT]/lib/rustlib/src/rust/library/std/src/io/mod.rs:1924:19
+     |
+1924 |             match self.write_vectored(bufs) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: could not verify `// FILE:` justification in toolchain crate `std`: no usable span was available for marker association
+     = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+     = help: if `write_all_vectored` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write_direct` may have file effect
+  --> src/lib.rs:80:1
+   |
+80 | pub fn write_direct(file: &mut std::fs::File, contents: &[u8]) -> io::Result<usize> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+81 |     file.write(contents)
+   |     -------------------- this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `write_direct` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write_fmt` may have file effect
+    --> src/lib.rs:109:1
+     |
+ 109 | pub fn write_fmt(file: &mut std::fs::File) -> io::Result<()> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 110 |     write!(file, "value: {}", 42)
+     |     ----------------------------- this may have file effect
+     |
+note: `write_fmt` reaches `write` here
+    --> [SYSROOT]/lib/rustlib/src/rust/library/std/src/io/mod.rs:1859:19
+     |
+1859 |             match self.write(buf) {
+     |                   ^^^^^^^^^^^^^^^
+     = note: could not verify `// FILE:` justification in toolchain crate `std`: no usable span was available for marker association
+     = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+     = help: if `write_fmt` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write_shared` may have file effect
+  --> src/lib.rs:85:1
+   |
+85 | pub fn write_shared(mut file: &std::fs::File, contents: &[u8]) -> io::Result<usize> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+86 |     file.write(contents)
+   |     -------------------- this may have file effect
+   |
+   = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+   = help: if `write_shared` can have file effect, add a `# File` section
+
+error: [TRACE-ID] function `write_vectored` may have file effect
+   --> src/lib.rs:99:1
+    |
+ 99 | pub fn write_vectored(file: &mut std::fs::File, contents: &[u8]) -> io::Result<usize> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+100 |     file.write_vectored(&[io::IoSlice::new(contents)])
+    |     -------------------------------------------------- this may have file effect
+    |
+    = help: if this call cannot have file effect, explain why with a `// FILE:` comment
+    = help: if `write_vectored` can have file effect, add a `# File` section
+
+note: run `cargo sniff-test -e file --explain <trace-id>` to list every execution path
+error: could not compile `file-fs-calls` (lib) due to 12 previous errors

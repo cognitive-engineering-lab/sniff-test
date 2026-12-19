@@ -3,12 +3,6 @@ inline-mir = "off"
 
 [analysis]
 effect-doc-matching = "exact"
-report-roots = [
-    "panic_requirements::satisfied",
-    "panic_requirements::partially_satisfied",
-    "panic_requirements::documented_contract",
-    "panic_requirements::reaches_documented_contract",
-]
 
 [panic]
 [panic.lints]

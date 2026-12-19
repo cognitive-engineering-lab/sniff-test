@@ -1,7 +1,3 @@
-//! ```bless
-//! case included_contract_diagnostics
-//! ```
-
 pub trait Risky {
     #[doc = include_str!("../doc/panic.md")]
     fn checked(&self, valid: bool);

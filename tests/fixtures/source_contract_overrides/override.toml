@@ -7,7 +7,7 @@ selector must replace the namespace-selected markdown for this definition.
 """
 
 [overrides.crates."source_contract_overrides"."0.1.0"]
-"src/lib.rs:14:16" = """
+"src/lib.rs:4:6" = """
 # Panics
 
 - selected: `flag` must be true.

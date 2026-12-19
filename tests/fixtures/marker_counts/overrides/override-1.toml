@@ -1,0 +1,4 @@
+[overrides.crates."overrides"."0.1.0"]
+"src/lib.rs:17:17" = """
+PANIC: denominator checked.
+"""

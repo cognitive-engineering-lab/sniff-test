@@ -1,8 +1,8 @@
 [package]
-name = "source-contract-overrides"
+name = "source_contract_overrides"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-source-contract-dependency = { path = "dependency" }
-source-contract-dependency-v2 = { path = "dependency-v2", package = "source-contract-dependency" }
+source-contract-dependency = { path = "dep/dependency" }
+source-contract-dependency-v2 = { path = "dep/dependency-v2", package = "source-contract-dependency" }

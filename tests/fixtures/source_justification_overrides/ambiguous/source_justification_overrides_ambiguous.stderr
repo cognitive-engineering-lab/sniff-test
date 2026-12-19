@@ -1,0 +1,22 @@
+error: [sniff-test::panic::ambiguous-marker] function `ambiguous` has an ambiguous `// PANIC:` marker
+ --> src/lib.rs:7:1
+  |
+7 | /     let _ = 12 / first;
+8 | |     let _ = 24 / second;
+9 | | }
+  | |_^
+  |
+  = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+note: effect 1 comes from
+ --> src/lib.rs:7:13
+  |
+7 |     let _ = 12 / first;
+  |             ^^^^^^^^^^
+note: effect 2 comes from
+ --> src/lib.rs:8:13
+  |
+8 |     let _ = 24 / second;
+  |             ^^^^^^^^^^^
+  = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: could not compile `ambiguous` (lib) due to 1 previous error

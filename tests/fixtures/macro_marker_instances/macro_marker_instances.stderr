@@ -1,9 +1,9 @@
 error: [TRACE-ID] function `direct_call_requires_justification` may have safety effect
-  --> src/lib.rs:18:1
+  --> src/lib.rs:20:1
    |
-18 | pub fn direct_call_requires_justification() {
+20 | pub fn direct_call_requires_justification() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-19 |     unsafe { perform() }
+21 |     unsafe { perform() }
    |              --------- this may have safety effect
    |
 note: `perform` has documented `# Safety` obligation

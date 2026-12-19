@@ -1,0 +1,19 @@
+error: [TRACE-ID] function `returned` may have panic effect
+ --> src/lib.rs:2:1
+  |
+2 | pub fn returned(value: Option<u8>) -> Option<u8> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+3 |     let mut closure = dependency_closure_dep::make_consumer(value);
+4 |     closure()
+  |     --------- this may have panic effect
+  |
+note: `{closure#0}` reaches panic effect operation here
+ --> dep/src/lib.rs:4:9
+  |
+4 |         assert!(value.is_some(), "returned dependency closure");
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: if `returned` can have panic effect, add a `# Panics` section
+  = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `returned` (lib) due to 1 previous error

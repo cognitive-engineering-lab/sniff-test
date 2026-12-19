@@ -1,0 +1,9 @@
+error: unknown sniff-test effect `pnaic`
+ --> examples/invalid_effect.rs:1:28
+  |
+1 | #[sniff_test::allow(panic, pnaic)]
+  |                            ^^^^^
+  |
+  = help: available effects: panic, safety, allocation, file
+
+error: could not compile `report-root-macros` (example "invalid_effect") due to 1 previous error

@@ -1,0 +1,39 @@
+warning: [sniff-test::panic::unresolved-call-target] function `unresolved::unresolved` has incomplete panic coverage
+  --> dep/src/lib.rs:11:5
+   |
+11 |     value.run();
+   |     ^^^^^^^^^^^
+   |
+note: `unresolved` reaches this call here
+  --> src/main.rs:14:41
+   |
+14 | pub fn unresolved(value: &dyn Runner) { drive(value); }
+   |                                         ^^^^^^^^^^^^
+note: panic coverage is incomplete here: unresolved dynamic-dispatch call target (dyn_dispatch_dep::Runner::run)
+  --> dep/src/lib.rs:11:5
+   |
+11 |     value.run();
+   |     ^^^^^^^^^^^
+   = note: the call to `dyn_dispatch_dep::Runner::run` uses dynamic dispatch
+   = help: document caller-visible `# Panics` obligations on the trait method declaration
+
+warning: [sniff-test::safety::unresolved-call-target] function `unresolved::unresolved` has incomplete safety coverage
+  --> dep/src/lib.rs:11:5
+   |
+11 |     value.run();
+   |     ^^^^^^^^^^^
+   |
+note: `unresolved` reaches this call here
+  --> src/main.rs:14:41
+   |
+14 | pub fn unresolved(value: &dyn Runner) { drive(value); }
+   |                                         ^^^^^^^^^^^^
+note: safety coverage is incomplete here: unresolved dynamic-dispatch call target (dyn_dispatch_dep::Runner::run)
+  --> dep/src/lib.rs:11:5
+   |
+11 |     value.run();
+   |     ^^^^^^^^^^^
+   = note: the call to `dyn_dispatch_dep::Runner::run` uses dynamic dispatch
+   = help: document caller-visible `# Safety` obligations on the trait method declaration
+
+warning: `unresolved` (bin "unresolved") generated 2 warnings

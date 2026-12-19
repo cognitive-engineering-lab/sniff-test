@@ -1,8 +1,0 @@
-[analysis]
-report-roots = [
-    "ambiguous_safety::reused_marker_across_generic_instances",
-]
-
-[safety.lints]
-ambiguous-marker = "deny"
-invocation = "deny"

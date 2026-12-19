@@ -1,0 +1,6 @@
+[compiler]
+inline-mir = "off"
+
+[safety.lints]
+ambiguous-requirement = "deny"
+invocation = "deny"

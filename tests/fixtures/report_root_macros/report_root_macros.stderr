@@ -1,0 +1,77 @@
+error: [TRACE-ID] function `inherited` may have panic effect
+  --> src/main.rs:24:5
+   |
+24 |     pub fn inherited() {
+   |     ^^^^^^^^^^^^^^^^^^ this is a public item
+25 |         panic!("inherited");
+   |         ------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `inherited` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `explicit` may have panic effect
+  --> src/main.rs:18:1
+   |
+18 | pub fn explicit() {
+   | ^^^^^^^^^^^^^^^^^ this is a public item
+19 |     panic!("explicit");
+   |     ------------------ this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `explicit` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `forbidden` may have panic effect
+  --> src/main.rs:35:1
+   |
+35 | pub fn forbidden() {
+   | ^^^^^^^^^^^^^^^^^^ this is a public item
+36 |     panic!("forbidden");
+   |     ------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `forbidden` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `shorthand` may have panic effect
+  --> src/main.rs:61:1
+   |
+61 | pub fn shorthand() {
+   | ^^^^^^^^^^^^^^^^^^ this is a public item
+62 |     panic!("shorthand");
+   |     ------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `shorthand` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `stacked` may have panic effect
+  --> src/main.rs:53:1
+   |
+53 | pub fn stacked() {
+   | ^^^^^^^^^^^^^^^^ this is a public item
+54 |     panic!("stacked");
+   |     ----------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `stacked` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `warned` may have panic effect
+  --> src/main.rs:13:1
+   |
+13 | pub fn warned() {
+   | ^^^^^^^^^^^^^^^ this is a public item
+14 |     panic!("warned");
+   |     ---------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `warned` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test -e panic --explain <trace-id>` to list every execution path
+warning: this lint expectation is unfulfilled
+  --> src/main.rs:44:22
+   |
+44 | #[sniff_test::expect(panic)]
+   |                      ^^^^^
+   |
+   = note: `#[warn(unfulfilled_lint_expectations)]` on by default
+
+warning: `report-root-macros` (bin "report-root-macros") generated 5 warnings
+error: could not compile `report-root-macros` (bin "report-root-macros") due to 2 previous errors; 5 warnings emitted

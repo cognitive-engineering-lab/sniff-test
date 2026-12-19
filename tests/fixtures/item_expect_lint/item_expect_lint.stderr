@@ -1,21 +1,21 @@
 warning: this lint expectation is unfulfilled
-  --> src/lib.rs:21:31
+  --> src/lib.rs:20:10
    |
-21 | #[cfg_attr(sniff_test, expect(sniff_test::panic))]
-   |                               ^^^^^^^^^^^^^^^^^
+20 | #[expect(sniff_test::panic)]
+   |          ^^^^^^^^^^^^^^^^^
    |
    = note: `#[warn(unfulfilled_lint_expectations)]` on by default
 
 warning: this lint expectation is unfulfilled
-  --> src/lib.rs:26:31
+  --> src/lib.rs:25:10
    |
-26 | #[cfg_attr(sniff_test, expect(sniff_test::panic))]
-   |                               ^^^^^^^^^^^^^^^^^
+25 | #[expect(sniff_test::panic)]
+   |          ^^^^^^^^^^^^^^^^^
 
 warning: this lint expectation is unfulfilled
-  --> src/lib.rs:35:31
+  --> src/lib.rs:34:10
    |
-35 | #[cfg_attr(sniff_test, expect(sniff_test::panic))]
-   |                               ^^^^^^^^^^^^^^^^^
+34 | #[expect(sniff_test::panic)]
+   |          ^^^^^^^^^^^^^^^^^
 
 warning: `item-expect-lint` (lib) generated 3 warnings

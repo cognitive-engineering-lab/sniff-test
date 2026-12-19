@@ -1,0 +1,11 @@
+[package]
+name = "marker-instances-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+marker-instances-dep = { path = "dep/marker_instances" }
+marker-instances-left = { path = "dep/left" }
+
+[workspace]
+exclude = ["dep"]

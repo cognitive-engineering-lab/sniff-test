@@ -1,9 +1,6 @@
 [package]
-name = "binary-report-roots"
+name = "binary_report_roots"
 version = "0.1.0"
 edition = "2024"
-
-[features]
-public-main = []
 
 [workspace]

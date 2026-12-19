@@ -1,0 +1,7 @@
+[compiler]
+inline-mir = "off"
+
+[panic]
+trusted-boundary-namespaces = ["core", "std"]
+[safety]
+trusted-boundary-namespaces = ["core", "std"]

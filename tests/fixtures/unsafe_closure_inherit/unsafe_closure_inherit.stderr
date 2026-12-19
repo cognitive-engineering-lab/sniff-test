@@ -1,26 +1,26 @@
 warning: [sniff-test::safety::undocumented-invocation] call to `dangerous` may produce the safety effect, but `dangerous` has no documented `# Safety` obligation
- --> src/lib.rs:6:13
-  |
-6 |         (|| dangerous())();
-  |             ^^^^^^^^^^^
-  |
+  --> src/lib.rs:10:13
+   |
+10 |         (|| dangerous())();
+   |             ^^^^^^^^^^^
+   |
 note: `justified_closure` reaches this call here
- --> src/lib.rs:6:9
-  |
-6 |         (|| dangerous())();
-  |         ^^^^^^^^^^^^^^^^^^
-  = help: document the callee's caller obligations under a `# Safety` section
+  --> src/lib.rs:10:9
+   |
+10 |         (|| dangerous())();
+   |         ^^^^^^^^^^^^^^^^^^
+   = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `dangerous` may produce the safety effect, but `dangerous` has no documented `# Safety` obligation
-  --> src/lib.rs:12:13
+  --> src/lib.rs:16:13
    |
-12 |         (|| dangerous())();
+16 |         (|| dangerous())();
    |             ^^^^^^^^^^^
    |
 note: `unjustified_closure` reaches this call here
-  --> src/lib.rs:12:9
+  --> src/lib.rs:16:9
    |
-12 |         (|| dangerous())();
+16 |         (|| dangerous())();
    |         ^^^^^^^^^^^^^^^^^^
    = help: document the callee's caller obligations under a `# Safety` section
 

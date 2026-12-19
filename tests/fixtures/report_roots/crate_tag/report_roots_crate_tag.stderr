@@ -1,0 +1,24 @@
+error: [TRACE-ID] function `private_panic` may have panic effect
+  --> src/lib.rs:9:1
+   |
+ 9 | fn private_panic() {
+   | ^^^^^^^^^^^^^^^^^^ this is a report root
+10 |     panic!("private root");
+   |     ---------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `private_panic` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `public_panic` may have panic effect
+ --> src/lib.rs:5:1
+  |
+5 | pub fn public_panic() {
+  | ^^^^^^^^^^^^^^^^^^^^^ this is a public item
+6 |     panic!("public root");
+  |     --------------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `public_panic` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `crate_tag` (lib) due to 2 previous errors

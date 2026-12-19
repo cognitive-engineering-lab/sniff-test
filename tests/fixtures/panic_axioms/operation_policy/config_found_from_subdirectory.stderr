@@ -1,0 +1,35 @@
+error: [TRACE-ID] function `division` may have panic effect
+  --> src/lib.rs:16:1
+   |
+16 | pub fn division(total_size: usize, block_count: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+17 |     total_size / block_count
+   |     ------------------------ this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `division` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `indexed` may have panic effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn indexed(values: &[usize], index: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+25 |     values[index]
+   |     ------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `indexed` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `remainder` may have panic effect
+  --> src/lib.rs:20:1
+   |
+20 | pub fn remainder(total_size: usize, block_size: usize) -> usize {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     total_size % block_size
+   |     ----------------------- this may have panic effect
+   |
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `remainder` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `operation_policy` (lib) due to 3 previous errors

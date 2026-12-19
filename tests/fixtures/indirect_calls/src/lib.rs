@@ -3,8 +3,6 @@
 //!
 //! case source_crates_unresolved_coverage
 //! args --manifest source-crates-unresolved-coverage.toml -e panic
-//!
-//! case unresolved_call_target_diagnostics
 //! ```
 
 pub trait Risky {

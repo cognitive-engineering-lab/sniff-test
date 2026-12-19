@@ -1,0 +1,15 @@
+[analysis]
+effect-doc-matching = "exact"
+
+[panic.lints]
+operation = "deny"
+invocation = "deny"
+ambiguous-marker = "deny"
+
+[safety.lints]
+operation = "deny"
+invocation = "deny"
+ambiguous-marker = "deny"
+
+[contracts]
+override-files = ["override-3.toml"]

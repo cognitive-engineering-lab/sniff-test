@@ -1,0 +1,6 @@
+[panic]
+[panic.lints]
+operation = "allow"
+
+[panic.lints.operations]
+division-by-zero = "deny"

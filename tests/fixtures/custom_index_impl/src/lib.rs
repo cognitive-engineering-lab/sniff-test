@@ -1,5 +1,6 @@
 use std::ops::Index;
 
+#[warn(sniff_test::panic)]
 pub fn custom_index_panics() {
     let foo = Foo;
     let _ = foo[10];

@@ -1,0 +1,13 @@
+[package]
+name = "sniff-test-attrs"
+version.workspace = true
+edition.workspace = true
+description = "Report-root attributes for sniff-test effect analyzer"
+repository = "https://github.com/cognitive-engineering-lab/sniff-test"
+license = "MIT OR Apache-2.0"
+keywords = ["static-analysis", "effect", "panic"]
+categories = ["development-tools"]
+
+[lib]
+name = "sniff_test"
+proc-macro = true

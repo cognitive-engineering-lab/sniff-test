@@ -1,12 +1,3 @@
-//! ```bless
-//! case ambiguous_marker_diagnostics
-//!
-//! case ambiguous_marker_macro_call_sites
-//! args --manifest macro-call-sites.toml
-//!
-//! case ambiguous_markers
-//! ```
-
 /// # Panics
 ///
 /// Panics when `denominator` is zero.
@@ -14,6 +5,7 @@ pub fn ratio(total: usize, denominator: usize) -> usize {
     total / denominator
 }
 
+#[deny(sniff_test::panic)]
 pub fn shared_block_marker(a: usize, b: usize, denominator: usize) -> usize {
     // PANIC: all denominators in this guarded block are nonzero.
     {
@@ -33,6 +25,7 @@ pub fn duplicate_name_ratio(total: usize, denominator: usize) -> usize {
     total / denominator
 }
 
+#[deny(sniff_test::panic)]
 pub fn duplicate_name_marker(total: usize, denominator: usize) -> usize {
     // PANIC:
     // - nonzero: caller checked the local preconditions.
@@ -58,6 +51,7 @@ macro_rules! call_documented_and_sink_with_one_marker {
     }};
 }
 
+#[deny(sniff_test::panic)]
 pub fn marker_covers_documented_call_and_sink() {
     call_documented_and_sink_with_one_marker!();
 }
@@ -77,31 +71,18 @@ fn shared_documented_sources() {
     second_documented_source();
 }
 
+#[deny(sniff_test::panic)]
 pub fn marked_path_to_shared_sources() {
     // PANIC: this path accepts both documented effects.
     shared_documented_sources();
 }
 
+#[deny(sniff_test::panic)]
 pub fn unmarked_path_to_shared_sources() {
     shared_documented_sources();
 }
 
-fn panic_in_either_branch(first: bool) {
-    if first {
-        panic!("panic2");
-    }
-    panic!("boom");
-}
-
-pub fn marked_panic_branches(first: bool) {
-    // PANIC: the caller accepts either panic.
-    panic_in_either_branch(first);
-}
-
-pub fn unmarked_panic_branches(first: bool) {
-    panic_in_either_branch(first);
-}
-
+#[deny(sniff_test::panic)]
 pub fn signed_remainder(x: i32, y: i32) -> i32 {
     // PANIC: the caller checked the operands.
     x % y

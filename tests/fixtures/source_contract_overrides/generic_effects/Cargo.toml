@@ -1,0 +1,4 @@
+[package]
+name = "generic_effects"
+version = "0.1.0"
+edition = "2024"

@@ -1,10 +1,10 @@
 error: [TRACE-ID] function `ordinary_caller` may have safety effect
-  --> src/lib.rs:29:1
+  --> src/lib.rs:30:1
    |
-29 | pub fn ordinary_caller() {
+30 | pub fn ordinary_caller() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-30 |     unsafe {
-31 |         target_feature_callee();
+31 |     unsafe {
+32 |         target_feature_callee();
    |         ----------------------- this may have safety effect
    |
 note: `target_feature_callee` has documented `# Safety` obligation

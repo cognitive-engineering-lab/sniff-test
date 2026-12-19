@@ -1,0 +1,4 @@
+[panic]
+trusted-boundary-namespaces = ["core", "std", "alloc"]
+[safety]
+trusted-boundary-namespaces = ["core", "std", "alloc"]

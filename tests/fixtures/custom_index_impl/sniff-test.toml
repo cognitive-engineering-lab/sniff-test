@@ -1,6 +1,3 @@
-[analysis]
-report-roots = ["custom_index_impl::custom_index_panics"]
-
 [panic]
 # The standard-library Index declaration is trusted, but this implementation
 # belongs to the local crate and must still expose its panic.

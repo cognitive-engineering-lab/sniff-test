@@ -1,29 +1,29 @@
 error: [TRACE-ID] function `root` may have panic effect
-  --> src/lib.rs:17:1
-   |
-17 | pub fn root(value: Option<u8>) -> Option<u8> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-18 |     dependency_closure_dep::check_value(value)
-   |     ------------------------------------------ this may have panic effect
-   |
+ --> src/lib.rs:2:1
+  |
+2 | pub fn root(value: Option<u8>) -> Option<u8> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+3 |     dependency_closure_dep::check_value(value)
+  |     ------------------------------------------ this may have panic effect
+  |
 note: `{closure#0}` reaches panic effect operation here
-  --> [FIXTURE]/dep/src/lib.rs:5:9
-   |
- 5 |         assert!(value.is_some(), "dependency closure");
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = help: if `root` can have panic effect, add a `# Panics` section
-   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+ --> dep/src/lib.rs:5:9
+  |
+5 |         assert!(value.is_some(), "dependency closure");
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: if `root` can have panic effect, add a `# Panics` section
+  = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 
 warning: [TRACE-ID] function `unsafe_body` may have safety effect
-  --> src/lib.rs:25:1
+  --> src/lib.rs:12:1
    |
-25 | pub fn unsafe_body(pointer: *const u8) -> u8 {
+12 | pub fn unsafe_body(pointer: *const u8) -> u8 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-26 |     dependency_closure_dep::read_pointer(pointer)
+13 |     dependency_closure_dep::read_pointer(pointer)
    |     --------------------------------------------- this may have safety effect
    |
 note: `{closure#0}` reaches safety effect operation here
-  --> [FIXTURE]/dep/src/lib.rs:22:18
+  --> dep/src/lib.rs:22:18
    |
 22 |         unsafe { *pointer }
    |                  ^^^^^^^^
@@ -31,5 +31,5 @@ note: `{closure#0}` reaches safety effect operation here
    = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-warning: `dependency-closure-app` (lib) generated 1 warning
-error: could not compile `dependency-closure-app` (lib) due to 1 previous error; 1 warning emitted
+warning: `dependency_closure_bodies` (lib) generated 1 warning
+error: could not compile `dependency_closure_bodies` (lib) due to 1 previous error; 1 warning emitted

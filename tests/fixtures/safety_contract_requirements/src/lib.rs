@@ -1,7 +1,4 @@
 //! ```bless
-//! case safety_contract_requirement_diagnostics
-//!
-//! case safety_contracts_preserve_call_and_obligation_requirements
 //! ```
 
 use std::ptr::NonNull;
@@ -20,6 +17,7 @@ pub unsafe fn read_byte(ptr: *const u8) -> u8 {
 
 unsafe fn uncontracted_operation() {}
 
+#[warn(sniff_test::safety)]
 pub fn unsafe_call_satisfies_all_requirements() -> u8 {
     let byte = 7;
     let ptr = NonNull::from(&byte);
@@ -30,6 +28,7 @@ pub fn unsafe_call_satisfies_all_requirements() -> u8 {
     unsafe { read_byte(ptr.as_ptr()) }
 }
 
+#[warn(sniff_test::safety)]
 pub fn unsafe_call_exposes_missing_requirement() -> u8 {
     let byte = 7;
     let ptr = NonNull::from(&byte);
@@ -39,6 +38,7 @@ pub fn unsafe_call_exposes_missing_requirement() -> u8 {
     unsafe { read_byte(ptr.as_ptr()) }
 }
 
+#[warn(sniff_test::safety)]
 pub fn unsafe_call_exposes_missing_justification() {
     unsafe { uncontracted_operation() }
 }
@@ -49,6 +49,7 @@ pub fn unsafe_call_exposes_missing_justification() {
 /// - valid_ptr: pointer must be non-null.
 pub fn documented_obligation(_ptr: *const u8) {}
 
+#[warn(sniff_test::safety)]
 pub fn trusted_obligation_satisfies_requirement() {
     let byte = 7;
     let ptr = &raw const byte;
@@ -58,6 +59,7 @@ pub fn trusted_obligation_satisfies_requirement() {
     documented_obligation(ptr);
 }
 
+#[warn(sniff_test::safety)]
 pub fn trusted_obligation_exposes_missing_requirement() {
     let byte = 7;
     documented_obligation(&raw const byte);

@@ -1,86 +1,86 @@
 error: [TRACE-ID] function `impl_scoped` may have panic effect
-  --> src/lib.rs:51:5
+  --> src/lib.rs:50:5
    |
-51 |     fn impl_scoped(&self) {
+50 |     fn impl_scoped(&self) {
    |     ^^^^^^^^^^^^^^^^^^^^^ this is a report root
-52 |         panic!("impl scope");
+51 |         panic!("impl scope");
    |         -------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `impl_scoped` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `trait_scoped` may have panic effect
-  --> src/lib.rs:58:5
+  --> src/lib.rs:57:5
    |
-58 |     fn trait_scoped(&self) {
+57 |     fn trait_scoped(&self) {
    |     ^^^^^^^^^^^^^^^^^^^^^^ this is a report root
-59 |         panic!("trait scope");
+58 |         panic!("trait scope");
    |         --------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `trait_scoped` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `crate_warned` may have panic effect
- --> src/lib.rs:5:1
+ --> src/lib.rs:4:1
   |
-5 | fn crate_warned() {
+4 | fn crate_warned() {
   | ^^^^^^^^^^^^^^^^^ this is a report root
-6 |     panic!("crate");
+5 |     panic!("crate");
   |     --------------- this may have panic effect
   |
   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `crate_warned` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `method` may have panic effect
-  --> src/lib.rs:23:9
+  --> src/lib.rs:22:9
    |
-23 |         fn method(&self) {
+22 |         fn method(&self) {
    |         ^^^^^^^^^^^^^^^^ this is a report root
-24 |             panic!("impl method");
+23 |             panic!("impl method");
    |             --------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `method` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `default_method` may have panic effect
-  --> src/lib.rs:29:9
+  --> src/lib.rs:28:9
    |
-29 |         fn default_method(&self) {
+28 |         fn default_method(&self) {
    |         ^^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
-30 |             panic!("trait method");
+29 |             panic!("trait method");
    |             ---------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `default_method` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `private_function` may have panic effect
-  --> src/lib.rs:16:5
+  --> src/lib.rs:15:5
    |
-16 |     fn private_function() {
+15 |     fn private_function() {
    |     ^^^^^^^^^^^^^^^^^^^^^ this is a report root
-17 |         panic!("module");
+16 |         panic!("module");
    |         ---------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `private_function` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `nested_function` may have panic effect
-  --> src/lib.rs:41:9
+  --> src/lib.rs:40:9
    |
-41 |         fn nested_function() {
+40 |         fn nested_function() {
    |         ^^^^^^^^^^^^^^^^^^^^ this is a report root
-42 |             panic!("nested override");
+41 |             panic!("nested override");
    |             ------------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `nested_function` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `forbidden_function` may have panic effect
-  --> src/lib.rs:65:5
+  --> src/lib.rs:64:5
    |
-65 |     fn forbidden_function() {
+64 |     fn forbidden_function() {
    |     ^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
-66 |         panic!("forbid scope");
+65 |         panic!("forbid scope");
    |         ---------------------- this may have panic effect
    |
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment

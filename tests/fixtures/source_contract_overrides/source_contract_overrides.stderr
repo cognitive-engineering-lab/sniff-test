@@ -1,0 +1,88 @@
+warning: [TRACE-ID] function `caller` may have panic effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn caller(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+14 |     selected_panic(flag);
+   |     -------------------- this may have panic effect
+   |
+note: `selected_panic` has documented `# Panics` obligation
+  --> src/lib.rs:4:1
+   |
+ 4 | pub fn selected_panic(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: missing panic requirement `selected: flag must be true.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `caller` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `caller` may have panic effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn caller(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+14 |     selected_panic(flag);
+15 |     adjacent_panic(flag);
+   |     -------------------- this may have panic effect
+   |
+note: `adjacent_panic` reaches panic effect operation here
+  --> src/lib.rs:9:5
+   |
+ 9 |     assert!(flag, "adjacent panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `caller` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `caller` may have panic effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn caller(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+16 |     source_contract_dependency::dependency_panic(flag);
+   |     -------------------------------------------------- this may have panic effect
+   |
+note: `dependency_panic` has documented `# Panics` obligation
+  --> dep/dependency/src/lib.rs:1:1
+   |
+ 1 | pub fn dependency_panic(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: missing panic requirement `dependency: flag must be true.`
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `caller` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `caller` may have panic effect
+  --> src/lib.rs:13:1
+   |
+13 | pub fn caller(flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+17 |     source_contract_dependency_v2::dependency_panic(flag);
+   |     ----------------------------------------------------- this may have panic effect
+   |
+note: `dependency_panic` reaches panic effect operation here
+  --> dep/dependency-v2/src/lib.rs:2:5
+   |
+ 2 |     assert!(flag, "dependency panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if `caller` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+warning: [TRACE-ID] function `caller` may have panic effect
+ --> src/trait_api.rs:6:1
+  |
+6 | pub fn caller<T: Operation>(value: &T) {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+7 |     value.execute();
+  |     --------------- this may have panic effect
+  |
+note: `execute` has documented `# Panics` obligation
+ --> src/trait_api.rs:2:5
+  |
+2 |     fn execute(&self);
+  |     ^^^^^^^^^^^^^^^^^^
+  = note: missing panic requirement `implemented: the implementation must satisfy its panic contract.`
+  = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `caller` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `source_contract_overrides` (lib) generated 5 warnings

@@ -1,0 +1,8 @@
+[package]
+name = "dyn_dispatch_consumer"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+dyn-dispatch-dep = { path = "dep" }
+[workspace]
+exclude = ["dep"]

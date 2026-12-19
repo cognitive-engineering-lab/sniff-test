@@ -1,130 +1,131 @@
 error: [TRACE-ID] function `async_root` may have panic effect
- --> src/lib.rs:1:27
+ --> src/lib.rs:2:27
   |
-1 |   pub async fn async_root() {
+2 |   pub async fn async_root() {
   |  ___________________________^
-2 | |     panic!("panic in the async runtime body");
+3 | |     panic!("panic in the async runtime body");
   | |     ----------------------------------------- this may have panic effect
-3 | | }
+4 | | }
   | |_^ this is a report root
   |
   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
   = help: if `async_root` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `await_documented` may have panic effect
-  --> src/lib.rs:46:33
+  --> src/lib.rs:55:33
    |
-46 |   pub async fn await_documented() {
+55 |   pub async fn await_documented() {
    |  _________________________________^
-47 | |     documented().await;
+56 | |     documented().await;
    | |                  ----- this may have panic effect
-48 | | }
+57 | | }
    | |_^ this is a report root
    |
 note: `{closure#0}` has documented `# Panics` obligation
-  --> src/lib.rs:36:5
+  --> src/lib.rs:42:5
    |
-36 |   /// # Panics
+42 |   /// # Panics
    |  _____^
-37 | | /// The future always panics when polled.
-38 | | async fn documented() {
+43 | | /// The future always panics when polled.
+44 | | #[deny(sniff_test::panic)]
+45 | | async fn documented() {
    | |_____________________^
 note: the called implementation of `{closure#0}` is here
-  --> src/lib.rs:38:23
+  --> src/lib.rs:45:23
    |
-38 |   async fn documented() {
+45 |   async fn documented() {
    |  _______________________^
-39 | |     panic!("documented panic");
-40 | | }
+46 | |     panic!("documented panic");
+47 | | }
    | |_^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `await_documented` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `generic_root` may have panic effect
-  --> src/lib.rs:50:32
+  --> src/lib.rs:60:32
    |
-50 |   pub async fn generic_root<T>() {
+60 |   pub async fn generic_root<T>() {
    |  ________________________________^
-51 | |     let _ = std::marker::PhantomData::<T>;
-52 | |     async_root().await;
+61 | |     let _ = std::marker::PhantomData::<T>;
+62 | |     async_root().await;
    | |                  ----- this may have panic effect
-53 | | }
+63 | | }
    | |_^ this is a report root
    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:2:5
+  --> src/lib.rs:3:5
    |
- 2 |     panic!("panic in the async runtime body");
+ 3 |     panic!("panic in the async runtime body");
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `generic_root` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `invoked_async_closure` may have panic effect
-  --> src/lib.rs:5:38
+  --> src/lib.rs:7:38
    |
- 5 |   pub async fn invoked_async_closure() {
+ 7 |   pub async fn invoked_async_closure() {
    |  ______________________________________^
- 6 | |     let captured = 7_u8;
- 7 | |     let invoked = async move || {
- 8 | |         let _captured = captured;
+ 8 | |     let captured = 7_u8;
+ 9 | |     let invoked = async move || {
+10 | |         let _captured = captured;
 ...  |
-11 | |     invoked().await;
+13 | |     invoked().await;
    | |               ----- this may have panic effect
-12 | | }
+14 | | }
    | |_^ this is a report root
    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:9:9
+  --> src/lib.rs:11:9
    |
- 9 |         panic!("panic in an invoked async closure");
+11 |         panic!("panic in an invoked async closure");
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `invoked_async_closure` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `poll_erased` may have panic effect
-  --> src/lib.rs:30:1
+  --> src/lib.rs:36:1
    |
-30 | pub fn poll_erased(cx: &mut std::task::Context<'_>) {
+36 | pub fn poll_erased(cx: &mut std::task::Context<'_>) {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-33 |     let _ = erased.poll(cx);
+39 |     let _ = erased.poll(cx);
    |             --------------- this may have panic effect
    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:2:5
+  --> src/lib.rs:3:5
    |
- 2 |     panic!("panic in the async runtime body");
+ 3 |     panic!("panic in the async runtime body");
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `poll_erased` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `poll_generic` may have panic effect
-  --> src/lib.rs:22:1
+  --> src/lib.rs:26:1
    |
-22 | pub fn poll_generic(cx: &mut std::task::Context<'_>) {
+26 | pub fn poll_generic(cx: &mut std::task::Context<'_>) {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-27 |     drive(future.as_mut(), cx);
+32 |     drive(future.as_mut(), cx);
    |     -------------------------- this may have panic effect
    |
 note: `{closure#0}` reaches panic effect operation here
-  --> src/lib.rs:2:5
+  --> src/lib.rs:3:5
    |
- 2 |     panic!("panic in the async runtime body");
+ 3 |     panic!("panic in the async runtime body");
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `poll_generic` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `unsafe_operation` may produce the safety effect, but `unsafe_operation` has no documented `# Safety` obligation
-  --> src/lib.rs:62:22
+  --> src/lib.rs:74:22
    |
-62 |     async { unsafe { unsafe_operation(); } }.await;
+74 |     async { unsafe { unsafe_operation(); } }.await;
    |                      ^^^^^^^^^^^^^^^^^^
    |
 note: `polled_safety` reaches this call here
-  --> src/lib.rs:62:46
+  --> src/lib.rs:74:46
    |
-62 |     async { unsafe { unsafe_operation(); } }.await;
+74 |     async { unsafe { unsafe_operation(); } }.await;
    |                                              ^^^^^
    = help: document the callee's caller obligations under a `# Safety` section
 

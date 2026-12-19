@@ -6,14 +6,15 @@ use serde::{Deserialize, Serialize};
 use sniff_test_core::artifact::EffectKey;
 use sniff_test_core::artifact_cache::default_cache_dir;
 use sniff_test_core::config::{DEFAULT_MANIFEST_FILE, OverflowChecks};
-use sniff_test_core::effects::EffectSelection;
+use sniff_test_core::effects::EffectRequest;
 use sniff_test_core::report_model::TraceId;
 
 pub(crate) const MANIFEST_PATH_ENV: &str = "SNIFF_TEST_MANIFEST";
 
 #[derive(Debug, Args)]
 struct CommonCliArgs {
-    /// Effect to track. May be repeated; defaults to panic and safety.
+    /// Track only this effect (repeatable). Each effect uses matching attributes or default roots.
+    /// Without -e, track panic, safety, and any other tagged effects.
     #[arg(
         short = 'e',
         long = "effect",
@@ -50,15 +51,8 @@ struct CommonCliArgs {
 
 impl CommonCliArgs {
     fn into_sniff_test_args(self) -> SniffTestArgs {
-        let explicit_effects = self.effects.clone();
-        let effects = if self.effects.is_empty() {
-            EffectSelection::only([EffectKey::new("panic"), EffectKey::new("safety")])
-        } else {
-            EffectSelection::from_keys(self.effects)
-        };
         SniffTestArgs {
-            effects,
-            explicit_effects,
+            effects: EffectRequest::from_flags(self.effects),
             explain: self.explain,
             source_crates: self.source_crates,
             manifest_path: self.manifest,
@@ -207,10 +201,7 @@ pub(crate) struct BuildScriptTarget {
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct SniffTestArgs {
-    pub(crate) effects: EffectSelection,
-    /// Effect flags supplied by the user, retained for the explanation hint.
-    #[serde(default)]
-    pub(crate) explicit_effects: Vec<EffectKey>,
+    pub(crate) effects: EffectRequest,
     /// Trace ID whose execution paths should be explained.
     #[serde(default)]
     pub(crate) explain: Option<String>,
@@ -330,7 +321,7 @@ mod tests {
     #[test]
     fn frontend_selects_one_or_multiple_effects() {
         for (argv, tracks_panic, tracks_safety, tracks_allocation, tracks_file) in [
-            (&["cargo-sniff-test"][..], true, true, false, false),
+            (&["cargo-sniff-test"][..], true, true, true, true),
             (
                 &["cargo-sniff-test", "-e", "safety"][..],
                 false,
@@ -362,16 +353,16 @@ mod tests {
         ] {
             let cli = FrontendCli::try_parse_from(argv).expect("effect selection should parse");
             let args = cli.into_sniff_test_args();
-            assert_eq!(args.effects.selects(&EffectKey::new("panic")), tracks_panic);
+            assert_eq!(args.effects.admits(&EffectKey::new("panic")), tracks_panic);
             assert_eq!(
-                args.effects.selects(&EffectKey::new("safety")),
+                args.effects.admits(&EffectKey::new("safety")),
                 tracks_safety
             );
             assert_eq!(
-                args.effects.selects(&EffectKey::new("allocation")),
+                args.effects.admits(&EffectKey::new("allocation")),
                 tracks_allocation
             );
-            assert_eq!(args.effects.selects(&EffectKey::new("file")), tracks_file);
+            assert_eq!(args.effects.admits(&EffectKey::new("file")), tracks_file);
         }
     }
 
@@ -456,8 +447,8 @@ mod tests {
         let (rustc_args, args) = cli.into_parts(String::from("sniff-test-driver"));
 
         assert_eq!(args.message_format, MessageFormat::Json);
-        assert!(!args.effects.selects(&EffectKey::new("panic")));
-        assert!(args.effects.selects(&EffectKey::new("safety")));
+        assert!(!args.effects.admits(&EffectKey::new("panic")));
+        assert!(args.effects.admits(&EffectKey::new("safety")));
         assert_eq!(args.direct_scope, CrateOutputScope::Dependency);
         assert_eq!(rustc_args, ["sniff-test-driver", "--crate-name", "demo"]);
     }

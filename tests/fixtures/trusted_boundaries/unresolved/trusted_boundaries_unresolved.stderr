@@ -1,0 +1,29 @@
+warning: [sniff-test::panic::unresolved-call-target] function `unresolved::untrusted_unresolved_wrapper` has incomplete panic coverage
+ --> src/lib.rs:8:5
+  |
+8 |     callback();
+  |     ^^^^^^^^^^
+  |
+note: panic coverage is incomplete here: unresolved function-pointer call target
+ --> src/lib.rs:8:5
+  |
+8 |     callback();
+  |     ^^^^^^^^^^
+  = note: this call uses a function pointer
+  = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: [sniff-test::safety::unresolved-call-target] function `unresolved::untrusted_unresolved_wrapper` has incomplete safety coverage
+ --> src/lib.rs:8:5
+  |
+8 |     callback();
+  |     ^^^^^^^^^^
+  |
+note: safety coverage is incomplete here: unresolved function-pointer call target
+ --> src/lib.rs:8:5
+  |
+8 |     callback();
+  |     ^^^^^^^^^^
+  = note: this call uses a function pointer
+  = help: make the callee concrete or make its possible implementations available to analysis
+
+warning: `unresolved` (lib) generated 2 warnings

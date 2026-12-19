@@ -1,0 +1,69 @@
+warning: [TRACE-ID] function `drop` may have panic effect
+ --> src/lib.rs:4:5
+  |
+4 |     fn drop(&mut self) {
+  |     ^^^^^^^^^^^^^^^^^^ this is a public item
+5 |         panic!("destructor panic");
+  |         -------------------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `drop` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `explicit_drop` may have panic effect
+  --> src/lib.rs:20:1
+   |
+20 | pub unsafe fn explicit_drop(ptr: *mut Option<Wrapper<Panicking>>) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     unsafe { core::ptr::drop_in_place(ptr) };
+   |              ----------------------------- this may have panic effect
+   |
+note: `drop` reaches panic effect operation here
+  --> src/lib.rs:5:9
+   |
+ 5 |         panic!("destructor panic");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `explicit_drop` can have panic effect, add a `# Panics` section
+
+warning: [TRACE-ID] function `explicit_drop` may have safety effect
+   --> src/lib.rs:20:1
+    |
+ 20 | pub unsafe fn explicit_drop(ptr: *mut Option<Wrapper<Panicking>>) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 21 |     unsafe { core::ptr::drop_in_place(ptr) };
+    |              ----------------------------- this may have safety effect
+    |
+note: `drop_in_place` has documented `# Safety` obligation
+   --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:748:5
+    |
+748 |   /// # Safety
+    |  _____^
+749 | | ///
+750 | | /// Behavior is undefined if any of the following conditions are violated:
+751 | | ///
+...   |
+810 | | where
+811 | |     T: [const] Destruct,
+    | |________________________^
+    = help: if this call cannot have safety effect, explain why with a `// SAFETY:` comment
+    = help: if `explicit_drop` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `implicit_drop` may have panic effect
+  --> src/lib.rs:11:1
+   |
+11 | pub fn implicit_drop() {
+   | ^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+12 |     let _value = Some(Wrapper(Panicking));
+13 | }
+   | - this may have panic effect
+   |
+note: `drop` reaches panic effect operation here
+  --> src/lib.rs:5:9
+   |
+ 5 |         panic!("destructor panic");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `implicit_drop` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `drop-edges` (lib) generated 4 warnings

@@ -1,103 +1,103 @@
 warning: [TRACE-ID] function `chain` may have panic effect
-  --> src/lib.rs:43:1
+  --> src/lib.rs:46:1
    |
-43 |   pub fn chain(widget: &Widget) {
+46 |   pub fn chain(widget: &Widget) {
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-44 | /     widget
-45 | |         .first()
+47 | /     widget
+48 | |         .first()
    | |________________- this may have panic effect
    |
 note: `first` has documented `# Panics` obligation
-  --> src/lib.rs:29:9
+  --> src/lib.rs:31:9
    |
-29 |       /// # Panics
+31 |       /// # Panics
    |  _________^
-30 | |     /// The first condition must hold.
-31 | |     pub fn first(&self) -> &Self {
+32 | |     /// The first condition must hold.
+33 | |     pub fn first(&self) -> &Self {
    | |________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `chain` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `ordinary_block` may have panic effect
-  --> src/lib.rs:89:1
-   |
-89 | pub fn ordinary_block(widget: &Widget) {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+   --> src/lib.rs:98:1
+    |
+ 98 | pub fn ordinary_block(widget: &Widget) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-92 |         widget.first();
-   |         -------------- this may have panic effect
-   |
+101 |         widget.first();
+    |         -------------- this may have panic effect
+    |
 note: `first` has documented `# Panics` obligation
-  --> src/lib.rs:29:9
-   |
-29 |       /// # Panics
-   |  _________^
-30 | |     /// The first condition must hold.
-31 | |     pub fn first(&self) -> &Self {
-   | |________________________________^
-   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
-   = help: if `ordinary_block` can have panic effect, add a `# Panics` section
+   --> src/lib.rs:31:9
+    |
+ 31 |       /// # Panics
+    |  _________^
+ 32 | |     /// The first condition must hold.
+ 33 | |     pub fn first(&self) -> &Self {
+    | |________________________________^
+    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+    = help: if `ordinary_block` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `source_link` may have panic effect
-  --> src/lib.rs:57:1
+  --> src/lib.rs:62:1
    |
-57 |   pub fn source_link(widget: &Widget) {
+62 |   pub fn source_link(widget: &Widget) {
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-58 | /     widget
-59 | |         // PANIC: the first condition has been checked.
-60 | |         .first()
-61 | |         .second();
+63 | /     widget
+64 | |         // PANIC: the first condition has been checked.
+65 | |         .first()
+66 | |         .second();
    | |_________________- this may have panic effect
    |
 note: `second` has documented `# Panics` obligation
-  --> src/lib.rs:35:9
+  --> src/lib.rs:37:9
    |
-35 |       /// # Panics
+37 |       /// # Panics
    |  _________^
-36 | |     /// The second condition must hold.
-37 | |     pub fn second(&self) -> &Self {
+38 | |     /// The second condition must hold.
+39 | |     pub fn second(&self) -> &Self {
    | |_________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `source_link` can have panic effect, add a `# Panics` section
 
 warning: [sniff-test::panic::ambiguous-marker] function `source_statement` has an ambiguous `// PANIC:` marker
-  --> src/lib.rs:66:1
+  --> src/lib.rs:72:1
    |
-66 | /     // PANIC: both conditions have been checked.
-67 | |     let _value = widget
+72 | /     // PANIC: both conditions have been checked.
+73 | |     let _value = widget
    | |_^
    |
    = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
 note: effect 1 comes from
-  --> src/lib.rs:67:18
+  --> src/lib.rs:73:18
    |
-67 |       let _value = widget
+73 |       let _value = widget
    |  __________________^
-68 | |         .first()
+74 | |         .first()
    | |________________^
 note: `first` has documented `# Panics` obligation
-  --> src/lib.rs:29:9
+  --> src/lib.rs:31:9
    |
-29 |       /// # Panics
+31 |       /// # Panics
    |  _________^
-30 | |     /// The first condition must hold.
-31 | |     pub fn first(&self) -> &Self {
+32 | |     /// The first condition must hold.
+33 | |     pub fn first(&self) -> &Self {
    | |________________________________^
 note: effect 2 comes from
-  --> src/lib.rs:67:18
+  --> src/lib.rs:73:18
    |
-67 |       let _value = widget
+73 |       let _value = widget
    |  __________________^
-68 | |         .first()
-69 | |         .second();
+74 | |         .first()
+75 | |         .second();
    | |_________________^
 note: `second` has documented `# Panics` obligation
-  --> src/lib.rs:35:9
+  --> src/lib.rs:37:9
    |
-35 |       /// # Panics
+37 |       /// # Panics
    |  _________^
-36 | |     /// The second condition must hold.
-37 | |     pub fn second(&self) -> &Self {
+38 | |     /// The second condition must hold.
+39 | |     pub fn second(&self) -> &Self {
    | |_________________________________^
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 

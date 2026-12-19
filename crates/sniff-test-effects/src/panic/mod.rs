@@ -69,6 +69,7 @@ impl sniff_test_core::effects::EffectSpec for Panic {
     const EFFECT_NAME: &'static str = "panic";
     const OBLIGATION: &'static str = "Panics";
     const JUSTIFICATION: &'static str = "PANIC";
+    const CHECKED_BY_DEFAULT: bool = true;
 
     fn default_config() -> EffectConfig {
         EffectConfig::builder()

@@ -1,0 +1,13 @@
+error: [TRACE-ID] function `tagged_safety` may have safety effect
+  --> src/lib.rs:21:1
+   |
+21 | fn tagged_safety(ptr: *const u8) -> u8 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
+22 |     unsafe { *ptr }
+   |              ---- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `tagged_safety` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test -e safety --explain <trace-id>` to list every execution path
+error: could not compile `panic_safety` (lib) due to 1 previous error

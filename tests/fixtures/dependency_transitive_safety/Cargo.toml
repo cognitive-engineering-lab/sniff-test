@@ -1,0 +1,10 @@
+[package]
+name = "dependency-transitive-safety-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+dependency-transitive-safety-middle = { path = "dep/middle" }
+
+[workspace]
+exclude = ["dep"]

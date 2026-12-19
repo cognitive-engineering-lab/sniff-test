@@ -1,4 +1,4 @@
 [overrides.crates."source_justification_chains"."0.1.0"]
-"src/lib.rs:46:46" = "PANIC: checked"
-"src/lib.rs:51:51" = "PANIC: checked"
-"src/lib.rs:84:84" = "PANIC: checked"
+"src/lib.rs:49:49" = "PANIC: checked"
+"src/lib.rs:55:55" = "PANIC: checked"
+"src/lib.rs:92:92" = "PANIC: checked"

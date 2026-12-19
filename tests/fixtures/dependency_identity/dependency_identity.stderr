@@ -1,0 +1,18 @@
+error: [TRACE-ID] function `sniff_buffer` may have panic effect
+  --> src/lib.rs:3:1
+   |
+ 3 | pub fn sniff_buffer(buffer: &Vec<u8>, flag: bool) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 4 |     buffer.sniff(flag);
+   |     ------------------ this may have panic effect
+   |
+note: `sniff` reaches panic effect operation here
+  --> dep/src/lib.rs:11:9
+   |
+11 |         assert!(flag, "buffer expected a set flag");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if `sniff_buffer` can have panic effect, add a `# Panics` section
+   = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `dependency-identity-app` (lib) due to 1 previous error

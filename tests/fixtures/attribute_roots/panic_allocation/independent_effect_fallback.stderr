@@ -1,0 +1,30 @@
+warning: [TRACE-ID] function `suppressed` may have safety effect
+  --> src/lib.rs:26:1
+   |
+26 | pub fn suppressed(ptr: *const u8) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+27 |     let _ = unsafe { *ptr };
+   |                      ---- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `suppressed` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `tagged_panic` may have panic effect
+  --> src/lib.rs:11:1
+   |
+11 | fn tagged_panic(ptr: *const u8) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
+12 |     let _ = unsafe { *ptr };
+13 |     helper();
+   |     -------- this may have panic effect
+   |
+note: `helper` reaches panic effect operation here
+  --> src/lib.rs:17:5
+   |
+17 |     panic!("reachable through tagged_panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `tagged_panic` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test -e panic -e safety --explain <trace-id>` to list every execution path
+warning: `panic_allocation` (lib) generated 2 warnings

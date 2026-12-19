@@ -5,9 +5,9 @@ warning: [sniff-test::panic::unresolved-call-target] function `shim_use_app::app
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
 note: `application_use` reaches this call here
-   --> src/lib.rs:3:5
+   --> src/lib.rs:4:5
     |
-  3 |     shim_use_vendor::invoke(callback);
+  4 |     shim_use_vendor::invoke(callback);
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: panic coverage is incomplete here: unresolved function-pointer call target
    --> [SYSROOT]/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5

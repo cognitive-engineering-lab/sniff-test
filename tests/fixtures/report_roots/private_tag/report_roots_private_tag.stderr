@@ -1,0 +1,13 @@
+error: [TRACE-ID] function `private_panic` may have panic effect
+ --> src/lib.rs:8:1
+  |
+8 | fn private_panic() {
+  | ^^^^^^^^^^^^^^^^^^ this is a report root
+9 |     panic!("private root");
+  |     ---------------------- this may have panic effect
+  |
+  = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+  = help: if `private_panic` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `private_tag` (lib) due to 1 previous error

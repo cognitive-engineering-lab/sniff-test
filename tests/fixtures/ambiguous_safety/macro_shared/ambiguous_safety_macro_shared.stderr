@@ -1,0 +1,111 @@
+error: [sniff-test::safety::ambiguous-marker] function `reused_marker_within_one_macro_expansion` has an ambiguous `// SAFETY:` marker
+  --> src/lib.rs:15:1
+   |
+15 | /         // SAFETY: this fixture's operations have no additional requirements.
+16 | |         perform_twice_without_marker!()
+   | |_^
+   |
+   = note: marker has 1 `// SAFETY:` justification for 2 safety effect groups
+note: effect 1 comes from
+  --> src/lib.rs:8:18
+   |
+ 8 |         unsafe { perform() };
+   |                  ^^^^^^^^^
+note: effect 2 comes from
+  --> src/lib.rs:9:18
+   |
+ 9 |         unsafe { perform() };
+   |                  ^^^^^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: [sniff-test::safety::ambiguous-marker] function `reused_partial_marker_for_safe_obligations` has an ambiguous `// SAFETY:` marker
+  --> src/lib.rs:42:1
+   |
+42 | /         // SAFETY:
+43 | |         // - initialized: this fixture initializes the shared state.
+44 | |         call_safe_obligation_twice!()
+   | |_^
+   |
+   = note: marker has 1 `// SAFETY:` justification for 2 safety effect groups
+note: effect 1 comes from
+  --> src/lib.rs:35:9
+   |
+35 |         safe_obligation();
+   |         ^^^^^^^^^^^^^^^^^
+note: `safe_obligation` has documented `# Safety` obligation
+  --> src/lib.rs:25:5
+   |
+25 |   /// # Safety
+   |  _____^
+26 | | ///
+27 | | /// Requirements:
+28 | | ///
+29 | | /// - initialized: shared state must be initialized.
+30 | | /// - exclusive: no concurrent access is allowed.
+31 | | pub fn safe_obligation() {}
+   | |________________________^
+note: effect 2 comes from
+  --> src/lib.rs:36:9
+   |
+36 |         safe_obligation();
+   |         ^^^^^^^^^^^^^^^^^
+note: `safe_obligation` has documented `# Safety` obligation
+  --> src/lib.rs:25:5
+   |
+25 |   /// # Safety
+   |  _____^
+26 | | ///
+27 | | /// Requirements:
+28 | | ///
+29 | | /// - initialized: shared state must be initialized.
+30 | | /// - exclusive: no concurrent access is allowed.
+31 | | pub fn safe_obligation() {}
+   | |________________________^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: [sniff-test::safety::ambiguous-marker] function `reused_partial_marker_for_safe_obligations_inside_unsafe_block` has an ambiguous `// SAFETY:` marker
+  --> src/lib.rs:56:1
+   |
+56 | /     // SAFETY:
+57 | |     // - initialized: this fixture initializes the shared state.
+58 | |     unsafe {
+   | |_^
+   |
+   = note: marker has 1 `// SAFETY:` justification for 2 safety effect groups
+note: effect 1 comes from
+  --> src/lib.rs:59:9
+   |
+59 |         safe_obligation();
+   |         ^^^^^^^^^^^^^^^^^
+note: `safe_obligation` has documented `# Safety` obligation
+  --> src/lib.rs:25:5
+   |
+25 |   /// # Safety
+   |  _____^
+26 | | ///
+27 | | /// Requirements:
+28 | | ///
+29 | | /// - initialized: shared state must be initialized.
+30 | | /// - exclusive: no concurrent access is allowed.
+31 | | pub fn safe_obligation() {}
+   | |________________________^
+note: effect 2 comes from
+  --> src/lib.rs:60:9
+   |
+60 |         safe_obligation();
+   |         ^^^^^^^^^^^^^^^^^
+note: `safe_obligation` has documented `# Safety` obligation
+  --> src/lib.rs:25:5
+   |
+25 |   /// # Safety
+   |  _____^
+26 | | ///
+27 | | /// Requirements:
+28 | | ///
+29 | | /// - initialized: shared state must be initialized.
+30 | | /// - exclusive: no concurrent access is allowed.
+31 | | pub fn safe_obligation() {}
+   | |________________________^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+
+error: could not compile `macro_shared` (lib) due to 3 previous errors

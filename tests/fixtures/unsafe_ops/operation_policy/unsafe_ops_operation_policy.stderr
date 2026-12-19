@@ -1,0 +1,26 @@
+error: [TRACE-ID] function `asm_unjustified` may have safety effect
+  --> src/lib.rs:32:1
+   |
+32 | pub fn asm_unjustified() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+33 |     unsafe {
+34 |         asm!("nop");
+   |         ----------- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `asm_unjustified` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `deref_unjustified` may have safety effect
+  --> src/lib.rs:16:1
+   |
+16 | pub fn deref_unjustified(ptr: *const u32) -> u32 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+17 |     unsafe { *ptr }
+   |              ---- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `deref_unjustified` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `operation_policy` (lib) generated 1 warning
+error: could not compile `operation_policy` (lib) due to 1 previous error; 1 warning emitted

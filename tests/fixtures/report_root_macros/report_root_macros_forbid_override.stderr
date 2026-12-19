@@ -1,0 +1,11 @@
+error[E0453]: allow(sniff_test::panic) incompatible with previous forbid
+ --> examples/forbid_override.rs:3:25
+  |
+1 | #[sniff_test::forbid(panic)]
+  |                      ----- `forbid` level set here
+2 | mod forbidden_scope {
+3 |     #[sniff_test::allow(panic)]
+  |                         ^^^^^ overruled by previous forbid
+
+For more information about this error, try `rustc --explain E0453`.
+error: could not compile `report-root-macros` (example "forbid_override") due to 1 previous error

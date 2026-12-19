@@ -1,5 +1,4 @@
 //! ```bless
-//! case dyn_dispatch_uses_trait_declaration_contract
 //! ```
 
 pub trait Runner {
@@ -23,11 +22,13 @@ impl Runner for SafeRunner {
     fn run(&self) {}
 }
 
+#[deny(sniff_test::panic)]
 pub fn locally_constructed_implementation_uses_trait_contract() {
     let runner: &dyn Runner = &Panicker;
     runner.run();
 }
 
+#[deny(sniff_test::panic)]
 pub fn observed_casts_select_all_compatible_implementations() {
     let panicker = Panicker;
     let _panicking_runner: &dyn Runner = &panicker;

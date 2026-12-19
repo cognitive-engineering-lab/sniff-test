@@ -3,22 +3,17 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
-use std::path::Path;
 
 use rustc_data_structures::fx::FxHasher;
-use rustc_middle::ty::TyCtxt;
 use rustc_span::Span;
 use serde::Serialize;
 use sniff_test_core::artifact::{
     MarkerEvidenceState, SourceFileFact, SourceRangeFact, UnverifiedMarkerProbeReason,
 };
-use sniff_test_core::config::{LintLevel, ReportRootSet, SniffTestConfig};
+use sniff_test_core::config::{LintLevel, SniffTestConfig};
 use sniff_test_core::effects::Effect;
 use sniff_test_core::report_model::{EffectFindingClass, UnresolvedCallSite};
-use sniff_test_core::report_roots::{MissingReportRoot, ReportRootKind};
-use toml::Spanned;
-
-use super::diagnostics::{empty_report_roots_diagnostic, missing_report_root_diagnostic};
+use sniff_test_core::report_roots::ReportRootKind;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -71,20 +66,8 @@ impl Finding {
     /// The obligation represented by a finding that item lint levels may control.
     #[must_use]
     pub fn unmet_item_effect(&self) -> Option<(&str, &str)> {
-        match (&self.kind, self.root.as_deref()) {
-            (
-                FindingKind::Effect {
-                    effect,
-                    finding:
-                        EffectFindingClass::ConcreteOperation
-                        | EffectFindingClass::ConcreteInvocation
-                        | EffectFindingClass::DocumentedObligation,
-                    ..
-                },
-                Some(root),
-            ) => Some((root, effect)),
-            _ => None,
-        }
+        let root = self.root.as_deref()?;
+        is_effect_source_finding(&self.kind).then_some((root, self.kind.effect.as_str()))
     }
 
     #[must_use]
@@ -327,7 +310,7 @@ fn fold_operation_diagnostics(findings: &mut Vec<ResolvedFinding>) {
     let mut groups = HashMap::new();
     for (index, resolved) in findings.iter().enumerate() {
         let finding = &resolved.finding;
-        if let FindingKind::Effect {
+        if let FindingKind {
             finding: EffectFindingClass::ConcreteOperation | EffectFindingClass::ConcreteInvocation,
             operation: Some(operation),
             ..
@@ -426,9 +409,8 @@ fn same_human_source(left: &ResolvedFinding, right: &ResolvedFinding) -> bool {
 }
 
 fn place_source_diagnostic(finding: &mut Finding) -> bool {
-    if let (Some(root), FindingKind::Effect { effect, .. }) =
-        (finding.root.as_deref(), &finding.kind)
-    {
+    if let Some(root) = finding.root.as_deref() {
+        let effect = &finding.kind.effect;
         if !is_effect_source_finding(&finding.kind) {
             return false;
         }
@@ -521,25 +503,17 @@ pub(crate) fn top_level_path_segments(path: &str) -> Vec<&str> {
 
 pub(crate) fn is_source_finding(kind: &FindingKind) -> bool {
     !matches!(
-        kind,
-        FindingKind::Effect {
-            finding: EffectFindingClass::AnalysisIncomplete
-                | EffectFindingClass::UnresolvedCallTarget,
-            ..
-        } | FindingKind::EmptyReportRoots
-            | FindingKind::MissingReportRoot
+        kind.finding,
+        EffectFindingClass::AnalysisIncomplete | EffectFindingClass::UnresolvedCallTarget
     )
 }
 
 pub(crate) fn is_effect_source_finding(kind: &FindingKind) -> bool {
     matches!(
-        kind,
-        FindingKind::Effect {
-            finding: EffectFindingClass::ConcreteOperation
-                | EffectFindingClass::ConcreteInvocation
-                | EffectFindingClass::DocumentedObligation,
-            ..
-        }
+        kind.finding,
+        EffectFindingClass::ConcreteOperation
+            | EffectFindingClass::ConcreteInvocation
+            | EffectFindingClass::DocumentedObligation
     )
 }
 
@@ -550,7 +524,6 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
             report_root_kind_order(left.root_kind).cmp(&report_root_kind_order(right.root_kind))
         })
         .then_with(|| left.root_span.cmp(&right.root_span))
-        .then_with(|| finding_domain_order(&left.kind).cmp(&finding_domain_order(&right.kind)))
         .then_with(|| left.sink_span.cmp(&right.sink_span))
         .then_with(|| left.source_order.cmp(&right.source_order))
         .then_with(|| left.kind.cmp(&right.kind))
@@ -564,13 +537,6 @@ fn compare_findings(left: &Finding, right: &Finding) -> std::cmp::Ordering {
         .then_with(|| left.missing_requirements.cmp(&right.missing_requirements))
         .then_with(|| left.requirements.cmp(&right.requirements))
         .then_with(|| left.justification_span.cmp(&right.justification_span))
-}
-
-fn finding_domain_order(kind: &FindingKind) -> u8 {
-    match kind {
-        FindingKind::Effect { .. } => 2,
-        FindingKind::EmptyReportRoots | FindingKind::MissingReportRoot => 3,
-    }
 }
 
 const fn report_root_kind_order(kind: Option<ReportRootKind>) -> u8 {
@@ -613,57 +579,35 @@ impl DiagnosticMessage {
     }
 }
 
+/// Serialized with `"kind": "effect"` to keep the report format stable.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
-#[serde(
-    rename_all = "kebab-case",
-    rename_all_fields = "kebab-case",
-    tag = "kind"
-)]
-pub enum FindingKind {
-    Effect {
-        effect: String,
-        finding: EffectFindingClass,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        operation: Option<String>,
-    },
-    EmptyReportRoots,
-    MissingReportRoot,
+#[serde(rename = "effect", rename_all = "kebab-case", tag = "kind")]
+pub struct FindingKind {
+    pub effect: String,
+    pub finding: EffectFindingClass,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
 }
 
 impl FindingKind {
     #[must_use]
     pub fn lint_code(&self) -> String {
-        let (domain, lint) = match self {
-            Self::Effect {
-                effect,
-                finding,
-                operation,
-                ..
-            } => {
-                let lint = operation.clone().unwrap_or_else(|| match finding {
-                    EffectFindingClass::ConcreteOperation => String::from("operation"),
-                    EffectFindingClass::ConcreteInvocation => String::from("invocation"),
-                    EffectFindingClass::UndocumentedInvocation => {
-                        String::from("undocumented-invocation")
-                    }
-                    EffectFindingClass::DocumentedObligation => {
-                        String::from("documented-obligation")
-                    }
-                    EffectFindingClass::UnresolvedCallTarget => {
-                        String::from("unresolved-call-target")
-                    }
-                    EffectFindingClass::AmbiguousMarker => String::from("ambiguous-marker"),
-                    EffectFindingClass::AmbiguousRequirement => {
-                        String::from("ambiguous-requirement")
-                    }
-                    EffectFindingClass::AnalysisIncomplete => String::from("analysis-incomplete"),
-                });
-                (effect.as_str(), lint)
-            }
-            Self::EmptyReportRoots => ("analysis", String::from("empty-report-roots")),
-            Self::MissingReportRoot => ("analysis", String::from("missing-report-root")),
-        };
-        format!("sniff-test::{domain}::{lint}")
+        let lint = self
+            .operation
+            .clone()
+            .unwrap_or_else(|| match self.finding {
+                EffectFindingClass::ConcreteOperation => String::from("operation"),
+                EffectFindingClass::ConcreteInvocation => String::from("invocation"),
+                EffectFindingClass::UndocumentedInvocation => {
+                    String::from("undocumented-invocation")
+                }
+                EffectFindingClass::DocumentedObligation => String::from("documented-obligation"),
+                EffectFindingClass::UnresolvedCallTarget => String::from("unresolved-call-target"),
+                EffectFindingClass::AmbiguousMarker => String::from("ambiguous-marker"),
+                EffectFindingClass::AmbiguousRequirement => String::from("ambiguous-requirement"),
+                EffectFindingClass::AnalysisIncomplete => String::from("analysis-incomplete"),
+            });
+        format!("sniff-test::{}::{lint}", self.effect)
     }
 }
 
@@ -673,65 +617,27 @@ impl Finding {
         config: &SniffTestConfig,
         effects: &BTreeMap<&str, &dyn Effect>,
     ) -> LintLevel {
-        match &self.kind {
-            FindingKind::Effect {
-                effect,
-                finding,
-                operation,
-            } => {
-                let domain = effects
-                    .get(effect.as_str())
-                    .unwrap_or_else(|| panic!("finding references unselected effect `{effect}`"));
-                let policy = domain.config();
-                match finding {
-                    EffectFindingClass::ConcreteOperation => {
-                        policy.operation_lint(operation.as_deref())
-                    }
-                    EffectFindingClass::UndocumentedInvocation => {
-                        config.analysis.lints.undocumented_effect_invocation
-                    }
-                    EffectFindingClass::ConcreteInvocation
-                    | EffectFindingClass::DocumentedObligation => policy.lints.invocation,
-                    EffectFindingClass::UnresolvedCallTarget => {
-                        policy.coverage.unresolved_call_target
-                    }
-                    EffectFindingClass::AmbiguousMarker => policy.lints.ambiguous_marker,
-                    EffectFindingClass::AmbiguousRequirement => policy.lints.ambiguous_requirement,
-                    EffectFindingClass::AnalysisIncomplete => policy.coverage.analysis_incomplete,
-                }
+        let FindingKind {
+            effect,
+            finding,
+            operation,
+        } = &self.kind;
+        let domain = effects
+            .get(effect.as_str())
+            .unwrap_or_else(|| panic!("finding references unselected effect `{effect}`"));
+        let policy = domain.config();
+        match finding {
+            EffectFindingClass::ConcreteOperation => policy.operation_lint(operation.as_deref()),
+            EffectFindingClass::UndocumentedInvocation => {
+                config.analysis.lints.undocumented_effect_invocation
             }
-            FindingKind::EmptyReportRoots | FindingKind::MissingReportRoot => LintLevel::Warn,
+            EffectFindingClass::ConcreteInvocation | EffectFindingClass::DocumentedObligation => {
+                policy.lints.invocation
+            }
+            EffectFindingClass::UnresolvedCallTarget => policy.coverage.unresolved_call_target,
+            EffectFindingClass::AmbiguousMarker => policy.lints.ambiguous_marker,
+            EffectFindingClass::AmbiguousRequirement => policy.lints.ambiguous_requirement,
+            EffectFindingClass::AnalysisIncomplete => policy.coverage.analysis_incomplete,
         }
     }
-}
-
-#[must_use]
-pub fn collect_report_root_findings(
-    tcx: TyCtxt<'_>,
-    manifest_path: &Path,
-    empty_report_roots: bool,
-    missing_roots: &[MissingReportRoot],
-    report_roots: &Spanned<ReportRootSet>,
-    crate_name: &str,
-) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    if empty_report_roots {
-        findings.push(Finding::new(
-            FindingKind::EmptyReportRoots,
-            format!(
-                "`[analysis].report-roots = {}` selected no functions in `{crate_name}`",
-                report_roots.get_ref().description()
-            ),
-            empty_report_roots_diagnostic(tcx, manifest_path, report_roots, crate_name),
-        ));
-    }
-    findings.extend(missing_roots.iter().map(|root| Finding {
-        target: Some(root.path.clone()),
-        ..Finding::new(
-            FindingKind::MissingReportRoot,
-            String::from("configured report root was not found"),
-            missing_report_root_diagnostic(tcx, manifest_path, root),
-        )
-    }));
-    findings
 }

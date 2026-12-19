@@ -1,7 +1,0 @@
-[analysis]
-report-roots = "all"
-
-[panic]
-[panic.lints]
-operation = "deny"
-invocation = "deny"
