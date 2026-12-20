@@ -1,0 +1,2 @@
+[overrides.crates."partial"."0.1.0"]
+"src/lib.rs:6:6" = "PANIC: valid: the caller validated the input."

@@ -1,0 +1,7 @@
+[package]
+name = "justified"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+source-contract-dependency = { path = "dep" }

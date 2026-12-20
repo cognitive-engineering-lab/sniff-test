@@ -1,7 +1,3 @@
-//! ```bless
-//! case safety_macro_ignores_are_path_local
-//! ```
-
 use std::fmt::Write;
 
 pub fn format_and_dereference(value: i32) {

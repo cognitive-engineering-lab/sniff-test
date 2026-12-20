@@ -25,7 +25,7 @@ error: [TRACE-ID] function `higher_order_closure_effect` may have panic effect
    |     ------------------------------------- this may have panic effect
    |
 note: `consume_maybe_untrusted_closure` has documented `# Panics` obligation
-  --> [FIXTURE]/trusted/src/lib.rs:3:5
+  --> dep/src/lib.rs:3:5
    |
  3 |   /// # Panics
    |  _____^
@@ -45,7 +45,7 @@ error: [TRACE-ID] function `higher_order_function_impl_effect` may have panic ef
    |     ------------------------------------- this may have panic effect
    |
 note: `boom` has documented `# Panics` obligation
-  --> [FIXTURE]/trusted/src/lib.rs:11:9
+  --> dep/src/lib.rs:11:9
    |
 11 |       /// # Panics
    |  _________^

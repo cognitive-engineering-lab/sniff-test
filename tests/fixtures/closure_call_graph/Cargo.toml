@@ -1,5 +1,5 @@
 [package]
-name = "closure-call-graph"
+name = "closure_call_graph"
 version = "0.1.0"
 edition = "2024"
 

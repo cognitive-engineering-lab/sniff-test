@@ -1,0 +1,6 @@
+[panic.lints]
+ambiguous-marker = "deny"
+invocation = "deny"
+
+[panic.lints.operations]
+explicit-panic = "deny"

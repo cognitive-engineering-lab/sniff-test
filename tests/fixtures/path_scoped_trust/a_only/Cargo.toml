@@ -1,0 +1,8 @@
+[package]
+name = "a_only"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+trusted_a = { path = "dep/trusted_a" }
+[workspace]
+exclude = ["dep"]

@@ -1,2 +1,0 @@
-[analysis]
-report-roots = ["report_roots::missing_root"]

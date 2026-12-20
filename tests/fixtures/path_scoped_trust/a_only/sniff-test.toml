@@ -1,0 +1,4 @@
+[panic]
+trusted-boundary-namespaces = ["trusted_a"]
+[safety]
+trusted-boundary-namespaces = ["trusted_a"]

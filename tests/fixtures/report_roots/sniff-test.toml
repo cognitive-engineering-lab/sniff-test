@@ -1,7 +1,0 @@
-[analysis]
-report-roots = "public"
-
-[panic]
-[panic.lints]
-operation = "deny"
-invocation = "deny"

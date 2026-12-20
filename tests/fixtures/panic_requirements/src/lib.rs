@@ -11,6 +11,7 @@ pub fn documented_ratio(total: usize, denominator: usize) -> usize {
     total / denominator
 }
 
+#[warn(sniff_test::panic)]
 pub fn satisfied(total: usize, denominator: usize) -> usize {
     // PANIC:
     // The caller validates the panic contract before this call.
@@ -21,6 +22,7 @@ pub fn satisfied(total: usize, denominator: usize) -> usize {
     documented_ratio(total, denominator)
 }
 
+#[warn(sniff_test::panic)]
 pub fn partially_satisfied(total: usize, denominator: usize) -> usize {
     // PANIC:
     // - nonzero: caller checked the denominator.
@@ -29,10 +31,12 @@ pub fn partially_satisfied(total: usize, denominator: usize) -> usize {
 
 /// # Panics
 /// Panics when `flag` is false.
+#[warn(sniff_test::panic)]
 pub fn documented_contract(flag: bool) {
     assert!(flag);
 }
 
+#[warn(sniff_test::panic)]
 pub fn reaches_documented_contract(flag: bool) {
     documented_contract(flag);
 }

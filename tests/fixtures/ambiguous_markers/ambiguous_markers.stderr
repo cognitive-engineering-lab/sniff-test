@@ -1,201 +1,201 @@
 error: [sniff-test::panic::ambiguous-requirement] `duplicate_name_ratio` has an ambiguous `# Panics` requirement name
-  --> src/lib.rs:30:1
+  --> src/lib.rs:22:1
    |
-30 | /// - nonzero: denominator must not be zero.
+22 | /// - nonzero: denominator must not be zero.
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `nonzero: denominator must not be zero.` normalizes to `nonzero`
-31 | /// - nonzero: total must be bounded by the caller.
+23 | /// - nonzero: total must be bounded by the caller.
    | --------------------------------------------------- `nonzero: total must be bounded by the caller.` normalizes to `nonzero`
    |
    = note: `duplicate_name_ratio` has multiple `# Panics` requirements that normalize to `nonzero`
    = help: give each requirement a unique name
 
 error: [sniff-test::panic::ambiguous-marker] function `marked_path_to_shared_sources` has an ambiguous `// PANIC:` marker
-  --> src/lib.rs:81:1
+  --> src/lib.rs:76:1
    |
-81 | /     // PANIC: this path accepts both documented effects.
-82 | |     shared_documented_sources();
+76 | /     // PANIC: this path accepts both documented effects.
+77 | |     shared_documented_sources();
    | |_^
    |
    = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
 note: effect 1 comes from
-  --> src/lib.rs:76:5
-   |
-76 |     first_documented_source();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
-note: `first_documented_source` has documented `# Panics` obligation
-  --> src/lib.rs:65:5
-   |
-65 |   /// # Panics
-   |  _____^
-66 | | ///
-67 | | /// This fixture contract represents the first independent effect source.
-68 | | pub fn first_documented_source() {}
-   | |________________________________^
-note: effect 2 comes from
-  --> src/lib.rs:77:5
-   |
-77 |     second_documented_source();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: `second_documented_source` has documented `# Panics` obligation
   --> src/lib.rs:70:5
    |
-70 |   /// # Panics
+70 |     first_documented_source();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `first_documented_source` has documented `# Panics` obligation
+  --> src/lib.rs:59:5
+   |
+59 |   /// # Panics
    |  _____^
-71 | | ///
-72 | | /// This fixture contract represents the second independent effect source.
-73 | | pub fn second_documented_source() {}
+60 | | ///
+61 | | /// This fixture contract represents the first independent effect source.
+62 | | pub fn first_documented_source() {}
+   | |________________________________^
+note: effect 2 comes from
+  --> src/lib.rs:71:5
+   |
+71 |     second_documented_source();
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `second_documented_source` has documented `# Panics` obligation
+  --> src/lib.rs:64:5
+   |
+64 |   /// # Panics
+   |  _____^
+65 | | ///
+66 | | /// This fixture contract represents the second independent effect source.
+67 | | pub fn second_documented_source() {}
    | |_________________________________^
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
 error: [sniff-test::panic::ambiguous-marker] function `marker_covers_documented_call_and_sink` has an ambiguous `// PANIC:` marker
-  --> src/lib.rs:56:1
+  --> src/lib.rs:49:1
    |
-56 | /         // PANIC: this fixture guards both operations.
-57 | |         call_documented_and_sink!()
+49 | /         // PANIC: this fixture guards both operations.
+50 | |         call_documented_and_sink!()
    | |_^
    |
    = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
 note: effect 1 comes from
-  --> src/lib.rs:49:17
+  --> src/lib.rs:42:17
    |
-49 |         let _ = ratio(1, 1);
+42 |         let _ = ratio(1, 1);
    |                 ^^^^^^^^^^^
 note: `ratio` has documented `# Panics` obligation
-  --> src/lib.rs:10:5
+  --> src/lib.rs:1:5
    |
-10 |   /// # Panics
+ 1 |   /// # Panics
    |  _____^
-11 | | ///
-12 | | /// Panics when `denominator` is zero.
-13 | | pub fn ratio(total: usize, denominator: usize) -> usize {
+ 2 | | ///
+ 3 | | /// Panics when `denominator` is zero.
+ 4 | | pub fn ratio(total: usize, denominator: usize) -> usize {
    | |_______________________________________________________^
 note: effect 2 comes from
-  --> src/lib.rs:50:9
+  --> src/lib.rs:43:9
    |
-50 |         configured_sink();
+43 |         configured_sink();
    |         ^^^^^^^^^^^^^^^^^
 note: `configured_sink` has documented `# Panics` obligation
-  --> src/lib.rs:42:5
+  --> src/lib.rs:35:5
    |
-42 |   /// # Panics
+35 |   /// # Panics
    |  _____^
-43 | | ///
-44 | | /// This fixture call has an independent panic obligation.
-45 | | pub fn configured_sink() {}
+36 | | ///
+37 | | /// This fixture call has an independent panic obligation.
+38 | | pub fn configured_sink() {}
    | |________________________^
    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
 error: [TRACE-ID] function `shared_block_marker` may have panic effect
-  --> src/lib.rs:17:1
+  --> src/lib.rs:9:1
    |
-17 | pub fn shared_block_marker(a: usize, b: usize, denominator: usize) -> usize {
+ 9 | pub fn shared_block_marker(a: usize, b: usize, denominator: usize) -> usize {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-20 |         let first = ratio(a, denominator);
+12 |         let first = ratio(a, denominator);
    |                     --------------------- this may have panic effect
    |
 note: `ratio` has documented `# Panics` obligation
-  --> src/lib.rs:10:5
+  --> src/lib.rs:1:5
    |
-10 |   /// # Panics
+ 1 |   /// # Panics
    |  _____^
-11 | | ///
-12 | | /// Panics when `denominator` is zero.
-13 | | pub fn ratio(total: usize, denominator: usize) -> usize {
+ 2 | | ///
+ 3 | | /// Panics when `denominator` is zero.
+ 4 | | pub fn ratio(total: usize, denominator: usize) -> usize {
    | |_______________________________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `shared_block_marker` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `shared_block_marker` may have panic effect
-  --> src/lib.rs:17:1
+  --> src/lib.rs:9:1
    |
-17 | pub fn shared_block_marker(a: usize, b: usize, denominator: usize) -> usize {
+ 9 | pub fn shared_block_marker(a: usize, b: usize, denominator: usize) -> usize {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-21 |         let second = ratio(b, denominator);
+13 |         let second = ratio(b, denominator);
    |                      --------------------- this may have panic effect
    |
 note: `ratio` has documented `# Panics` obligation
-  --> src/lib.rs:10:5
+  --> src/lib.rs:1:5
    |
-10 |   /// # Panics
+ 1 |   /// # Panics
    |  _____^
-11 | | ///
-12 | | /// Panics when `denominator` is zero.
-13 | | pub fn ratio(total: usize, denominator: usize) -> usize {
+ 2 | | ///
+ 3 | | /// Panics when `denominator` is zero.
+ 4 | | pub fn ratio(total: usize, denominator: usize) -> usize {
    | |_______________________________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `shared_block_marker` can have panic effect, add a `# Panics` section
 
 error: [sniff-test::panic::ambiguous-marker] function `signed_remainder` has an ambiguous `// PANIC:` marker
-   --> src/lib.rs:106:1
-    |
-106 | /     // PANIC: the caller checked the operands.
-107 | |     x % y
-    | |_^
-    |
-    = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
+  --> src/lib.rs:87:1
+   |
+87 | /     // PANIC: the caller checked the operands.
+88 | |     x % y
+   | |_^
+   |
+   = note: marker has 1 `// PANIC:` justification for 2 panic effect groups
 note: effect 1 (panic::overflow) comes from
-   --> src/lib.rs:107:5
-    |
-107 |     x % y
-    |     ^^^^^
+  --> src/lib.rs:88:5
+   |
+88 |     x % y
+   |     ^^^^^
 note: effect 2 (panic::remainder-by-zero) comes from
-   --> src/lib.rs:107:5
-    |
-107 |     x % y
-    |     ^^^^^
-    = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
+  --> src/lib.rs:88:5
+   |
+88 |     x % y
+   |     ^^^^^
+   = help: match the number of nonempty justification headers to the effect-group count, or narrow the marker coverage
 
 error: [TRACE-ID] function `unmarked_path_to_shared_sources` may have panic effect
-  --> src/lib.rs:85:1
+  --> src/lib.rs:81:1
    |
-85 | pub fn unmarked_path_to_shared_sources() {
+81 | pub fn unmarked_path_to_shared_sources() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-86 |     shared_documented_sources();
+82 |     shared_documented_sources();
    |     --------------------------- this may have panic effect
    |
 note: `unmarked_path_to_shared_sources` reaches `first_documented_source` here
-  --> src/lib.rs:76:5
+  --> src/lib.rs:70:5
    |
-76 |     first_documented_source();
+70 |     first_documented_source();
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `first_documented_source` has documented `# Panics` obligation
-  --> src/lib.rs:65:5
+  --> src/lib.rs:59:5
    |
-65 |   /// # Panics
+59 |   /// # Panics
    |  _____^
-66 | | ///
-67 | | /// This fixture contract represents the first independent effect source.
-68 | | pub fn first_documented_source() {}
+60 | | ///
+61 | | /// This fixture contract represents the first independent effect source.
+62 | | pub fn first_documented_source() {}
    | |________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_path_to_shared_sources` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `unmarked_path_to_shared_sources` may have panic effect
-  --> src/lib.rs:85:1
+  --> src/lib.rs:81:1
    |
-85 | pub fn unmarked_path_to_shared_sources() {
+81 | pub fn unmarked_path_to_shared_sources() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-86 |     shared_documented_sources();
+82 |     shared_documented_sources();
    |     --------------------------- this may have panic effect
    |
 note: `unmarked_path_to_shared_sources` reaches `second_documented_source` here
-  --> src/lib.rs:77:5
+  --> src/lib.rs:71:5
    |
-77 |     second_documented_source();
+71 |     second_documented_source();
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `second_documented_source` has documented `# Panics` obligation
-  --> src/lib.rs:70:5
+  --> src/lib.rs:64:5
    |
-70 |   /// # Panics
+64 |   /// # Panics
    |  _____^
-71 | | ///
-72 | | /// This fixture contract represents the second independent effect source.
-73 | | pub fn second_documented_source() {}
+65 | | ///
+66 | | /// This fixture contract represents the second independent effect source.
+67 | | pub fn second_documented_source() {}
    | |_________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `unmarked_path_to_shared_sources` can have panic effect, add a `# Panics` section
 
 note: run `cargo sniff-test --explain <trace-id>` to list every execution path
-error: could not compile `ambiguous-markers` (lib) due to 8 previous errors
+error: could not compile `ambiguous_markers` (lib) due to 8 previous errors

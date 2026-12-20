@@ -1,14 +1,3 @@
-[analysis]
-report-roots = [
-    "source_justification_chains::chain",
-    "source_justification_chains::statement",
-    "source_justification_chains::source_link",
-    "source_justification_chains::source_statement",
-    "source_justification_chains::source_each_link",
-    "source_justification_chains::operation",
-    "source_justification_chains::ordinary_block",
-]
-
 [contracts]
 override-files = ["override.toml"]
 

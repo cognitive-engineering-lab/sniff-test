@@ -22,6 +22,8 @@
 //! case source_justification_override_three_headers_stay_ambiguous
 //! args --manifest three-headers-stay-ambiguous.toml
 //! ```
+// The override files select source lines in this fixture.
+// Keep their ranges in sync when moving code.
 
 pub struct Widget;
 
@@ -40,6 +42,7 @@ impl Widget {
 }
 
 #[rustfmt::skip]
+#[warn(sniff_test::panic)]
 pub fn chain(widget: &Widget) {
     widget
         .first()
@@ -47,6 +50,7 @@ pub fn chain(widget: &Widget) {
 }
 
 #[rustfmt::skip]
+#[warn(sniff_test::panic)]
 pub fn statement(widget: &Widget) {
     let _result = (
         widget.first(),
@@ -54,6 +58,7 @@ pub fn statement(widget: &Widget) {
 }
 
 #[rustfmt::skip]
+#[warn(sniff_test::panic)]
 pub fn source_link(widget: &Widget) {
     widget
         // PANIC: the first condition has been checked.
@@ -62,6 +67,7 @@ pub fn source_link(widget: &Widget) {
 }
 
 #[rustfmt::skip]
+#[warn(sniff_test::panic)]
 pub fn source_statement(widget: &Widget) {
     // PANIC: both conditions have been checked.
     let _value = widget
@@ -70,6 +76,7 @@ pub fn source_statement(widget: &Widget) {
 }
 
 #[rustfmt::skip]
+#[warn(sniff_test::panic)]
 pub fn source_each_link(widget: &Widget) {
     widget
         // PANIC: the first condition has been checked.
@@ -79,6 +86,7 @@ pub fn source_each_link(widget: &Widget) {
 }
 
 #[rustfmt::skip]
+#[warn(sniff_test::panic)]
 pub fn operation(denominator: usize) -> usize {
     let value = (
         12 / denominator,
@@ -86,6 +94,7 @@ pub fn operation(denominator: usize) -> usize {
     value.0
 }
 
+#[warn(sniff_test::panic)]
 pub fn ordinary_block(widget: &Widget) {
     {
         let _unrelated = 0;

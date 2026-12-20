@@ -11,9 +11,6 @@ overflow-checks = "profile"
 inline-mir = "off"
 
 [analysis]
-# Exported public functions plus the executable entry point
-report-roots = "public"
-
 # Marker lookup checks comments in macro definitions before walking outward to
 # macro callsites and the final source callsite. Use `source-callsite` to check
 # only the final source callsite.

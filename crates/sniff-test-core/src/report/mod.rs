@@ -1,7 +1,7 @@
 //! Projection of compiler facts and effect traces into policy-neutral findings.
 //!
 //! It probes concrete effects, traces them through the shared core worklists,
-//! and projects trace outcomes for configured report roots. A narrow,
+//! and projects trace outcomes for selected report roots. A narrow,
 //! effect-provided boundary-aware path lookup associates ambiguous annotations
 //! with audited roots; effect propagation itself is exclusively performed by
 //! the shared engine.
@@ -87,8 +87,7 @@ pub fn trace_selected_workspace(
     config: &SniffTestConfig,
     source_overrides: &ResolvedSourceOverrides,
     effects: &[Box<dyn Effect + '_>],
-    cli_effects: &BTreeSet<EffectKey>,
-    item_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
+    root_effects: &BTreeMap<String, BTreeSet<EffectKey>>,
     crate_names: &BTreeMap<u64, String>,
     usable_span: impl Fn(&crate::artifact::SourceRangeFact) -> bool,
 ) -> Result<TracedWorkspace, AnalysisError> {
@@ -146,10 +145,9 @@ pub fn trace_selected_workspace(
     );
 
     let selected_for = |root: &InterpretationRoot, key: &EffectKey| {
-        cli_effects.contains(key)
-            || item_effects
-                .get(&root.path)
-                .is_some_and(|items| items.contains(key))
+        root_effects
+            .get(&root.path)
+            .is_some_and(|items| items.contains(key))
     };
     let mut graph = InvocationGraph::from_function_lookup_roots(
         artifact,

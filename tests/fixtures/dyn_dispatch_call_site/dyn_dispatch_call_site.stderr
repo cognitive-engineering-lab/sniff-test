@@ -1,0 +1,106 @@
+error: [TRACE-ID] function `locally_constructed_implementation_uses_trait_contract` may have panic effect
+  --> src/lib.rs:26:1
+   |
+26 | pub fn locally_constructed_implementation_uses_trait_contract() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+27 |     let runner: &dyn Runner = &Panicker;
+28 |     runner.run();
+   |     ------------ this may have panic effect
+   |
+note: `run` has documented `# Panics` obligation
+  --> src/lib.rs:5:9
+   |
+ 5 |       /// # Panics
+   |  _________^
+ 6 | |     ///
+ 7 | |     /// Implementations may panic while running.
+ 8 | |     fn run(&self);
+   | |__________________^
+note: the called implementation of `run` is here
+  --> src/lib.rs:14:5
+   |
+14 |     fn run(&self) {
+   |     ^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `locally_constructed_implementation_uses_trait_contract` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `locally_constructed_implementation_uses_trait_contract` may have panic effect
+  --> src/lib.rs:26:1
+   |
+26 | pub fn locally_constructed_implementation_uses_trait_contract() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+27 |     let runner: &dyn Runner = &Panicker;
+28 |     runner.run();
+   |     ------------ this may have panic effect
+   |
+note: `run` has documented `# Panics` obligation
+  --> src/lib.rs:5:9
+   |
+ 5 |       /// # Panics
+   |  _________^
+ 6 | |     ///
+ 7 | |     /// Implementations may panic while running.
+ 8 | |     fn run(&self);
+   | |__________________^
+note: the called implementation of `run` is here
+  --> src/lib.rs:22:5
+   |
+22 |     fn run(&self) {}
+   |     ^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `locally_constructed_implementation_uses_trait_contract` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `observed_casts_select_all_compatible_implementations` may have panic effect
+  --> src/lib.rs:32:1
+   |
+32 | pub fn observed_casts_select_all_compatible_implementations() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+38 |     runner.run();
+   |     ------------ this may have panic effect
+   |
+note: `run` has documented `# Panics` obligation
+  --> src/lib.rs:5:9
+   |
+ 5 |       /// # Panics
+   |  _________^
+ 6 | |     ///
+ 7 | |     /// Implementations may panic while running.
+ 8 | |     fn run(&self);
+   | |__________________^
+note: the called implementation of `run` is here
+  --> src/lib.rs:14:5
+   |
+14 |     fn run(&self) {
+   |     ^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `observed_casts_select_all_compatible_implementations` can have panic effect, add a `# Panics` section
+
+error: [TRACE-ID] function `observed_casts_select_all_compatible_implementations` may have panic effect
+  --> src/lib.rs:32:1
+   |
+32 | pub fn observed_casts_select_all_compatible_implementations() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+...
+38 |     runner.run();
+   |     ------------ this may have panic effect
+   |
+note: `run` has documented `# Panics` obligation
+  --> src/lib.rs:5:9
+   |
+ 5 |       /// # Panics
+   |  _________^
+ 6 | |     ///
+ 7 | |     /// Implementations may panic while running.
+ 8 | |     fn run(&self);
+   | |__________________^
+note: the called implementation of `run` is here
+  --> src/lib.rs:22:5
+   |
+22 |     fn run(&self) {}
+   |     ^^^^^^^^^^^^^
+   = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `observed_casts_select_all_compatible_implementations` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `dyn-dispatch-call-site` (lib) due to 4 previous errors

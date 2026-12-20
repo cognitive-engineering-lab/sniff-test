@@ -8,12 +8,12 @@ error: [TRACE-ID] function `partially_satisfies_requirements` may have safety ef
   |     ------------------------------------------------------- this may have safety effect
   |
 note: `partially_satisfies_requirements` reaches `requires_initialized_exclusive_state` here in dependency `partial_effect_requirements`
- --> [FIXTURE]/dep/src/lib.rs:9:5
+ --> dep/src/lib.rs:9:5
   |
 9 |     requires_initialized_exclusive_state();
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `requires_initialized_exclusive_state` has documented `# Safety` obligation
- --> [FIXTURE]/dep/src/lib.rs:1:5
+ --> dep/src/lib.rs:1:5
   |
 1 |   /// # Safety
   |  _____^

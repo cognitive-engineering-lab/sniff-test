@@ -1,5 +1,2 @@
-[analysis]
-report-roots = "public"
-
 [file.lints]
 invocation = "deny"

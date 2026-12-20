@@ -1,0 +1,2 @@
+[panic.coverage]
+unresolved-call-target = "deny"

@@ -1,4 +1,4 @@
-# report-roots = "public" selects effective visibility: a `pub fn` in a
+# Default library selection uses effective visibility: a `pub fn` in a
 # private module is not part of the public API unless re-exported.
 
 [panic]

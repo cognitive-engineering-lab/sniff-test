@@ -1,19 +1,19 @@
 warning: [TRACE-ID] function `documented_inlinable_call` may have panic effect
-  --> src/lib.rs:7:1
+  --> src/lib.rs:9:1
    |
- 7 | pub fn documented_inlinable_call() -> usize {
+ 9 | pub fn documented_inlinable_call() -> usize {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 8 |
- 9 |     greater_than_zero(10)
+10 |
+11 |     greater_than_zero(10)
    |     --------------------- this may have panic effect
    |
 note: `greater_than_zero` has documented `# Panics` obligation
-  --> src/lib.rs:18:5
+  --> src/lib.rs:20:5
    |
-18 |   /// # Panics
+20 |   /// # Panics
    |  _____^
-19 | | /// Panics when `count` is zero.
-20 | | fn greater_than_zero(count: usize) -> usize {
+21 | | /// Panics when `count` is zero.
+22 | | fn greater_than_zero(count: usize) -> usize {
    | |___________________________________________^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `documented_inlinable_call` can have panic effect, add a `# Panics` section

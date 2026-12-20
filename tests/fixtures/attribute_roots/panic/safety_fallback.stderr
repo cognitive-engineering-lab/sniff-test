@@ -1,0 +1,13 @@
+warning: [TRACE-ID] function `suppressed` may have safety effect
+  --> src/lib.rs:24:1
+   |
+24 | pub fn suppressed(ptr: *const u8) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+25 |     let _ = unsafe { *ptr };
+   |                      ---- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `suppressed` can have safety effect, add a `# Safety` section
+
+note: run `cargo sniff-test -e safety --explain <trace-id>` to list every execution path
+warning: `panic` (lib) generated 1 warning

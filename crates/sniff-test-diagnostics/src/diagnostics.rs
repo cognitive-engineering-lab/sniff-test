@@ -1,13 +1,8 @@
 //! Rustc diagnostic emission for interpreted workspace findings.
 
-use std::path::Path;
-
 use rustc_errors::{Diag, DiagInner, EmissionGuarantee, Level, MultiSpan, Style};
 use rustc_middle::ty::TyCtxt;
-use rustc_span::{BytePos, Span};
-use sniff_test_core::config::{LintLevel, ReportRootSet};
-use sniff_test_core::report_roots::MissingReportRoot;
-use toml::Spanned;
+use sniff_test_core::config::LintLevel;
 
 use super::findings::{DiagnosticMessage, FindingDiagnostic};
 
@@ -132,81 +127,4 @@ fn alternative_help(help: String, alternative_count: usize, alternative_index: u
     } else {
         help
     }
-}
-
-#[must_use]
-pub fn empty_report_roots_diagnostic(
-    tcx: TyCtxt<'_>,
-    manifest_path: &Path,
-    report_roots: &Spanned<ReportRootSet>,
-    crate_name: &str,
-) -> FindingDiagnostic {
-    let message = format!(
-        "`[analysis].report-roots = {}` selected no functions in `{crate_name}`; no effects were analyzed",
-        report_roots.get_ref().description()
-    );
-    let source_file = tcx.sess.source_map().load_file(manifest_path).ok();
-    let source_span = report_roots.span();
-    let span = (!source_span.is_empty())
-        .then_some(source_span)
-        .and_then(|source_span| {
-            source_file
-                .as_ref()
-                .and_then(|file| config_span(file, source_span))
-        });
-    FindingDiagnostic {
-        span,
-        second_primary_span: None,
-        message,
-        messages: vec![DiagnosticMessage::Help(String::from(
-            "update `[analysis].report-roots` to include functions in the current crate",
-        ))],
-    }
-}
-
-#[must_use]
-pub fn missing_report_root_diagnostic(
-    tcx: TyCtxt<'_>,
-    manifest_path: &Path,
-    root: &MissingReportRoot,
-) -> FindingDiagnostic {
-    let source_file = tcx.sess.source_map().load_file(manifest_path).ok();
-    let span = source_file
-        .as_ref()
-        .and_then(|file| config_span(file, root.source_span.clone()));
-    let message = span.map_or_else(
-        || format!("configured report root was not found: `{}`", root.path),
-        |_| String::from("configured report root was not found"),
-    );
-    FindingDiagnostic {
-        span,
-        second_primary_span: None,
-        message,
-        messages: vec![
-            DiagnosticMessage::Note(String::from("configured under `[analysis].report-roots`")),
-            DiagnosticMessage::Help(String::from(
-                "remove it or update it to a function in the current crate",
-            )),
-        ],
-    }
-}
-
-fn config_span(file: &rustc_span::SourceFile, source_span: std::ops::Range<usize>) -> Option<Span> {
-    let start = normalized_offset(file, source_span.start)?;
-    let end = normalized_offset(file, source_span.end)?;
-    Some(Span::with_root_ctxt(
-        file.start_pos + BytePos(start),
-        file.start_pos + BytePos(end),
-    ))
-}
-
-fn normalized_offset(file: &rustc_span::SourceFile, original: usize) -> Option<u32> {
-    let original = u32::try_from(original).ok()?;
-    let diff = file
-        .normalized_pos
-        .iter()
-        .take_while(|entry| entry.pos.0 + entry.diff <= original)
-        .last()
-        .map_or(0, |entry| entry.diff);
-    Some(original - diff)
 }

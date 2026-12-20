@@ -1,3 +1,7 @@
+// Closures lexically inherit the enclosing unsafe block, so its `// SAFETY:`
+// justification must flow into closure bodies.
+#![warn(sniff_test::safety)]
+
 unsafe fn dangerous() {}
 
 pub fn justified_closure() {

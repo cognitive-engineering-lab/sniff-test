@@ -1,7 +1,3 @@
-//! ```bless
-//! case destructor_effects_propagate_through_drop_edges
-//! ```
-
 pub struct Panicking;
 
 impl Drop for Panicking {

@@ -1,64 +1,64 @@
 error: [TRACE-ID] function `converging_safety_paths_preserve_uncovered_route` may have safety effect
-  --> src/lib.rs:33:1
+  --> src/lib.rs:35:1
    |
-33 | pub fn converging_safety_paths_preserve_uncovered_route(pointer: *const u8) -> u8 {
+35 | pub fn converging_safety_paths_preserve_uncovered_route(pointer: *const u8) -> u8 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
 ...
-36 |     direct + uncovered_safety_branch(pointer)
+38 |     direct + uncovered_safety_branch(pointer)
    |              -------------------------------- this may have safety effect
    |
 note: `converging_safety_effect` reaches safety effect operation here
-  --> src/lib.rs:26:14
+  --> src/lib.rs:27:14
    |
-26 |     unsafe { *pointer }
+27 |     unsafe { *pointer }
    |              ^^^^^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `converging_safety_paths_preserve_uncovered_route` can have safety effect, add a `# Safety` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
-   --> src/lib.rs:103:25
+   --> src/lib.rs:112:25
     |
-103 |         return unsafe { multiline_unsafe_value() }.unwrap_or(0);
+112 |         return unsafe { multiline_unsafe_value() }.unwrap_or(0);
     |                         ^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
-  --> src/lib.rs:93:19
-   |
-93 |         (unsafe { multiline_unsafe_value() })
-   |                   ^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = help: document the callee's caller obligations under a `# Safety` section
+   --> src/lib.rs:101:19
+    |
+101 |         (unsafe { multiline_unsafe_value() })
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [TRACE-ID] [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
-   --> src/lib.rs:112:18
+   --> src/lib.rs:122:18
     |
-112 |         unsafe { multiline_unsafe_value() }
+122 |         unsafe { multiline_unsafe_value() }
     |                  ^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = help: document the callee's caller obligations under a `# Safety` section
 
 warning: [sniff-test::safety::undocumented-invocation] call to `multiline_unsafe_value` may produce the safety effect, but `multiline_unsafe_value` has no documented `# Safety` obligation
-  --> src/lib.rs:81:19
+  --> src/lib.rs:88:19
    |
-81 |         (unsafe { multiline_unsafe_value() })
+88 |         (unsafe { multiline_unsafe_value() })
    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = help: document the callee's caller obligations under a `# Safety` section
 
 error: [TRACE-ID] function `transitive_safety_path_exposes_uncovered_effect` may have safety effect
-  --> src/lib.rs:69:1
+  --> src/lib.rs:75:1
    |
-69 | pub fn transitive_safety_path_exposes_uncovered_effect(pointer: *const u8) -> u8 {
+75 | pub fn transitive_safety_path_exposes_uncovered_effect(pointer: *const u8) -> u8 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-70 |     uncovered_safety_inner(pointer)
+76 |     uncovered_safety_inner(pointer)
    |     ------------------------------- this may have safety effect
    |
 note: `uncovered_safety_inner` reaches safety effect operation here
-  --> src/lib.rs:66:14
+  --> src/lib.rs:71:14
    |
-66 |     unsafe { *pointer }
+71 |     unsafe { *pointer }
    |              ^^^^^^^^
    = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
    = help: if `transitive_safety_path_exposes_uncovered_effect` can have safety effect, add a `# Safety` section

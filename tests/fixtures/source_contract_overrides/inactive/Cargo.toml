@@ -1,0 +1,8 @@
+[package]
+name = "inactive"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+source-contract-dependency = { path = "dep/dependency" }
+source-contract-dependency-v2 = { path = "dep/dependency-v2", package = "source-contract-dependency" }

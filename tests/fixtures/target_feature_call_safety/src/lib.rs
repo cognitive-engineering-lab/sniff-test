@@ -26,6 +26,7 @@ pub fn target_feature_callee() {}
 /// This fallback models the caller-relative target-feature requirement.
 pub unsafe fn target_feature_callee() {}
 
+#[deny(sniff_test::safety)]
 pub fn ordinary_caller() {
     unsafe {
         target_feature_callee();
@@ -37,6 +38,7 @@ pub fn ordinary_caller() {
     target_feature(enable = "avx2")
 )]
 #[cfg_attr(target_arch = "aarch64", target_feature(enable = "sve"))]
+#[deny(sniff_test::safety)]
 pub fn matching_feature_caller() {
     #[cfg(any(
         target_arch = "x86",

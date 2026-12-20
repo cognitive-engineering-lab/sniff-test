@@ -34,16 +34,36 @@ cargo sniff-test -- --all-features
 
 Run `cargo sniff-test --help` for options.
 
-### Configuration
+### Select Report Roots
+A report root is a function where an effect trace starts. The default roots are
+publicly exported functions and methods, plus `main` in a binary.
 
-To change a [default setting](crates/sniff-test-core/default-config.toml), create a `sniff-test.toml` and
-set the keys you want to overwrite. For example, to report only from `foo`:
+To select specific report roots, add `sniff-test-attrs` to your project.
 
-```toml
-[analysis]
-report-roots = ["my_crate::foo"]
+```sh
+cargo add sniff-test-attrs
 ```
 
+Then annotate the functions you want to check with effect kind and lint level:
+
+```rust
+// Shorthand for `#[sniff_test::warn(panic)]`
+#[sniff_test::panic]
+pub fn foo(n: usize) -> usize {
+    42 / n
+}
+
+#[sniff_test::deny(panic, safety)]
+pub fn first(v: &[usize]) -> usize {
+    v[0]
+}
+```
+If there is no attribute selects a root for an effect, `sniff-test` will fallback to the default selection rule.
+
+
+### Configuration
+To change a [default setting](crates/sniff-test-core/default-config.toml), create a
+`sniff-test.toml` and set the keys you want to overwrite.
 The meta variable `"$default"` can be used to reference the items in the default list.
 ```toml
 [panic]

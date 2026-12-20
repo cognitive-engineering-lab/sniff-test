@@ -1,13 +1,13 @@
 error: [TRACE-ID] function `application_selects_borrowed` may have panic effect
-  --> src/lib.rs:20:1
+  --> src/lib.rs:25:1
    |
-20 | pub fn application_selects_borrowed() {
+25 | pub fn application_selects_borrowed() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-21 |     function_item_trust_dep::invoke_borrowed(panic_transform);
+26 |     function_item_trust_dep::invoke_borrowed(panic_transform);
    |     --------------------------------------------------------- this may have panic effect (`application_selects_borrowed` supplies `panic_transform` as a callback here)
    |
 note: `panic_transform` has documented `# Panics` obligation
-  --> [FIXTURE]/trusted/src/lib.rs:5:5
+  --> dep/src/lib.rs:5:5
    |
  5 |   /// # Panics
    |  _____^
@@ -18,15 +18,15 @@ note: `panic_transform` has documented `# Panics` obligation
    = help: if `application_selects_borrowed` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `application_selects_boxed` may have panic effect
-  --> src/lib.rs:16:1
+  --> src/lib.rs:20:1
    |
-16 | pub fn application_selects_boxed() {
+20 | pub fn application_selects_boxed() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-17 |     function_item_trust_dep::invoke_boxed(panic_transform);
+21 |     function_item_trust_dep::invoke_boxed(panic_transform);
    |     ------------------------------------------------------ this may have panic effect (`application_selects_boxed` supplies `panic_transform` as a callback here)
    |
 note: `panic_transform` has documented `# Panics` obligation
-  --> [FIXTURE]/trusted/src/lib.rs:5:5
+  --> dep/src/lib.rs:5:5
    |
  5 |   /// # Panics
    |  _____^
@@ -37,15 +37,15 @@ note: `panic_transform` has documented `# Panics` obligation
    = help: if `application_selects_boxed` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `application_selects_through_forwarder` may have panic effect
-  --> src/lib.rs:24:1
+  --> src/lib.rs:30:1
    |
-24 | pub fn application_selects_through_forwarder() {
+30 | pub fn application_selects_through_forwarder() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-25 |     function_item_trust_dep::forward_boxed(panic_transform);
+31 |     function_item_trust_dep::forward_boxed(panic_transform);
    |     ------------------------------------------------------- this may have panic effect (`application_selects_through_forwarder` supplies `panic_transform` as a callback here)
    |
 note: `panic_transform` has documented `# Panics` obligation
-  --> [FIXTURE]/trusted/src/lib.rs:5:5
+  --> dep/src/lib.rs:5:5
    |
  5 |   /// # Panics
    |  _____^
@@ -56,15 +56,15 @@ note: `panic_transform` has documented `# Panics` obligation
    = help: if `application_selects_through_forwarder` can have panic effect, add a `# Panics` section
 
 error: [TRACE-ID] function `direct_function_item_from_untrusted_consumer` may have panic effect
- --> src/lib.rs:3:1
+ --> src/lib.rs:4:1
   |
-3 | pub fn direct_function_item_from_untrusted_consumer() {
+4 | pub fn direct_function_item_from_untrusted_consumer() {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-4 |     invoke(panic_transform);
+5 |     invoke(panic_transform);
   |     ----------------------- this may have panic effect (`direct_function_item_from_untrusted_consumer` supplies `panic_transform` as a callback here)
   |
 note: `panic_transform` has documented `# Panics` obligation
- --> [FIXTURE]/trusted/src/lib.rs:5:5
+ --> dep/src/lib.rs:5:5
   |
 5 |   /// # Panics
   |  _____^

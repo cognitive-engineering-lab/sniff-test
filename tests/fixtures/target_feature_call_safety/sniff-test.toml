@@ -1,11 +1,5 @@
 [compiler]
 inline-mir = "off"
 
-[analysis]
-report-roots = [
-    "target_feature_call_safety::ordinary_caller",
-    "target_feature_call_safety::matching_feature_caller",
-]
-
 [safety.lints]
 invocation = "deny"

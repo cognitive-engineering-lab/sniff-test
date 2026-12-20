@@ -1,7 +1,9 @@
+//! Deliberately omit `analysis.effect-doc-matching` to exercise its permissive
+//! `any-justification` default.
 //! ```bless
-//! case structured_effect_docs_allow_any_justification_by_default
 //! ```
 
+#[warn(sniff_test::safety)]
 pub fn named_safety_contract_accepts_one_line() {
     // SAFETY: the caller established the contract.
     unsafe {
@@ -9,6 +11,7 @@ pub fn named_safety_contract_accepts_one_line() {
     }
 }
 
+#[warn(sniff_test::safety)]
 pub fn unnamed_safety_contract_accepts_one_line() {
     // SAFETY: the caller established the contract.
     unsafe {
@@ -16,11 +19,13 @@ pub fn unnamed_safety_contract_accepts_one_line() {
     }
 }
 
+#[warn(sniff_test::panic)]
 pub fn named_panic_contract_accepts_one_line() {
     // PANIC: the caller established the contract.
     named_panic_contract();
 }
 
+#[warn(sniff_test::panic)]
 pub fn unnamed_panic_contract_accepts_one_line() {
     // PANIC: the caller established the contract.
     unnamed_panic_contract();
@@ -58,7 +63,7 @@ fn named_panic_contract() {}
 /// 2. The backing state must not change during the call.
 fn unnamed_panic_contract() {}
 
-
+#[warn(sniff_test::safety)]
 pub fn std_lib_with_sub_obligations() {
     let v = [1, 2, 3];
     // SAFETY: ptr and len are valid for the lifetime of v.

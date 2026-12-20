@@ -1,13 +1,13 @@
 error: [TRACE-ID] function `write_through_dependency` may have file effect
- --> src/lib.rs:4:1
+ --> src/lib.rs:2:1
   |
-4 | pub fn write_through_dependency(path: &std::path::Path) -> std::io::Result<()> {
+2 | pub fn write_through_dependency(path: &std::path::Path) -> std::io::Result<()> {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-5 |     attribute_dependency::write(path)
+3 |     attribute_dependency::write(path)
   |     --------------------------------- this may have file effect
   |
 note: `write_through_dependency` reaches `write` here in dependency `attribute_dependency`
- --> [FIXTURE]/dep/src/lib.rs:2:5
+ --> dep/src/lib.rs:2:5
   |
 2 |     std::fs::write(path, b"data")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

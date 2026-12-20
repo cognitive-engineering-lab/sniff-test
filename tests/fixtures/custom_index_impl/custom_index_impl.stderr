@@ -1,10 +1,10 @@
 warning: [TRACE-ID] function `custom_index_panics` may have panic effect
-  --> src/lib.rs:3:1
+  --> src/lib.rs:4:1
    |
- 3 | pub fn custom_index_panics() {
+ 4 | pub fn custom_index_panics() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
- 4 |     let foo = Foo;
- 5 |     let _ = foo[10];
+ 5 |     let foo = Foo;
+ 6 |     let _ = foo[10];
    |                ---- this may have panic effect
    |
 note: `index` has documented `# Panics` obligation
@@ -20,9 +20,9 @@ note: `index` has documented `# Panics` obligation
 73 | |     fn index(&self, index: Idx) -> &Self::Output;
    | |_________________________________________________^
 note: the called implementation of `index` is here
-  --> src/lib.rs:13:5
+  --> src/lib.rs:14:5
    |
-13 |     fn index(&self, _index: usize) -> &Self::Output {
+14 |     fn index(&self, _index: usize) -> &Self::Output {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this call cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `custom_index_panics` can have panic effect, add a `# Panics` section

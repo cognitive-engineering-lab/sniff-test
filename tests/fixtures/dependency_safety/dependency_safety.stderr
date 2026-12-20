@@ -1,13 +1,13 @@
 error: [TRACE-ID] function `read_dependency` may have safety effect
-  --> src/lib.rs:16:1
+  --> src/lib.rs:14:1
    |
-16 | pub fn read_dependency(pointer: *const u8) -> u8 {
+14 | pub fn read_dependency(pointer: *const u8) -> u8 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-17 |     dependency_safety::read_byte(pointer)
+15 |     dependency_safety::read_byte(pointer)
    |     ------------------------------------- this may have safety effect
    |
 note: `read_byte` reaches safety effect operation here
-  --> [FIXTURE]/dep/src/lib.rs:2:14
+  --> dep/src/lib.rs:2:14
    |
  2 |     unsafe { *pointer }
    |              ^^^^^^^^
@@ -15,15 +15,15 @@ note: `read_byte` reaches safety effect operation here
    = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 
 error: [TRACE-ID] function `read_dependency_again` may have safety effect
-  --> src/lib.rs:20:1
+  --> src/lib.rs:18:1
    |
-20 | pub fn read_dependency_again(pointer: *const u8) -> u8 {
+18 | pub fn read_dependency_again(pointer: *const u8) -> u8 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-21 |     dependency_safety::read_byte(pointer)
+19 |     dependency_safety::read_byte(pointer)
    |     ------------------------------------- this may have safety effect
    |
 note: `read_byte` reaches safety effect operation here
-  --> [FIXTURE]/dep/src/lib.rs:2:14
+  --> dep/src/lib.rs:2:14
    |
  2 |     unsafe { *pointer }
    |              ^^^^^^^^
@@ -31,20 +31,20 @@ note: `read_byte` reaches safety effect operation here
    = help: if the dependency satisfies this obligation internally, audit its source and record the justification there
 
 warning: [TRACE-ID] function `read_documented_dependency` may have safety effect
-  --> src/lib.rs:24:1
+  --> src/lib.rs:22:1
    |
-24 | pub fn read_documented_dependency(pointer: *const u8) -> u8 {
+22 | pub fn read_documented_dependency(pointer: *const u8) -> u8 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-25 |     dependency_safety::read_documented(pointer)
+23 |     dependency_safety::read_documented(pointer)
    |     ------------------------------------------- this may have safety effect
    |
 note: `read_documented_dependency` reaches `documented_read` here in dependency `dependency_safety`
-  --> [FIXTURE]/dep/src/lib.rs:14:14
+  --> dep/src/lib.rs:14:14
    |
 14 |     unsafe { documented_read(pointer) }
    |              ^^^^^^^^^^^^^^^^^^^^^^^^
 note: `documented_read` has documented `# Safety` obligation
-  --> [FIXTURE]/dep/src/lib.rs:5:5
+  --> dep/src/lib.rs:5:5
    |
  5 |   /// # Safety
    |  _____^

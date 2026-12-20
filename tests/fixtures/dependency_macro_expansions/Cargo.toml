@@ -1,0 +1,10 @@
+[package]
+name = "macro-expansions-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+macro-expansions-dep = { path = "dep" }
+
+[workspace]
+exclude = ["dep"]

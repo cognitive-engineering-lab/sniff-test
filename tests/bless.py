@@ -84,21 +84,25 @@ def fixture_cases(source, default_name):
 
 
 def discover_cases(fixtures):
+    """Every crate is a fixture except those under dep/ or target/."""
     cases = {}
     origins = {}
-    for fixture in sorted(fixtures.iterdir()):
-        crate = fixture / "app" if (fixture / "app/Cargo.toml").is_file() else fixture
-        if not (crate / "Cargo.toml").is_file():
+    for directory, dirs, files in os.walk(fixtures):
+        dirs[:] = sorted(name for name in dirs if name not in {"dep", "target"})
+        if "Cargo.toml" not in files:
             continue
-        source = crate / "src/lib.rs"
+        fixture = Path(directory)
+        source = fixture / "src/lib.rs"
         if not source.is_file():
-            source = crate / "src/main.rs"
-        for name, (line, options) in fixture_cases(source, fixture.name).items():
+            source = fixture / "src/main.rs"
+        relative = fixture.relative_to(fixtures)
+        default_name = "_".join(relative.parts)
+        for name, (line, options) in fixture_cases(source, default_name).items():
             location = f"{source}:{line}"
             if name in origins:
                 raise ValueError(f"{location}: case {name!r} already defined at {origins[name]}")
             origins[name] = location
-            cases[name] = dict(options, fixture=fixture.name, app=crate != fixture)
+            cases[name] = dict(options, fixture=relative.as_posix())
     return cases
 
 
@@ -113,7 +117,10 @@ def run(binary, cwd, case, root, sysroot):
                              cwd=cwd, env=env, capture_output=True, text=True)
     reports = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
     denied = any(f["level"] == "deny" for r in reports for f in r["findings"])
-    if not reports or process.returncode < 0 or (process.returncode and not denied):
+    # Compilation can fail before analysis produces a report. Review those
+    # diagnostics through the same stderr snapshots as analysis findings.
+    compile_error = process.returncode > 0 and "error: could not compile" in process.stderr
+    if not compile_error and (not reports or process.returncode < 0 or (process.returncode and not denied)):
         raise ValueError(f"analysis failed (exit {process.returncode})\n{process.stderr}")
 
     stderr = "\n".join(line for line in process.stderr.splitlines() if not CARGO_PROGRESS.match(line))
@@ -132,9 +139,12 @@ def run(binary, cwd, case, root, sysroot):
     return stderr + "\n" if stderr.strip() else ""
 
 
-def ignore_artifacts(directory, names):
+def ignore_artifacts(fixture, directory, names):
+    parent = Path(directory)
+    in_dep = "dep" in parent.relative_to(fixture).parts
     return [name for name in names if name.endswith((".stderr", ".justified"))
-            or (name == "target" and (Path(directory) / "Cargo.toml").is_file())]
+            or (name == "target" and (parent / "Cargo.toml").is_file())
+            or (not in_dep and name != "dep" and (parent / name / "Cargo.toml").is_file())]
 
 
 # A standalone //~ introduces a justification comment in the applied run.
@@ -143,9 +153,10 @@ JUSTIFICATION = re.compile(rb"^([ \t]*)//~([^\r\n]*)(\r?\n|$)", re.MULTILINE)
 
 
 def review_case(fixture, case, binary, sysroot, *, apply):
-    with tempfile.TemporaryDirectory(prefix="sniff-bless-") as temporary:
-        root = Path(temporary) / fixture.name
-        shutil.copytree(fixture, root, ignore=ignore_artifacts)
+    # Mirror tests/fixtures under tests/ so relative paths to workspace crates still resolve.
+    with tempfile.TemporaryDirectory(prefix="sniff-bless-", dir=TESTS) as temporary:
+        root = Path(temporary) / fixture.relative_to(TESTS / "fixtures")
+        shutil.copytree(fixture, root, ignore=lambda d, names: ignore_artifacts(fixture, d, names))
         annotated = False
         for source in root.rglob("*.rs"):
             contents = source.read_bytes()
@@ -154,7 +165,7 @@ def review_case(fixture, case, binary, sysroot, *, apply):
             if count:
                 source.write_bytes(rewritten)
                 annotated = True
-        cwd = root / case.get("cwd", "app" if case["app"] else "")
+        cwd = root / case.get("cwd", "")
         return run(binary, cwd, case, root, sysroot), annotated
 
 

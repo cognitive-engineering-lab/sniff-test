@@ -1,0 +1,6 @@
+[contracts]
+override-files = ["ambiguous-override.toml"]
+
+[panic.lints]
+ambiguous-marker = "deny"
+operation = "deny"

@@ -1,5 +1,5 @@
 error: [sniff-test::safety::ambiguous-requirement] `ambiguous_obligation` has an ambiguous `# Safety` requirement name
-  --> [FIXTURE]/dep/src/lib.rs:12:1
+  --> dep/src/lib.rs:12:1
    |
 12 | /// - state: the first dependency invariant must hold.
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -7,20 +7,20 @@ error: [sniff-test::safety::ambiguous-requirement] `ambiguous_obligation` has an
    = help: give each requirement a unique name
 
 error: [TRACE-ID] function `unjustified_caller` may have safety effect
-  --> src/lib.rs:13:1
+  --> src/lib.rs:15:1
    |
-13 | pub fn unjustified_caller() {
+15 | pub fn unjustified_caller() {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-14 |     dependency_unsafe_trait_call_dep::invoke_unjustified::<Local>();
+16 |     dependency_unsafe_trait_call_dep::invoke_unjustified::<Local>();
    |     --------------------------------------------------------------- this may have safety effect
    |
 note: `unjustified_caller` reaches `apply` here in dependency `dependency_unsafe_trait_call_dep`
-  --> [FIXTURE]/dep/src/lib.rs:28:9
+  --> dep/src/lib.rs:28:9
    |
 28 |         T::apply();
    |         ^^^^^^^^^^
 note: `apply` has documented `# Safety` obligation
-  --> [FIXTURE]/dep/src/lib.rs:2:9
+  --> dep/src/lib.rs:2:9
    |
  2 |       /// # Safety
    |  _________^

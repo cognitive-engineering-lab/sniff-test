@@ -1,0 +1,8 @@
+[package]
+name = "shim-use-app"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+shim-use-vendor = { path = "dep" }
+[workspace]
+exclude = ["dep"]

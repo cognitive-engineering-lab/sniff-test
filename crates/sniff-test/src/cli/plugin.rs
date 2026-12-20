@@ -8,7 +8,8 @@ use anyhow::{Context, Result, bail};
 use clap::Parser as _;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface;
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{RegisteredTools, TyCtxt};
+use rustc_span::Ident;
 use rustc_span::symbol::Symbol;
 use sniff_test_core::artifact_cache::default_cache_dir;
 use sniff_test_core::config::SniffTestConfig;
@@ -24,10 +25,22 @@ pub(crate) const SNIFF_TEST_RUN_ID_ENV: &str = "SNIFF_TEST_RUN_ID";
 type CheckExpectations = for<'tcx> fn(TyCtxt<'tcx>, Option<Symbol>);
 static ORIGINAL_CHECK_EXPECTATIONS: OnceLock<CheckExpectations> = OnceLock::new();
 
-fn defer_expectation_check(
+type RegisteredToolsProvider = for<'tcx> fn(TyCtxt<'tcx>, ()) -> RegisteredTools;
+static ORIGINAL_REGISTERED_TOOLS: OnceLock<RegisteredToolsProvider> = OnceLock::new();
+
+fn configure_lint_queries(
     _session: &rustc_session::Session,
     providers: &mut rustc_middle::util::Providers,
 ) {
+    ORIGINAL_REGISTERED_TOOLS.get_or_init(|| providers.queries.registered_tools);
+    providers.queries.registered_tools = |tcx, ()| {
+        let mut tools = ORIGINAL_REGISTERED_TOOLS
+            .get()
+            .expect("rustc tool provider was saved")(tcx, ());
+        tools.insert(Ident::with_dummy_span(Symbol::intern("sniff_test")));
+        tools
+    };
+
     ORIGINAL_CHECK_EXPECTATIONS.get_or_init(|| providers.queries.check_expectations);
     providers.queries.check_expectations = |_, _| {};
 }
@@ -213,13 +226,6 @@ fn direct_args(mut args: SniffTestArgs) -> Result<SniffTestArgs> {
 
 fn run_driver(compiler_args: &[String], args: SniffTestArgs) -> ExitCode {
     let mut compiler_args = compiler_args.to_owned();
-    if !compiler_args
-        .windows(2)
-        .any(|pair| pair == ["--cfg", "sniff_test"])
-        && !compiler_args.iter().any(|arg| arg == "--cfg=sniff_test")
-    {
-        compiler_args.extend([String::from("--cfg"), String::from("sniff_test")]);
-    }
     // Safety extraction and source-marker association read THIR in
     // `after_analysis`, after MIR building would normally have stolen it.
     // Appending here covers cargo mode, direct mode, and user-RUSTFLAGS
@@ -288,17 +294,11 @@ fn analysis_rustflags(args: &SniffTestArgs, config: &SniffTestConfig) -> Vec<Str
         .unwrap_or(config.compiler.overflow_checks);
     let mut rustflags = vec![
         "--cfg".to_owned(),
-        "sniff_test".to_owned(),
-        "--cfg".to_owned(),
         format!("sniff_test_cache_{cache_location_hash:016x}"),
         "--cfg".to_owned(),
         format!("sniff_test_tool_{}", env!("SNIFF_TEST_SOURCE_STAMP")),
         "--cfg".to_owned(),
-        format!(
-            "sniff_test_effects_{}",
-            args.effects
-                .fingerprint(&sniff_test_effects::registered_keys())
-        ),
+        format!("sniff_test_effects_{}", args.effects.fingerprint()),
         // Workspace consumers need upstream MIR to materialize exact
         // monomorphization overlays (for example, trait dispatch selected by
         // a workspace-local type).
@@ -403,7 +403,7 @@ struct SniffTestCallbacks {
 
 impl Callbacks for SniffTestCallbacks {
     fn config(&mut self, config: &mut interface::Config) {
-        config.override_queries = Some(defer_expectation_check);
+        config.override_queries = Some(configure_lint_queries);
         config.register_lints = Some(Box::new(|_, lint_store| {
             let lints = registered_effect_lints()
                 .iter()
@@ -460,6 +460,14 @@ impl Callbacks for SniffTestCallbacks {
                 sess.file_depinfo.borrow_mut().insert(Symbol::intern(path));
             }
         }));
+    }
+
+    fn after_expansion(&mut self, _compiler: &interface::Compiler, tcx: TyCtxt<'_>) -> Compilation {
+        super::lints::validate_effect_names(tcx);
+        if tcx.dcx().has_errors().is_some() {
+            return Compilation::Stop;
+        }
+        Compilation::Continue
     }
 
     fn after_analysis(&mut self, compiler: &interface::Compiler, tcx: TyCtxt<'_>) -> Compilation {
@@ -543,7 +551,7 @@ mod tests {
         let all = analysis_rustflags(&SniffTestArgs::default(), &SniffTestConfig::default());
         let safety = analysis_rustflags(
             &SniffTestArgs {
-                effects: sniff_test_core::effects::EffectSelection::only([
+                effects: sniff_test_core::effects::EffectRequest::Explicit(vec![
                     sniff_test_core::artifact::EffectKey::new("safety"),
                 ]),
                 ..SniffTestArgs::default()

@@ -1,0 +1,9 @@
+[package]
+name = "report-root-macros"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+sniff-test-attrs = { path = "../../../crates/sniff-test-attrs" }

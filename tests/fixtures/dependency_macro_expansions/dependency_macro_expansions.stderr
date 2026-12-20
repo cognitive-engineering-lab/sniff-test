@@ -7,7 +7,7 @@ warning: [TRACE-ID] function `root` may have panic effect
      |     ----------------------------- this may have panic effect
      |
 note: `root` reaches `unwrap` here in dependency `macro_expansions_dep`
-    --> [FIXTURE]/dep/src/lib.rs:3:10
+    --> dep/src/lib.rs:3:10
      |
    3 |         *$v.first().unwrap()
      |          ^^^^^^^^^^^^^^^^^^^

@@ -8,7 +8,7 @@ warning: [TRACE-ID] function `documented_leaf` may have safety effect
   |     ----------------------------------------------------------- this may have safety effect
   |
 note: `documented_leaf` has documented `# Safety` obligation
- --> [FIXTURE]/middle/src/lib.rs:7:5
+ --> dep/middle/src/lib.rs:7:5
   |
 7 |   /// # Safety
   |  _____^
@@ -28,7 +28,7 @@ warning: [TRACE-ID] function `justified_leaf` may have safety effect
    |     ---------------------------------------------------------- this may have safety effect
    |
 note: `justified_leaf` has documented `# Safety` obligation
-  --> [FIXTURE]/middle/src/lib.rs:13:5
+  --> dep/middle/src/lib.rs:13:5
    |
 13 |   /// # Safety
    |  _____^
@@ -48,7 +48,7 @@ warning: [TRACE-ID] function `undocumented_leaf` may have safety effect
   |     ------------------------------------------------------------- this may have safety effect
   |
 note: `undocumented_leaf` has documented `# Safety` obligation
- --> [FIXTURE]/middle/src/lib.rs:1:5
+ --> dep/middle/src/lib.rs:1:5
   |
 1 |   /// # Safety
   |  _____^

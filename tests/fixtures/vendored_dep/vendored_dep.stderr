@@ -7,7 +7,7 @@ warning: [TRACE-ID] function `use_vendored` may have panic effect
   |     ----------------------- this may have panic effect
   |
 note: `checked` has documented `# Panics` obligation
- --> vendor/vendored/src/lib.rs:1:5
+ --> dep/src/lib.rs:1:5
   |
 1 |   /// # Panics
   |  _____^

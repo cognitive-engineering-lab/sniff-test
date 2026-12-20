@@ -1,0 +1,10 @@
+[package]
+name = "path_scoped_trust"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+trusted_a = { path = "dep/trusted_a" }
+dep_b = { path = "dep/dep_b" }
+dep_c = { path = "dep/dep_c" }
+[workspace]
+exclude = ["dep"]

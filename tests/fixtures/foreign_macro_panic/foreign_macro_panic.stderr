@@ -7,7 +7,7 @@ warning: [TRACE-ID] function `root` may have panic effect
   |     ------------------------------- this may have panic effect
   |
 note: `impl_wrap!` reaches panic effect operation here
- --> [FIXTURE]/mac/src/lib.rs:6:17
+ --> dep/mac/src/lib.rs:6:17
   |
 6 |                 assert!(value != 0);
   |                 ^^^^^^^^^^^^^^^^^^^
@@ -23,7 +23,7 @@ warning: [TRACE-ID] function `root` may have panic effect
    |     ------------------------------- this may have panic effect
    |
 note: `impl_wrap!` reaches panic effect operation here
-  --> [FIXTURE]/mac/src/lib.rs:11:17
+  --> dep/mac/src/lib.rs:11:17
    |
 11 |                 assert!(value != 0);
    |                 ^^^^^^^^^^^^^^^^^^^

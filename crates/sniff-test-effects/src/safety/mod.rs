@@ -63,6 +63,7 @@ impl sniff_test_core::effects::EffectSpec for Safety {
     const OBLIGATION: &'static str = "Safety";
     const JUSTIFICATION: &'static str = "SAFETY";
     const USES_ENCLOSING_SCOPE_MARKER: bool = true;
+    const CHECKED_BY_DEFAULT: bool = true;
 
     fn default_config() -> EffectConfig {
         EffectConfig::builder()

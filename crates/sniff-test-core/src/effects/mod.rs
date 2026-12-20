@@ -88,6 +88,9 @@ pub trait EffectSpec: 'static {
     const OBLIGATION: &'static str;
     const JUSTIFICATION: &'static str;
     const USES_ENCLOSING_SCOPE_MARKER: bool = false;
+    /// Whether a run without `-e` checks this effect at the default roots
+    /// when no lint attribute selects roots for this effect.
+    const CHECKED_BY_DEFAULT: bool = false;
 
     fn default_config() -> EffectConfig;
     fn register_passes(registry: &mut EffectPassRegistry);
@@ -102,6 +105,8 @@ pub trait Effect: Send + Sync {
     fn config(&self) -> &EffectConfig;
 
     fn register_passes(&self, registry: &mut EffectPassRegistry);
+
+    fn checked_by_default(&self) -> bool;
 
     fn key(&self) -> &EffectKey {
         &self.metadata().key
@@ -135,6 +140,10 @@ impl<E: EffectSpec> Effect for EffectAdapter<'_, E> {
 
     fn register_passes(&self, registry: &mut EffectPassRegistry) {
         E::register_passes(registry);
+    }
+
+    fn checked_by_default(&self) -> bool {
+        E::CHECKED_BY_DEFAULT
     }
 }
 
@@ -200,44 +209,77 @@ impl EffectSelection {
     }
 
     #[must_use]
-    pub fn from_keys(effects: Vec<EffectKey>) -> Self {
-        if effects.is_empty() {
-            Self::all()
-        } else {
-            Self::only(effects)
-        }
-    }
-
-    #[must_use]
     pub fn selects(&self, effect: &EffectKey) -> bool {
         self.only
             .as_ref()
             .is_none_or(|selected| selected.contains(effect))
-    }
-
-    #[must_use]
-    pub fn fingerprint(&self, registered_keys: &[EffectKey]) -> String {
-        const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-        const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
-
-        let mut selected = registered_keys
-            .iter()
-            .filter(|key| self.selects(key))
-            .map(|key| key.as_str().to_owned())
-            .collect::<Vec<_>>();
-        selected.sort_unstable();
-        let hash = selected.iter().fold(FNV_OFFSET_BASIS, |mut hash, effect| {
-            for byte in effect.len().to_le_bytes().iter().chain(effect.as_bytes()) {
-                hash = (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME);
-            }
-            hash
-        });
-        format!("{hash:016x}")
     }
 }
 
 impl Default for EffectSelection {
     fn default() -> Self {
         Self::all()
+    }
+}
+
+/// The effects a user asked one invocation to check.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EffectRequest {
+    /// Without `-e`, check default effects and any additional tagged effects.
+    /// Tagged roots replace the default roots only for the effect they select.
+    #[default]
+    Auto,
+    /// `-e` flags in command-line order. Each effect uses its tagged roots,
+    /// or the default roots when nothing tags it.
+    Explicit(Vec<EffectKey>),
+}
+
+impl EffectRequest {
+    #[must_use]
+    pub fn from_flags(effects: Vec<EffectKey>) -> Self {
+        if effects.is_empty() {
+            Self::Auto
+        } else {
+            Self::Explicit(effects)
+        }
+    }
+
+    /// Whether this request admits `effect`. `Auto` admits every effect;
+    /// root selection decides which ones are actually checked.
+    #[must_use]
+    pub fn admits(&self, effect: &EffectKey) -> bool {
+        match self {
+            Self::Auto => true,
+            Self::Explicit(keys) => keys.contains(effect),
+        }
+    }
+
+    /// The `-e` flags to repeat in follow-up commands.
+    #[must_use]
+    pub fn flags(&self) -> &[EffectKey] {
+        match self {
+            Self::Auto => &[],
+            Self::Explicit(keys) => keys,
+        }
+    }
+
+    /// A stable identifier for build-cache separation. Flag order and
+    /// repetition do not change which effects run, so they are ignored.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+        const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+        let Self::Explicit(keys) = self else {
+            return String::from("auto");
+        };
+        let selected = keys.iter().map(EffectKey::as_str).collect::<BTreeSet<_>>();
+        let hash = selected.iter().fold(FNV_OFFSET_BASIS, |mut hash, effect| {
+            for byte in effect.len().to_le_bytes().iter().chain(effect.as_bytes()) {
+                hash = (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME);
+            }
+            hash
+        });
+        format!("explicit_{hash:016x}")
     }
 }

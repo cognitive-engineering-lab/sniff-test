@@ -4,32 +4,16 @@
 //! functions sniff-test analyzes when deciding which effect paths to report.
 //! Generic roots are analyzed structurally with identity generic arguments.
 
-use std::collections::HashSet;
-use std::ops::Range;
+use std::collections::{BTreeMap, BTreeSet};
 
+use rustc_data_structures::fx::FxHashMap;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_middle::ty::{Instance, TyCtxt};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{AnalysisConfig, ReportRootSet};
+use crate::artifact::EffectKey;
 use crate::namespace::canonical_namespace;
-
-#[derive(Debug, Clone)]
-pub struct ReportRootSelection<'tcx> {
-    /// Concrete or generic functions selected for analysis/reporting.
-    pub roots: Vec<ReportRoot<'tcx>>,
-    /// Explicitly configured function paths that were not found in this crate.
-    pub missing_roots: Vec<MissingReportRoot>,
-}
-
-#[derive(Debug, Clone)]
-pub struct MissingReportRoot {
-    /// Fully qualified function path from `[analysis].report-roots`.
-    pub path: String,
-    /// Byte range of the TOML string value in the sniff-test manifest.
-    pub source_span: Range<usize>,
-}
 
 #[derive(Debug, Clone, Copy)]
 pub enum ReportRoot<'tcx> {
@@ -90,76 +74,38 @@ pub enum ReportRootKind {
     Generic,
 }
 
+pub struct ReportRootSelection<'tcx> {
+    pub roots: Vec<ReportRoot<'tcx>>,
+    pub effects: BTreeMap<String, BTreeSet<EffectKey>>,
+}
+
+/// Only effects without a matching selector use the automatic entry points.
 #[must_use]
 pub fn select_report_roots<'tcx>(
     tcx: TyCtxt<'tcx>,
-    analysis_config: &AnalysisConfig,
+    tagged: &[(LocalDefId, EffectKey)],
+    fallback: &BTreeSet<EffectKey>,
 ) -> ReportRootSelection<'tcx> {
-    select_report_roots_with_items(tcx, analysis_config, &[])
-}
-
-#[must_use]
-pub fn select_report_roots_with_items<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    analysis_config: &AnalysisConfig,
-    item_roots: &[LocalDefId],
-) -> ReportRootSelection<'tcx> {
-    let mut roots = HashSet::new();
-    roots.extend(item_roots.iter().copied());
-
-    match analysis_config.report_roots.get_ref() {
-        ReportRootSet::Public => {
-            roots.extend(public_local_fn_defs(tcx));
-            if let Some((entry, _)) = tcx.entry_fn(())
-                && let Some(local) = entry.as_local()
-            {
-                roots.insert(local);
-            }
-        }
-        ReportRootSet::All => {
-            roots.extend(analyzable_local_fn_defs(tcx));
-        }
-        ReportRootSet::Explicit(configured_roots) => {
-            let mut missing_roots = Vec::new();
-            for configured_root in configured_roots {
-                match find_local_fn_by_path(tcx, configured_root.path()) {
-                    Some(local) => {
-                        roots.insert(local);
-                    }
-                    None => {
-                        missing_roots.push(MissingReportRoot {
-                            path: configured_root.path().to_owned(),
-                            source_span: configured_root.source_span(),
-                        });
-                    }
-                }
-            }
-
-            return sorted_selection(tcx, roots, missing_roots);
+    let mut selected = FxHashMap::<LocalDefId, BTreeSet<EffectKey>>::default();
+    for (local, effect) in tagged {
+        selected.entry(*local).or_default().insert(effect.clone());
+    }
+    if !fallback.is_empty() {
+        for local in default_roots(tcx) {
+            selected
+                .entry(local)
+                .or_default()
+                .extend(fallback.iter().cloned());
         }
     }
-
-    sorted_selection(tcx, roots, Vec::new())
-}
-
-fn sorted_selection(
-    tcx: TyCtxt<'_>,
-    roots: HashSet<LocalDefId>,
-    missing_roots: Vec<MissingReportRoot>,
-) -> ReportRootSelection<'_> {
-    let mut roots = roots
-        .into_iter()
-        .map(|local| report_root(tcx, local))
-        .collect::<Vec<_>>();
-
-    roots.sort_by(|left, right| {
-        canonical_namespace(tcx, left.def_id()).cmp(&canonical_namespace(tcx, right.def_id()))
-    });
-
-    ReportRootSelection {
-        roots,
-        missing_roots,
+    let mut roots = Vec::with_capacity(selected.len());
+    let mut effects = BTreeMap::new();
+    for (local, keys) in selected {
+        roots.push(report_root(tcx, local));
+        effects.insert(canonical_namespace(tcx, local.to_def_id()), keys);
     }
+    roots.sort_by_cached_key(|root| canonical_namespace(tcx, root.def_id()));
+    ReportRootSelection { roots, effects }
 }
 
 fn report_root(tcx: TyCtxt<'_>, local: LocalDefId) -> ReportRoot<'_> {
@@ -175,19 +121,15 @@ fn report_root(tcx: TyCtxt<'_>, local: LocalDefId) -> ReportRoot<'_> {
     }
 }
 
-fn find_local_fn_by_path(tcx: TyCtxt<'_>, path: &str) -> Option<LocalDefId> {
-    analyzable_local_fn_defs(tcx).find(|local| canonical_namespace(tcx, local.to_def_id()) == path)
-}
-
-fn public_local_fn_defs(tcx: TyCtxt<'_>) -> impl Iterator<Item = LocalDefId> + '_ {
+/// Exported functions plus the local executable entry point.
+fn default_roots(tcx: TyCtxt<'_>) -> Vec<LocalDefId> {
     // Effective visibility, not declared: a `pub fn` in a private module is
     // not part of the public API unless something re-exports it, and
     // re-exports count (`is_exported`, not `is_directly_public`).
-    analyzable_local_fn_defs(tcx)
-        .filter(move |local| tcx.effective_visibilities(()).is_exported(*local))
-}
-
-fn analyzable_local_fn_defs(tcx: TyCtxt<'_>) -> impl Iterator<Item = LocalDefId> + '_ {
+    let visibility = tcx.effective_visibilities(());
     tcx.hir_body_owners()
-        .filter(move |local| matches!(tcx.def_kind(*local), DefKind::Fn | DefKind::AssocFn))
+        .filter(|local| matches!(tcx.def_kind(*local), DefKind::Fn | DefKind::AssocFn))
+        .filter(|local| visibility.is_exported(*local))
+        .chain(tcx.entry_fn(()).and_then(|(entry, _)| entry.as_local()))
+        .collect()
 }

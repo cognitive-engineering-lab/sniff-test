@@ -1,15 +1,5 @@
-//! ```bless
-//! case source_contract_overrides_accept_complete_justifications
-//! args --manifest justified.toml
-//!
-//! case source_contract_overrides_apply_to_registered_effects
-//! args --manifest generic-effects.toml --effect allocation --effect file --effect safety
-//!
-//! case source_contract_overrides_ignore_inactive_selectors
-//! args --manifest inactive.toml
-//!
-//! case source_contract_overrides_match_only_the_selected_definition
-//! ```
+// The override files select source lines in this fixture.
+// Keep their ranges in sync when moving code.
 
 pub fn selected_panic(flag: bool) {
     assert!(flag, "selected panic");
@@ -19,6 +9,7 @@ pub fn adjacent_panic(flag: bool) {
     assert!(flag, "adjacent panic");
 }
 
+#[warn(sniff_test::panic)]
 pub fn caller(flag: bool) {
     selected_panic(flag);
     adjacent_panic(flag);
@@ -27,13 +18,3 @@ pub fn caller(flag: bool) {
 }
 
 pub mod trait_api;
-pub mod generic_effects;
-
-pub fn justified(flag: bool) {
-    // PANIC:
-    // - selected: this caller has checked the flag.
-    selected_panic(flag);
-    // PANIC:
-    // - dependency: this caller has checked the flag.
-    source_contract_dependency::dependency_panic(flag);
-}

@@ -12,7 +12,7 @@ note: `call_through_closure` reaches `documented` here
 2 |     closure_dependency::map(|x| closure_dependency::documented(x));
   |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: `documented` has documented `# Panics` obligation
- --> [FIXTURE]/dep/src/lib.rs:5:5
+ --> dep/src/lib.rs:5:5
   |
 5 |   /// # Panics
   |  _____^
@@ -31,7 +31,7 @@ warning: [TRACE-ID] function `call_through_function_item` may have panic effect
   |     ------------------------------------------------------- this may have panic effect (`call_through_function_item` supplies `documented` as a callback here)
   |
 note: `documented` has documented `# Panics` obligation
- --> [FIXTURE]/dep/src/lib.rs:5:5
+ --> dep/src/lib.rs:5:5
   |
 5 |   /// # Panics
   |  _____^

@@ -1,0 +1,5 @@
+[analysis]
+effect-doc-matching = "exact"
+
+[contracts]
+override-files = ["override.toml"]

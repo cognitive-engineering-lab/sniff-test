@@ -1,0 +1,64 @@
+warning: [TRACE-ID] function `allocate` may have allocation effect
+   --> src/lib.rs:21:1
+    |
+ 21 | pub fn allocate() -> Box<u8> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 22 |     Box::new(42)
+    |     ------------ this may have allocation effect
+    |
+note: `allocate` reaches `__rust_alloc` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:101:9
+    |
+101 |         __rust_alloc(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `allocate` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `allocate` may have allocation effect
+   --> src/lib.rs:21:1
+    |
+ 21 | pub fn allocate() -> Box<u8> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+ 22 |     Box::new(42)
+    |     ------------ this may have allocation effect
+    |
+note: `allocate` reaches `__rust_alloc_zeroed` here
+   --> [SYSROOT]/lib/rustlib/src/rust/library/alloc/src/alloc.rs:198:9
+    |
+198 |         __rust_alloc_zeroed(layout.size(), layout.alignment())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: could not verify `// ALLOCATION:` justification in toolchain crate `alloc`: no usable span was available for marker association
+    = help: if this call cannot have allocation effect, explain why with a `// ALLOCATION:` comment
+    = help: if `allocate` can have allocation effect, add a `# Allocations` section
+
+warning: [TRACE-ID] function `suppressed` may have safety effect
+  --> src/lib.rs:26:1
+   |
+26 | pub fn suppressed(ptr: *const u8) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+27 |     let _ = unsafe { *ptr };
+   |                      ---- this may have safety effect
+   |
+   = help: if this operation cannot have safety effect, explain why with a `// SAFETY:` comment
+   = help: if `suppressed` can have safety effect, add a `# Safety` section
+
+warning: [TRACE-ID] function `tagged_panic` may have panic effect
+  --> src/lib.rs:11:1
+   |
+11 | fn tagged_panic(ptr: *const u8) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a report root
+12 |     let _ = unsafe { *ptr };
+13 |     helper();
+   |     -------- this may have panic effect
+   |
+note: `helper` reaches panic effect operation here
+  --> src/lib.rs:17:5
+   |
+17 |     panic!("reachable through tagged_panic");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `tagged_panic` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+warning: `panic_allocation` (lib) generated 4 warnings

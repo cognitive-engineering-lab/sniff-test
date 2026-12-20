@@ -1,9 +1,0 @@
-[package]
-name = "function-item-trust-app"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-function-item-trust-dep = { path = "../trusted" }
-
-[workspace]

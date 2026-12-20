@@ -1,2 +1,0 @@
-[analysis]
-report-roots = ["dyn_dispatch_app::unresolved"]

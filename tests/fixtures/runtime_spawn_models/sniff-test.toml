@@ -1,7 +1,7 @@
 [compiler]
 inline-mir = "off"
 [analysis]
-report-roots = "public"
+
 source-crates = ["crate"]
 [panic.coverage]
 unresolved-call-target = "warn"

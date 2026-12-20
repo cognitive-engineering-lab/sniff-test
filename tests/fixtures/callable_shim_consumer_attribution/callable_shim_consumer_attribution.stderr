@@ -1,13 +1,13 @@
 warning: [TRACE-ID] function `application_supplies_callback` may have panic effect
- --> src/lib.rs:5:1
+ --> src/lib.rs:6:1
   |
-5 | pub fn application_supplies_callback() {
+6 | pub fn application_supplies_callback() {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
-6 |     shim_attribution_runner::run(shim_attribution_callback::work);
+7 |     shim_attribution_runner::run(shim_attribution_callback::work);
   |     ------------------------------------------------------------- this may have panic effect (`application_supplies_callback` supplies `work` as a callback here)
   |
 note: `work` has documented `# Panics` obligation
- --> [FIXTURE]/callback/src/lib.rs:1:5
+ --> dep/callback/src/lib.rs:1:5
   |
 1 |   /// # Panics
   |  _____^

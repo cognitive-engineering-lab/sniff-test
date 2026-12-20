@@ -1,0 +1,18 @@
+error: [TRACE-ID] function `panicking_dispatch` may have panic effect
+  --> src/lib.rs:20:1
+   |
+20 | pub fn panicking_dispatch() {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a public item
+21 |     dependency_closure_dep::dispatch(Panicking)();
+   |     --------------------------------------------- this may have panic effect
+   |
+note: `run` reaches panic effect operation here
+  --> src/lib.rs:10:9
+   |
+10 |         panic!("concrete closure dispatch");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
+   = help: if `panicking_dispatch` can have panic effect, add a `# Panics` section
+
+note: run `cargo sniff-test --explain <trace-id>` to list every execution path
+error: could not compile `dispatch` (lib) due to 1 previous error

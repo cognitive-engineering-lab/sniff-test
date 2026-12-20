@@ -1,5 +1,5 @@
 [package]
-name = "marker-counts"
+name = "marker_counts"
 version = "0.1.0"
 edition = "2024"
 

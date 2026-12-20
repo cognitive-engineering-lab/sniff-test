@@ -1,7 +1,3 @@
-//! ```bless
-//! case structured_safety_docs_require_each_named_justification
-//! ```
-
 pub fn foo() {
     // SAFETY: 
     // - req_1: justification

@@ -1,31 +1,31 @@
 warning: [TRACE-ID] function `first_api` may have panic effect
-  --> src/lib.rs:14:1
+  --> src/lib.rs:12:1
    |
-14 | pub fn first_api() {
+12 | pub fn first_api() {
    | ^^^^^^^^^^^^^^^^^^ this is a public item
-15 |     shared_panic_source();
+13 |     shared_panic_source();
    |     --------------------- this may have panic effect
    |
 note: `shared_panic_source` reaches panic effect operation here
-  --> src/lib.rs:11:5
+  --> src/lib.rs:9:5
    |
-11 |     panic!("shared source");
+ 9 |     panic!("shared source");
    |     ^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `first_api` can have panic effect, add a `# Panics` section
 
 warning: [TRACE-ID] function `second_api` may have panic effect
-  --> src/lib.rs:18:1
+  --> src/lib.rs:16:1
    |
-18 | pub fn second_api() {
+16 | pub fn second_api() {
    | ^^^^^^^^^^^^^^^^^^^ this is a public item
-19 |     shared_panic_source();
+17 |     shared_panic_source();
    |     --------------------- this may have panic effect
    |
 note: `shared_panic_source` reaches panic effect operation here
-  --> src/lib.rs:11:5
+  --> src/lib.rs:9:5
    |
-11 |     panic!("shared source");
+ 9 |     panic!("shared source");
    |     ^^^^^^^^^^^^^^^^^^^^^^^
    = help: if this operation cannot have panic effect, explain why with a `// PANIC:` comment
    = help: if `second_api` can have panic effect, add a `# Panics` section

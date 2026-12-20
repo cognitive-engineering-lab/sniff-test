@@ -1,9 +1,11 @@
+#[warn(sniff_test::panic)]
 pub fn const_false_call() {
     if 1 == 0 {
         documented_panic();
     }
 }
 
+#[warn(sniff_test::panic)]
 pub fn documented_inlinable_call() -> usize {
     //~ PANIC: The literal 10 is greater than zero.
     greater_than_zero(10)

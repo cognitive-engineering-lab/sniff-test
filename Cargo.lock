@@ -424,6 +424,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sniff-test-attrs"
+version = "0.1.0"
+
+[[package]]
 name = "sniff-test-bless"
 version = "0.1.0"
 
@@ -450,7 +454,6 @@ dependencies = [
  "serde_json",
  "sniff-test-core",
  "sniff-test-effects",
- "toml",
 ]
 
 [[package]]

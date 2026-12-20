@@ -16,11 +16,9 @@
 
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::fmt::{Debug, Display, Formatter};
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use toml::Spanned;
 
 use crate::contracts::{ContractDocOverrides, SourceContractSelector, SourceContractSelectorError};
 use crate::path_patterns::PathPatterns;
@@ -127,9 +125,6 @@ impl SniffTestConfig {
         config
             .apply_str(DEFAULT_CONFIG)
             .unwrap_or_else(|error| panic!("built-in default configuration is invalid: {error}"));
-        // Default values have no source location in the user's manifest.
-        let report_roots = config.analysis.report_roots.get_ref().clone();
-        config.analysis.report_roots = Spanned::new(0..0, report_roots);
         config
     }
 
@@ -221,8 +216,6 @@ impl Default for CompilerConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnalysisConfig {
-    /// Current-crate functions selected as report roots.
-    pub report_roots: Spanned<ReportRootSet>,
     /// Crates whose effect sources may start report traces. `crate` means the
     /// current reporting crate; omission selects every crate.
     pub source_crates: Option<Vec<String>>,
@@ -377,7 +370,6 @@ fn normalize_override_markdown(markdown: &str) -> String {
 impl Default for AnalysisConfig {
     fn default() -> Self {
         Self {
-            report_roots: Spanned::new(0..0, ReportRootSet::Public),
             source_crates: None,
             marker_probing: MarkerProbing::MacroDefinitionFirst,
             effect_doc_matching: EffectDocMatching::AnyJustification,
@@ -621,7 +613,6 @@ impl RawCompilerConfig {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 struct RawAnalysisConfig {
-    report_roots: Option<Spanned<RawReportRoots>>,
     source_crates: Option<ListLayer<String>>,
     marker_probing: Option<MarkerProbing>,
     effect_doc_matching: Option<EffectDocMatching>,
@@ -636,20 +627,6 @@ struct RawAnalysisLints {
 
 impl RawAnalysisConfig {
     fn apply(self, config: &mut AnalysisConfig) -> Result<(), String> {
-        if let Some(value) = self.report_roots {
-            let span = value.span();
-            let roots = match value.into_inner() {
-                RawReportRoots::Keyword(roots) => roots,
-                RawReportRoots::List(layer) => {
-                    let base = match config.report_roots.get_ref() {
-                        ReportRootSet::Explicit(paths) => Some(paths.as_slice()),
-                        ReportRootSet::Public | ReportRootSet::All => None,
-                    };
-                    ReportRootSet::Explicit(layer.resolve(base, "analysis.report-roots")?)
-                }
-            };
-            config.report_roots = Spanned::new(span, roots);
-        }
         if let Some(layer) = self.source_crates {
             config.source_crates =
                 Some(layer.resolve(config.source_crates.as_deref(), "analysis.source-crates")?);
@@ -707,12 +684,6 @@ impl ListItem for String {
 impl ListItem for PathBuf {
     fn is_default_marker(&self) -> bool {
         self.as_os_str() == DEFAULT_LIST_MARKER
-    }
-}
-
-impl ListItem for ReportRootPath {
-    fn is_default_marker(&self) -> bool {
-        self.path == DEFAULT_LIST_MARKER
     }
 }
 
@@ -778,49 +749,6 @@ impl<'de, T: ListItem> Deserialize<'de> for ListLayer<T> {
         }
 
         deserializer.deserialize_seq(ListLayerVisitor(std::marker::PhantomData))
-    }
-}
-
-/// A `report-roots` layer: a keyword, or a list of paths.
-#[derive(Debug)]
-enum RawReportRoots {
-    Keyword(ReportRootSet),
-    List(ListLayer<ReportRootPath>),
-}
-
-impl<'de> Deserialize<'de> for RawReportRoots {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct RawReportRootsVisitor;
-
-        impl<'de> serde::de::Visitor<'de> for RawReportRootsVisitor {
-            type Value = RawReportRoots;
-
-            fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
-                write!(
-                    formatter,
-                    "a string 'public' or 'all', or an array of current-crate function paths"
-                )
-            }
-
-            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                match value {
-                    "public" => Ok(RawReportRoots::Keyword(ReportRootSet::Public)),
-                    "all" => Ok(RawReportRoots::Keyword(ReportRootSet::All)),
-                    other => Err(E::custom(format!(
-                        "invalid report roots: {other}, expected 'public', 'all', or an array of strings"
-                    ))),
-                }
-            }
-
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(
-                self,
-                seq: A,
-            ) -> Result<Self::Value, A::Error> {
-                ListLayer::from_seq(seq).map(RawReportRoots::List)
-            }
-        }
-
-        deserializer.deserialize_any(RawReportRootsVisitor)
     }
 }
 
@@ -941,72 +869,6 @@ impl RawEffectConfig {
             warn_unknown_fields(&format!("{effect}.coverage"), coverage.unknown, warnings);
         }
         Ok(())
-    }
-}
-
-/// Current-crate functions whose reachable effect paths should be reported.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum ReportRootSet {
-    /// Report from public exported functions and the local executable entry point.
-    #[default]
-    Public,
-    /// Report from every analyzable local function item.
-    All,
-    /// Report from these fully qualified current-crate function paths.
-    Explicit(Vec<ReportRootPath>),
-}
-
-impl ReportRootSet {
-    #[must_use]
-    pub fn description(&self) -> String {
-        match self {
-            Self::Public => String::from("\"public\""),
-            Self::All => String::from("\"all\""),
-            Self::Explicit(roots) => match roots.len() {
-                1 => String::from("1 explicit path"),
-                count => format!("{count} explicit paths"),
-            },
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct ReportRootPath {
-    path: String,
-    source_span: Range<usize>,
-}
-
-impl ReportRootPath {
-    #[must_use]
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    #[must_use]
-    pub fn source_span(&self) -> Range<usize> {
-        self.source_span.clone()
-    }
-}
-
-impl PartialEq for ReportRootPath {
-    fn eq(&self, other: &Self) -> bool {
-        self.path == other.path
-    }
-}
-
-impl Eq for ReportRootPath {}
-
-impl<'de> Deserialize<'de> for ReportRootPath {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let spanned = Spanned::<String>::deserialize(deserializer)?;
-        let source_span = spanned.span();
-        Ok(Self {
-            path: spanned.into_inner(),
-            source_span,
-        })
     }
 }
 
